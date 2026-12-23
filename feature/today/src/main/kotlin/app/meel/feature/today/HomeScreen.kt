@@ -1,7 +1,9 @@
 package app.meel.feature.today
 
 import android.Manifest
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -42,17 +45,21 @@ import app.meel.core.data.StepRepository
 import app.meel.core.data.today
 import app.meel.core.design.ActivityRow
 import app.meel.core.design.BarChart
-import app.meel.core.design.Metric
+import app.meel.core.design.IconNote
+import app.meel.core.design.MeelCard
 import app.meel.core.design.Note
 import app.meel.core.design.Panda
 import app.meel.core.design.PandaBanner
 import app.meel.core.design.PandaPose
 import app.meel.core.design.ProgressTrack
 import app.meel.core.design.R
-import app.meel.core.design.SectionTitle
+import app.meel.core.design.Tag
+import app.meel.core.design.card
+import app.meel.core.design.contours
 import app.meel.core.design.pressable
 import app.meel.core.design.rememberPermission
 import app.meel.core.model.Activity
+import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Profile
 import app.meel.core.model.weekStart
@@ -108,90 +115,116 @@ class HomeViewModel @Inject constructor(
 }
 
 @Composable
-fun HomeScreen(onStart: (isWalk: Boolean) -> Unit, onOpen: (Long) -> Unit, model: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(onStart: (isWalk: Boolean) -> Unit, onOpen: (Long) -> Unit, onLog: () -> Unit, onAccount: () -> Unit, model: HomeViewModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     val home = state ?: return
     val steps = rememberPermission(listOf(Manifest.permission.ACTIVITY_RECOGNITION))
-
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Arrangement.spacedBy(14.dp),
     ) {
-        Text(greeting(home.profile.name), Modifier.semantics { heading() }.padding(top = 24.dp, bottom = 20.dp), style = MaterialTheme.typography.headlineLarge)
+        Header(home.profile.name, onAccount)
         StartBar { onStart(false) }
-        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
-            Tile("Run", PandaPose.RUN, Modifier.weight(1f)) { onStart(false) }
-            Tile("Walk", PandaPose.WAVE, Modifier.weight(1f)) { onStart(true) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Tile("Run", "Outdoor", R.drawable.ic_path, PandaPose.RUN, Modifier.weight(1f)) { onStart(false) }
+            Tile("Walk", "Daily", R.drawable.ic_footprints, PandaPose.WAVE, Modifier.weight(1f)) { onStart(true) }
         }
-        SectionTitle("Steps today")
-        when {
-            !model.hasStepSensor -> Note("This phone has no step counter. Runs and walks still work.")
-            !steps.isGranted -> PandaBanner("Count my steps", "Tap to allow physical activity. Meel counts all day, even when closed.", PandaPose.WAVE, onClick = steps::ask)
-            else -> Steps(home)
+        if (model.hasStepSensor && !steps.isGranted) {
+            PandaBanner("Count my steps", "Tap to allow physical activity. Meel counts all day, even when closed.", PandaPose.WAVE, onClick = steps::ask)
         }
-        SectionTitle("This week")
+        Steps(home)
         Week(home)
-        Spacer(Modifier.height(20.dp))
-        if (home.streak > 0) {
-            PandaBanner("${home.streak}-day streak", if (home.today in home.activeDays) "Today is done. See you tomorrow." else "Move today to keep it going.", PandaPose.CHEER)
-        } else {
-            PandaBanner("Start a streak", "Reach your step goal or record something today.", PandaPose.STAND)
-        }
-        home.latest?.let {
-            SectionTitle("Latest")
-            ActivityRow(it, home.profile.units, { onOpen(it.id) })
-        }
-        Spacer(Modifier.height(24.dp))
+        Streak(home)
+        home.latest?.let { Latest(it, home.profile, onOpen, onLog) }
+        Spacer(Modifier.height(10.dp))
     }
 }
 
-private fun greeting(name: String): String = when (LocalTime.now().hour) {
-    in 4..11 -> "Good morning, $name"
-    in 12..16 -> "Good afternoon, $name"
-    else -> "Good evening, $name"
+@Composable
+private fun Header(name: String, onAccount: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val hour = LocalTime.now().hour
+    val (greeting, line) = when (hour) {
+        in 4..11 -> "Good morning" to "Ready for a morning run?"
+        in 12..16 -> "Good afternoon" to "Time to stretch your legs?"
+        in 17..20 -> "Good evening" to "Ready for an evening run?"
+        else -> "Good evening" to "A short walk before bed?"
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("$greeting, $name", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Note(line)
+        }
+        Box(
+            Modifier.pressable(onClick = onAccount).size(48.dp).clip(CircleShape).background(colors.surfaceContainerHigh)
+                .border(1.5.dp, colors.outline, CircleShape).semantics { contentDescription = "Account" },
+            Alignment.Center,
+        ) { Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium) }
+    }
 }
 
 @Composable
 private fun StartBar(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().pressable(onClick = onClick).clip(CircleShape).background(colors.primary)
-            .heightIn(min = 64.dp).padding(start = 24.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().pressable(onClick = onClick).clip(CircleShape).background(colors.surfaceContainer)
+            .border(1.dp, colors.outlineVariant, CircleShape).heightIn(min = 64.dp).padding(start = 20.dp, end = 8.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Text("Where to today?", Modifier.weight(1f), colors.onPrimary, style = MaterialTheme.typography.titleLarge)
+        Icon(painterResource(R.drawable.ic_path), null, Modifier.size(24.dp), colors.onSurfaceVariant)
+        Text("Where to today?", Modifier.weight(1f), colors.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
         Row(
-            Modifier.clip(CircleShape).background(colors.background).padding(horizontal = 18.dp, vertical = 14.dp),
+            Modifier.clip(CircleShape).background(colors.primary).padding(horizontal = 20.dp, vertical = 14.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
-            Icon(painterResource(R.drawable.ic_play_fill), null, Modifier.size(16.dp))
-            Text("Start", style = MaterialTheme.typography.titleSmall)
+            Icon(painterResource(R.drawable.ic_play_fill), null, Modifier.size(16.dp), colors.onPrimary)
+            Text("Start", color = colors.onPrimary, style = MaterialTheme.typography.titleSmall)
         }
     }
 }
 
 @Composable
-private fun Tile(title: String, pose: PandaPose, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.pressable(onClick = onClick).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-        Panda(pose, Modifier.width(84.dp), isMoving = false)
+private fun Tile(title: String, text: String, @DrawableRes icon: Int, pose: PandaPose, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.pressable(onClick = onClick).card()) {
+        Panda(pose, Modifier.align(Alignment.BottomEnd).padding(top = 10.dp, end = 4.dp, bottom = 6.dp).width(104.dp), isMoving = false)
+        Column(Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            IconNote(icon, text, Modifier.padding(top = 4.dp))
+        }
     }
 }
 
 @Composable
+private fun CardTitle(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+
+/** Distance, time and energy come from the step count, so they say "about". */
+@Composable
 private fun Steps(home: HomeState) {
     val goal = home.profile.stepGoal
-    Metric(Format.count(home.steps), "of ${Format.count(goal.toLong())} goal", style = MaterialTheme.typography.displayMedium)
-    ProgressTrack(home.steps / goal.toFloat(), Modifier.padding(top = 14.dp, bottom = 24.dp))
-    if (home.hours.any { it > 0 }) {
-        BarChart(
-            home.hours.map { it.toDouble() },
-            List(24) { if (it % 6 == 0) listOf("12a", "6a", "12p", "6p")[it / 6] else "" },
-            "Steps for each hour of today", height = 84.dp,
-        )
+    val units = home.profile.units
+    MeelCard {
+        CardTitle("Steps today")
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+            Text(Format.count(home.steps), Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium)
+            Note("of ${Format.count(goal.toLong())}", Modifier.alignByBaseline().weight(1f))
+            Tag("${home.steps * 100 / goal}%", Modifier.alignByBaseline(), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        ProgressTrack(home.steps / goal.toFloat(), Modifier.padding(top = 10.dp, bottom = 12.dp))
+        if (home.steps > 0) {
+            val meters = Format.stepMeters(home.steps)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                IconNote(R.drawable.ic_path, "about ${Format.distance(meters, units, 1)} ${Format.distanceUnit(units)}")
+                IconNote(R.drawable.ic_timer, "${(home.steps / 100).coerceAtLeast(1)} min")
+                home.profile.weightKg?.let { IconNote(R.drawable.ic_fire, "${Format.count(Format.calories(ActivityType.WALK, it, meters))} kcal") }
+            }
+        }
+        if (home.hours.any { it > 0 }) {
+            BarChart(
+                home.hours.map { it.toDouble() },
+                List(24) { if (it % 6 == 0) listOf("12a", "6a", "12p", "6p")[it / 6] else "" },
+                "Steps for each hour of today", Modifier.padding(top = 16.dp), marked = LocalTime.now().hour, height = 110.dp, hasGrid = true,
+            )
+        }
     }
 }
 
@@ -200,26 +233,57 @@ private fun Week(home: HomeState) {
     val units = home.profile.units
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
-    Metric(
-        Format.distance(home.weekDistanceM, units, 1), "of ${Format.distance(home.profile.weeklyGoalM, units, 0)} ${Format.distanceUnit(units)} goal",
-        unit = Format.distanceUnit(units), style = MaterialTheme.typography.displaySmall,
-    )
-    ProgressTrack((home.weekDistanceM / home.profile.weeklyGoalM).toFloat(), Modifier.padding(top = 12.dp, bottom = 20.dp))
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        repeat(7) { offset ->
-            val day = home.today.weekStart().plusDays(offset.toLong())
-            val isActive = day in home.activeDays
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(if (isActive) colors.primary else colors.surfaceContainer)
-                        .semantics { contentDescription = "${day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}, ${if (isActive) "active" else "not active"}" },
-                    Alignment.Center,
-                ) { if (isActive) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp), colors.onPrimary) }
-                Text(
-                    day.dayOfWeek.getDisplayName(TextStyle.NARROW, locale), Modifier.padding(top = 6.dp),
-                    if (day == home.today) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
-                )
+    Column(Modifier.fillMaxWidth().card().contours().padding(18.dp)) {
+        CardTitle("This week")
+        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+            Text("${Format.distance(home.weekDistanceM, units, 1)} ${Format.distanceUnit(units)}", Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineMedium)
+            Note("of ${Format.distance(home.profile.weeklyGoalM, units, 0)} ${Format.distanceUnit(units)} goal", Modifier.alignByBaseline())
+        }
+        ProgressTrack((home.weekDistanceM / home.profile.weeklyGoalM).toFloat(), Modifier.padding(top = 10.dp, bottom = 18.dp))
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            repeat(7) { offset ->
+                val day = home.today.weekStart().plusDays(offset.toLong())
+                val isActive = day in home.activeDays
+                val isToday = day == home.today
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).background(if (isActive) colors.secondary else colors.surfaceContainerHigh)
+                            .border(1.5.dp, if (isToday && !isActive) colors.secondary else colors.outlineVariant, CircleShape)
+                            .semantics { contentDescription = "${day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}, ${if (isActive) "active" else "nothing yet"}" },
+                        Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(if (isActive) R.drawable.ic_check else R.drawable.ic_minus), null, Modifier.size(18.dp),
+                            if (isActive) colors.onSecondary else colors.outline.copy(alpha = if (day > home.today) 0.45f else 1f),
+                        )
+                    }
+                    Text(
+                        day.dayOfWeek.getDisplayName(TextStyle.NARROW, locale), Modifier.padding(top = 6.dp),
+                        if (isToday) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun Streak(home: HomeState) = if (home.streak > 0) {
+    PandaBanner("${home.streak}-day streak", if (home.today in home.activeDays) "Today is done. See you tomorrow!" else "Move today to keep it going.", PandaPose.CHEER)
+} else {
+    PandaBanner("Start a streak", "Reach your step goal or record something today.", PandaPose.STAND)
+}
+
+@Composable
+private fun Latest(activity: Activity, me: Profile, onOpen: (Long) -> Unit, onLog: () -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Latest activity", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            TextButton(onLog) {
+                Text("View all", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.titleSmall)
+                Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.padding(start = 6.dp).size(16.dp), MaterialTheme.colorScheme.secondary)
+            }
+        }
+        ActivityRow(activity, me.units, { onOpen(activity.id) }, Modifier.card().padding(horizontal = 14.dp))
     }
 }
