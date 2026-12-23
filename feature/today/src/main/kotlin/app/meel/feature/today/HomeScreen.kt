@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -67,7 +68,6 @@ import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
-import java.util.Locale
 import javax.inject.Inject
 
 private const val STREAK_DAYS = 400L
@@ -199,6 +199,7 @@ private fun Steps(home: HomeState) {
 private fun Week(home: HomeState) {
     val units = home.profile.units
     val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
     Metric(
         Format.distance(home.weekDistanceM, units, 1), "of ${Format.distance(home.profile.weeklyGoalM, units, 0)} ${Format.distanceUnit(units)} goal",
         unit = Format.distanceUnit(units), style = MaterialTheme.typography.displaySmall,
@@ -211,11 +212,11 @@ private fun Week(home: HomeState) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier.size(36.dp).clip(CircleShape).background(if (isActive) colors.primary else colors.surfaceContainer)
-                        .semantics { contentDescription = "${day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}, ${if (isActive) "active" else "not active"}" },
+                        .semantics { contentDescription = "${day.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}, ${if (isActive) "active" else "not active"}" },
                     Alignment.Center,
                 ) { if (isActive) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp), colors.onPrimary) }
                 Text(
-                    day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), Modifier.padding(top = 6.dp),
+                    day.dayOfWeek.getDisplayName(TextStyle.NARROW, locale), Modifier.padding(top = 6.dp),
                     if (day == home.today) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
                 )
             }
