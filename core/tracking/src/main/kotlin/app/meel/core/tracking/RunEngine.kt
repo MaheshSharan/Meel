@@ -1,0 +1,109 @@
+package app.meel.core.tracking
+
+import app.meel.core.model.ActivityType
+import app.meel.core.model.Fix
+import app.meel.core.model.RunEvent
+import app.meel.core.model.TrackPoint
+import kotlin.math.exp
+
+private const val AUTO_PAUSE_MILLIS = 4_000
+private const val STILL_MPS = 0.4
+private const val PACE_WINDOW_MILLIS = 15_000.0
+private const val GPS_CLIMB_THRESHOLD_M = 10.0
+
+data class RunSnapshot(
+    val movingMillis: Long = 0,
+    val distanceM: Double = 0.0,
+    /** Speed averaged over about 15 seconds. */
+    val speedMps: Double = 0.0,
+    val climbM: Double = 0.0,
+    val isAutoPaused: Boolean = false,
+    val points: List<TrackPoint> = emptyList(),
+)
+
+/** Turns events and positions into distance and time. The same code runs live, after a crash and when a run is saved. */
+class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private val isSmoothed: Boolean = false) {
+    private val slowestMps = if (type == ActivityType.RUN) 1.0 else 0.5
+    private val points = mutableListOf<TrackPoint>()
+    private val climb = ClimbMeter(GPS_CLIMB_THRESHOLD_M)
+    private var filter = TrackFilter()
+    private var previous: Fix? = null
+    private var isRunning = false
+    private var lastAtMillis = 0L
+    private var movingMillis = 0L
+    private var distanceM = 0.0
+    private var speedMps = 0.0
+
+    // Time and distance since the person slowed down. Dropped if it turns out to be a stop.
+    private var slowMillis = 0L
+    private var slowDistanceM = 0.0
+
+    private val isAutoPaused get() = slowMillis >= AUTO_PAUSE_MILLIS
+
+    fun apply(event: RunEvent) {
+        if (event.isRunning == isRunning) return
+        if (isRunning && !isAutoPaused) movingMillis += slowMillis + event.atMillis - lastAtMillis
+        isRunning = event.isRunning
+        lastAtMillis = event.atMillis
+        previous = null
+        filter = TrackFilter()
+        speedMps = 0.0
+        slowMillis = 0
+        slowDistanceM = 0.0
+    }
+
+    fun add(raw: Fix) {
+        if (!isRunning || raw.atMillis <= lastAtMillis) return
+        val fix = (if (isSmoothed) raw else filter.accept(raw)) ?: return
+        val dt = fix.atMillis - lastAtMillis
+        val speed = fix.speedMps?.toDouble() ?: 0.0
+        val moved = previous?.let { Geo.distance(it.latitude, it.longitude, fix.latitude, fix.longitude) } ?: 0.0
+        val step = if (speed < STILL_MPS) 0.0 else moved
+        // The first fix has no speed yet, so it cannot start a pause.
+        if (hasAutoPause && previous != null && speed < slowestMps) {
+            slowMillis += dt
+            slowDistanceM += step
+        } else {
+            if (!isAutoPaused) {
+                movingMillis += slowMillis
+                distanceM += slowDistanceM
+            }
+            slowMillis = 0
+            slowDistanceM = 0.0
+            movingMillis += dt
+            distanceM += step
+        }
+        speedMps += (speed - speedMps) * (1 - exp(-dt / PACE_WINDOW_MILLIS))
+        previous = fix
+        lastAtMillis = fix.atMillis
+        val altitude = fix.mslAltitudeM ?: fix.altitudeM
+        altitude?.let(climb::add)
+        points += TrackPoint(
+            fix.atMillis, fix.latitude, fix.longitude, altitude?.toFloat(), distanceM, movingMillis, speed.toFloat(),
+        )
+    }
+
+    fun snapshot(nowMillis: Long): RunSnapshot {
+        val ticking = if (isRunning && !isAutoPaused) slowMillis + (nowMillis - lastAtMillis).coerceAtLeast(0) else 0
+        return RunSnapshot(movingMillis + ticking, distanceM, speedMps, climb.climbM, isAutoPaused, points.toList())
+    }
+
+    companion object {
+        fun replay(
+            type: ActivityType,
+            hasAutoPause: Boolean,
+            events: List<RunEvent>,
+            fixes: List<Fix>,
+            isSmoothed: Boolean = false,
+        ): RunEngine {
+            val engine = RunEngine(type, hasAutoPause, isSmoothed)
+            var next = 0
+            for (event in events) {
+                while (next < fixes.size && fixes[next].atMillis <= event.atMillis) engine.add(fixes[next++])
+                engine.apply(event)
+            }
+            while (next < fixes.size) engine.add(fixes[next++])
+            return engine
+        }
+    }
+}

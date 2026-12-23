@@ -1,0 +1,53 @@
+package app.meel.core.model
+
+import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+enum class ActivityType { RUN, WALK }
+
+/** How the climb was measured. Terrain data is the best the app has, since the phone has no barometer. */
+enum class ClimbSource { NONE, GPS, TERRAIN }
+
+/** A finished run or walk. The start time doubles as the id, so importing the same file twice changes nothing. */
+@Serializable
+data class Activity(
+    val id: Long,
+    val type: ActivityType,
+    val title: String,
+    val note: String = "",
+    /** How hard it felt, 1 to 10. */
+    val effort: Int? = null,
+    val endedAtMillis: Long,
+    val zoneId: String,
+    val distanceM: Double,
+    val movingMillis: Long,
+    val climbM: Double? = null,
+    val climbSource: ClimbSource = ClimbSource.NONE,
+    val steps: Long? = null,
+    val hasRoute: Boolean = false,
+) {
+    val startedAtMillis get() = id
+    val date: LocalDate get() = Instant.ofEpochMilli(id).atZone(ZoneId.of(zoneId)).toLocalDate()
+
+    /** Effort times minutes, the session-RPE method. */
+    val load get() = effort?.let { it * (movingMillis / 60_000).toInt() }
+}
+
+data class TrackPoint(
+    val atMillis: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeM: Float?,
+    val distanceM: Double,
+    val movingMillis: Long,
+    val speedMps: Float,
+)
+
+data class Split(val index: Int, val distanceM: Double, val movingMillis: Long, val climbM: Double)
+
+data class BestEffort(val activityId: Long, val distanceM: Int, val movingMillis: Long)
+
+/** Start, pause, resume and finish of a run. [stepCounter] is steps since boot at that moment. */
+data class RunEvent(val atMillis: Long, val isRunning: Boolean, val stepCounter: Long?)

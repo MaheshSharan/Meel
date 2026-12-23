@@ -1,0 +1,59 @@
+package app.meel.core.tracking
+
+import app.meel.core.model.ActivityType
+import app.meel.core.model.Fix
+import app.meel.core.model.RunEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.util.Random
+
+class RunEngineTest {
+    private val noise = Random(1)
+
+    /** Heads north at 3 m/s with 2 m of GPS noise, except while standing from second 600 to 660. */
+    private fun fixes(seconds: Int) = buildList {
+        var meters = 0.0
+        for (s in 1..seconds) {
+            val isStanding = s in 600..660
+            if (!isStanding) meters += 3.0
+            add(
+                Fix(
+                    atMillis = s * 1_000L, elapsedNanos = s * 1_000_000_000L,
+                    latitude = 12.9 + (meters + noise.nextGaussian() * 2) / Geo.METERS_PER_DEGREE,
+                    longitude = 77.6 + noise.nextGaussian() * 2 / 108_000,
+                    accuracyM = 4f, altitudeM = null, altitudeAccuracyM = null, mslAltitudeM = null,
+                    speedMps = if (isStanding) 0f else 3f, speedAccuracyMps = 0.4f, bearingDeg = 0f, stepCounter = null,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `noisy run with a stop keeps its distance and leaves out the stop`() {
+        val events = listOf(RunEvent(0, true, 100), RunEvent(1_260_000, false, 3_100))
+        val run = Analysis.finish(ActivityType.RUN, true, events, fixes(1_260))
+        assertEquals(3_600.0, run.snapshot.distanceM, 36.0)
+        assertEquals(1_199_000.0, run.snapshot.movingMillis.toDouble(), 6_000.0)
+        assertEquals(3_000L, run.steps)
+        assertEquals(333_000.0, Analysis.splits(run.snapshot.points, 1_000.0)[1].movingMillis.toDouble(), 6_000.0)
+        assertEquals(333_000.0, Analysis.fastest(run.snapshot.points, 1_000)!!.toDouble(), 8_000.0)
+        assertNull(Analysis.fastest(run.snapshot.points, 5_000))
+    }
+
+    @Test
+    fun `manual pause and missing gps still give the right time`() {
+        val events = listOf(RunEvent(0, true, null), RunEvent(60_000, false, null), RunEvent(100_000, true, null))
+        val engine = RunEngine.replay(ActivityType.RUN, true, events, emptyList())
+        assertEquals(80_000, engine.snapshot(120_000).movingMillis)
+    }
+
+    @Test
+    fun `streak counts back from yesterday while today is open`() {
+        val today = LocalDate.of(2026, 12, 23)
+        assertEquals(2, Analysis.streak(setOf(today.minusDays(1), today.minusDays(2), today.minusDays(4)), today))
+        assertTrue(Analysis.streak(emptySet(), today) == 0)
+    }
+}
