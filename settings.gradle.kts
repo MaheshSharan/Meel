@@ -19,3 +19,5 @@ rootProject.name = "Meel"
 
 include(":core:model")
 include(":core:tracking")
+include(":core:security")
+include(":core:data")
