@@ -27,10 +27,16 @@ internal object DataModule {
     }
 
     @Provides
-    fun steps(database: MeelDatabase): StepDao = database.steps()
+    fun profile(database: MeelDatabase): ProfileDao = database.profile()
+
+    @Provides
+    fun activities(database: MeelDatabase): ActivityDao = database.activities()
 
     @Provides
     fun journal(database: MeelDatabase): JournalDao = database.journal()
+
+    @Provides
+    fun steps(database: MeelDatabase): StepDao = database.steps()
 
     /** SQLCipher's x'hex' form uses the key as is. The key is already random, so slow key stretching adds nothing. */
     @OptIn(ExperimentalStdlibApi::class)

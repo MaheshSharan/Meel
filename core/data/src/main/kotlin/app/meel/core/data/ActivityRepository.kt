@@ -1,0 +1,119 @@
+package app.meel.core.data
+
+import app.meel.core.model.Activity
+import app.meel.core.model.ActivityType
+import app.meel.core.model.BestEffort
+import app.meel.core.model.ClimbSource
+import app.meel.core.model.TrackPoint
+import app.meel.core.tracking.Analysis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import java.time.Instant
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+
+@Singleton
+class ActivityRepository @Inject internal constructor(private val dao: ActivityDao, private val journal: JournalDao) {
+    val activities: Flow<List<Activity>> = dao.all().map { rows -> rows.map { it.activity } }
+
+    /** Fastest run for each standard distance. */
+    val bests: Flow<List<BestEffort>> = dao.bests()
+
+    fun activity(id: Long): Flow<Activity?> = dao.observe(id).map { it?.activity }
+
+    suspend fun points(id: Long): List<TrackPoint> = withContext(Dispatchers.Default) {
+        dao.stream(id)?.points?.unpackPoints().orEmpty()
+    }
+
+    /** Turns a finished recording into an activity. The raw log stays, so a better engine can redo it later. */
+    suspend fun saveRecording(sessionId: Long, type: ActivityType, hasAutoPause: Boolean): Long = withContext(Dispatchers.Default) {
+        val events = journal.events(sessionId).map { it.event }
+        val run = Analysis.finish(type, hasAutoPause, events, journal.fixes(sessionId).map { it.fix })
+        val hasRoute = run.snapshot.points.size > 1
+        val activity = Activity(
+            id = sessionId,
+            type = type,
+            title = defaultTitle(type, sessionId),
+            endedAtMillis = events.last().atMillis,
+            zoneId = ZoneId.systemDefault().id,
+            distanceM = run.snapshot.distanceM,
+            movingMillis = run.snapshot.movingMillis,
+            climbM = run.snapshot.climbM.takeIf { hasRoute },
+            climbSource = if (hasRoute) ClimbSource.GPS else ClimbSource.NONE,
+            steps = run.steps,
+            hasRoute = hasRoute,
+        )
+        save(activity, run.snapshot.points)
+        journal.finish(sessionId)
+        sessionId
+    }
+
+    suspend fun save(activity: Activity, points: List<TrackPoint> = emptyList()) = withContext(Dispatchers.Default) {
+        if (points.isEmpty()) {
+            dao.save(ActivityEntity(activity))
+        } else {
+            val efforts = Analysis.BEST_DISTANCES.mapNotNull { distance ->
+                Analysis.fastest(points, distance)?.let { BestEffortEntity(BestEffort(activity.id, distance, it)) }
+            }
+            dao.save(ActivityEntity(activity), ActivityStreamEntity(activity.id, points.packPoints()), efforts)
+        }
+    }
+
+    /** Replaces GPS heights with terrain heights, one per point. */
+    suspend fun applyTerrain(activity: Activity, points: List<TrackPoint>, altitudes: List<Double>): List<TrackPoint> {
+        val corrected = points.zip(altitudes) { point, altitude -> point.copy(altitudeM = altitude.toFloat()) }
+        save(activity.copy(climbM = Analysis.climb(altitudes), climbSource = ClimbSource.TERRAIN), corrected)
+        return corrected
+    }
+
+    suspend fun delete(id: Long) {
+        dao.delete(id)
+        journal.delete(id)
+    }
+
+    companion object {
+        fun defaultTitle(type: ActivityType, startMillis: Long): String {
+            val part = when (Instant.ofEpochMilli(startMillis).atZone(ZoneId.systemDefault()).hour) {
+                in 4..11 -> "Morning"
+                in 12..16 -> "Afternoon"
+                in 17..20 -> "Evening"
+                else -> "Night"
+            }
+            return "$part ${if (type == ActivityType.RUN) "run" else "walk"}"
+        }
+    }
+}
+
+private const val POINT_BYTES = 32
+private const val DEGREE_SCALE = 1e7
+
+internal fun List<TrackPoint>.packPoints(): ByteArray {
+    val buffer = ByteBuffer.allocate(size * POINT_BYTES)
+    forEach {
+        buffer.putLong(it.atMillis)
+            .putInt((it.latitude * DEGREE_SCALE).roundToInt()).putInt((it.longitude * DEGREE_SCALE).roundToInt())
+            .putFloat(it.altitudeM ?: Float.NaN).putFloat(it.distanceM.toFloat())
+            .putInt(it.movingMillis.toInt()).putFloat(it.speedMps)
+    }
+    return buffer.array()
+}
+
+internal fun ByteArray.unpackPoints(): List<TrackPoint> {
+    val buffer = ByteBuffer.wrap(this)
+    return List(size / POINT_BYTES) {
+        TrackPoint(
+            atMillis = buffer.getLong(),
+            latitude = buffer.getInt() / DEGREE_SCALE,
+            longitude = buffer.getInt() / DEGREE_SCALE,
+            altitudeM = buffer.getFloat().takeUnless { it.isNaN() },
+            distanceM = buffer.getFloat().toDouble(),
+            movingMillis = buffer.getInt().toLong(),
+            speedMps = buffer.getFloat(),
+        )
+    }
+}
