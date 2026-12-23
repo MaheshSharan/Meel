@@ -21,6 +21,8 @@ import app.meel.core.model.Fix
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,26 +49,27 @@ class RecordingService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         when {
-            intent?.action == ACTION_STOP -> stop()
+            // After a kill, Finish can arrive before the restart, so the service may not be in the foreground yet.
+            intent?.action == ACTION_STOP -> if (recording != null || enterForeground()) stop()
             recording == null && enterForeground() -> recording = lifecycleScope.launch { record(isRestart = intent == null) }
         }
         return START_STICKY
     }
 
-    private suspend fun record(isRestart: Boolean) {
+    private suspend fun record(isRestart: Boolean) = coroutineScope {
         val unfinished = journal.unfinished()
         if (isRestart && unfinished == null) {
             stopSelf()
-            return
+            return@coroutineScope
         }
         val now = System.currentTimeMillis()
         val sessionId = unfinished ?: journal.start(now)
-        FieldLog.add(this, "recording session=$sessionId restart=$isRestart resumed=${unfinished != null}")
+        FieldLog.add(this@RecordingService, "recording session=$sessionId restart=$isRestart resumed=${unfinished != null}")
         mutableState.value = Recording(sessionId, now)
         stepSensor.read()?.let { sampler.record(it) }
 
-        lifecycleScope.launch { stepSensor.counter.collect { stepCounter = it } }
-        lifecycleScope.launch {
+        launch { stepSensor.counter.collect { stepCounter = it } }
+        launch {
             while (true) {
                 delay(5.seconds)
                 flush(sessionId)
@@ -87,11 +90,11 @@ class RecordingService : LifecycleService() {
     }
 
     private fun stop() {
-        val sessionId = state.value?.sessionId
         lifecycleScope.launch {
             withContext(NonCancellable) {
+                recording?.cancelAndJoin()
+                val sessionId = journal.unfinished()
                 if (sessionId != null) {
-                    recording?.cancel()
                     flush(sessionId)
                     stepCounter?.let { sampler.record(it) }
                     journal.finish(sessionId, System.currentTimeMillis())
