@@ -1,0 +1,60 @@
+package app.meel.core.design
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+
+/** Android answers at once, without a dialog, after the person has refused twice. */
+private const val NO_DIALOG_MILLIS = 350
+
+@Stable
+class PermissionState internal constructor(isGranted: Boolean, private val onAsk: () -> Unit) {
+    var isGranted by mutableStateOf(isGranted)
+        internal set
+
+    fun ask() = onAsk()
+}
+
+/** The first name decides. When Android no longer shows its dialog, [PermissionState.ask] opens the app's settings page. */
+@Composable
+fun rememberPermission(names: List<String>, onAnswer: (Boolean) -> Unit = {}): PermissionState {
+    val context = LocalContext.current
+    var askedAt by remember { mutableLongStateOf(0L) }
+    val holder = remember { arrayOfNulls<PermissionState>(1) }
+    val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+        val isGranted = context.has(names[0])
+        holder[0]?.isGranted = isGranted
+        if (!isGranted && SystemClock.elapsedRealtime() - askedAt < NO_DIALOG_MILLIS) context.openAppSettings()
+        onAnswer(isGranted)
+    }
+    val state = remember(names) {
+        PermissionState(context.has(names[0])) {
+            askedAt = SystemClock.elapsedRealtime()
+            launcher.launch(names.toTypedArray())
+        }.also { holder[0] = it }
+    }
+    LifecycleResumeEffect(state) {
+        state.isGranted = context.has(names[0])
+        onPauseOrDispose { }
+    }
+    return state
+}
+
+fun Context.has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+fun Context.openAppSettings() =
+    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))

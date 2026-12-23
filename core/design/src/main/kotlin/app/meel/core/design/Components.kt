@@ -1,0 +1,404 @@
+package app.meel.core.design
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+enum class ButtonKind { PRIMARY, SECONDARY, DANGER }
+
+@Composable
+fun MeelButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: ButtonKind = ButtonKind.PRIMARY,
+    @DrawableRes icon: Int? = null,
+    isEnabled: Boolean = true,
+    isBusy: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val (fill, content) = when (kind) {
+        ButtonKind.PRIMARY -> colors.primary to colors.onPrimary
+        ButtonKind.SECONDARY -> colors.surfaceContainerHigh to colors.onSurface
+        ButtonKind.DANGER -> colors.error to colors.onError
+    }
+    val isActive = isEnabled && !isBusy
+    Row(
+        modifier
+            .fillMaxWidth()
+            .pressable(isActive, onClick)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (isEnabled) fill else colors.surfaceContainerHigh)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        Arrangement.Center,
+        Alignment.CenterVertically,
+    ) {
+        val tint = if (isEnabled) content else colors.outline
+        if (isBusy) {
+            CircularProgressIndicator(Modifier.size(22.dp), tint, strokeWidth = 2.5.dp)
+        } else {
+            if (icon != null) {
+                Icon(painterResource(icon), null, Modifier.size(22.dp), tint)
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(text, color = tint, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** Click with a slight press-in. */
+@Composable
+fun Modifier.pressable(isEnabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val interactions = remember { MutableInteractionSource() }
+    val isPressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (isPressed) 0.975f else 1f, label = "press")
+    return scale(scale).clickable(interactions, null, isEnabled, role = Role.Button, onClick = onClick)
+}
+
+@Composable
+fun RoundIcon(
+    @DrawableRes icon: Int,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fill: Color = MaterialTheme.colorScheme.surfaceContainer,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    size: Int = 48,
+) {
+    Box(
+        modifier.pressable(onClick = onClick).size(size.dp).clip(CircleShape).background(fill)
+            .semantics { contentDescription = description },
+        Alignment.Center,
+    ) { Icon(painterResource(icon), null, Modifier.size((size * 0.46f).dp), tint) }
+}
+
+/** A page with a back arrow, a large title and scrolling content. [bottom] stays in reach above the keyboard. */
+@Composable
+fun Page(
+    title: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    bottom: @Composable (ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
+            if (onBack != null) {
+                RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                Text(
+                    title,
+                    Modifier.semantics { heading() }.padding(top = if (onBack == null) 24.dp else 0.dp, bottom = 20.dp),
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                content()
+                Spacer(Modifier.height(24.dp).then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier))
+            }
+            if (bottom != null) {
+                Column(
+                    Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                    Arrangement.spacedBy(10.dp),
+                    content = bottom,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    modifier.semantics { heading() }.padding(top = 32.dp, bottom = 12.dp),
+    style = MaterialTheme.typography.titleLarge,
+)
+
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) = Text(
+    text, modifier, MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align, style = MaterialTheme.typography.bodyMedium,
+)
+
+@Composable
+fun Field(
+    state: TextFieldState,
+    label: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    hint: String? = null,
+    isPassword: Boolean = false,
+    isSingleLine: Boolean = true,
+    keyboard: KeyboardOptions = KeyboardOptions.Default,
+) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
+    val isFocused by interactions.collectIsFocusedAsState()
+    var isHidden by rememberSaveable { mutableStateOf(true) }
+    val edge by animateColorAsState(
+        when {
+            error != null -> colors.error
+            isFocused -> colors.primary
+            else -> Color.Transparent
+        },
+        label = "edge",
+    )
+    val style = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
+    val cursor = SolidColor(colors.secondary)
+    Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Text(label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(colors.surfaceContainer)
+                .border(2.dp, edge, MaterialTheme.shapes.small).heightIn(min = 54.dp).padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val input = Modifier.weight(1f).padding(vertical = 14.dp).semantics {
+                contentDescription = label
+                if (error != null) error(error)
+            }
+            if (isPassword) {
+                BasicSecureTextField(
+                    state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor,
+                    textObfuscationMode = if (isHidden) TextObfuscationMode.RevealLastTyped else TextObfuscationMode.Visible,
+                )
+                RoundIcon(
+                    if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
+                    if (isHidden) "Show password" else "Hide password",
+                    { isHidden = !isHidden }, fill = Color.Transparent,
+                )
+            } else {
+                BasicTextField(
+                    state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor, keyboardOptions = keyboard,
+                    lineLimits = if (isSingleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(3, 8),
+                )
+                Spacer(Modifier.width(16.dp))
+            }
+        }
+        val below = error ?: hint
+        if (below != null) {
+            Text(
+                below, Modifier.padding(top = 6.dp),
+                if (error != null) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+/** One choice out of a few. */
+@Composable
+fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer).padding(4.dp).selectableGroup(),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val isSelected = value == selected
+            val fill by animateColorAsState(if (isSelected) colors.primary else Color.Transparent, label = "fill")
+            Box(
+                Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(fill)
+                    .selectable(isSelected, role = Role.RadioButton) { onSelect(value) }
+                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+                Alignment.Center,
+            ) {
+                Text(
+                    label, color = if (isSelected) colors.onPrimary else colors.onSurface, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ListRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    @DrawableRes icon: Int? = null,
+    onClick: (() -> Unit)? = null,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = 64.dp).padding(vertical = 12.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), color)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = color, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) Note(subtitle)
+        }
+        when {
+            trailing != null -> trailing()
+            onClick != null -> Icon(painterResource(R.drawable.ic_caret_right), null, Modifier.size(18.dp), MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, subtitle: String?, isOn: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    ListRow(title, Modifier.toggleable(isOn, role = Role.Switch, onValueChange = onChange), subtitle) {
+        Switch(
+            isOn, null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = colors.primary, checkedThumbColor = colors.onPrimary,
+                uncheckedTrackColor = colors.surfaceContainerHigh, uncheckedThumbColor = colors.outline, uncheckedBorderColor = Color.Transparent,
+            ),
+        )
+    }
+}
+
+/** A number with its unit and name. */
+@Composable
+fun Metric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    unit: String? = null,
+    style: TextStyle = MaterialTheme.typography.headlineMedium,
+    align: Alignment.Horizontal = Alignment.Start,
+) {
+    Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = align) {
+        Row {
+            Text(value, Modifier.alignByBaseline(), style = style, maxLines = 1)
+            if (unit != null) {
+                Text(
+                    unit, Modifier.alignByBaseline().padding(start = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+        }
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/** Grey banner with Meelo on the right. */
+@Composable
+fun PandaBanner(title: String, text: String, pose: PandaPose, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Row(
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
+            .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(4.dp))
+            Note(text)
+        }
+        Panda(pose, Modifier.width(108.dp))
+    }
+}
+
+@Composable
+fun EmptyState(
+    pose: PandaPose,
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    action: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Column(modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Panda(pose, Modifier.width(180.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Note(text, Modifier.padding(horizontal = 16.dp), TextAlign.Center)
+        if (action != null) MeelButton(action, onAction, Modifier.padding(top = 24.dp))
+    }
+}
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    dismiss: String = "Cancel",
+    onDeny: () -> Unit = {},
+    isDanger: Boolean = true,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+        },
+        dismissButton = { TextButton(onClick = { onDismiss(); onDeny() }) { Text(dismiss) } },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+    )
+}
