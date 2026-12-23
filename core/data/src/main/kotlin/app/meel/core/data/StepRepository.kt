@@ -34,18 +34,22 @@ class StepRepository @Inject internal constructor(private val dao: StepDao) {
 
     suspend fun save(hours: List<StepHour>) = dao.save(hours.map { StepHourEntity(it) })
 
+    /** Day totals from another counter on this phone. */
+    suspend fun raise(days: Map<LocalDate, Long>) = dao.raiseDays(days.filterValues { it > 0 }.mapKeys { it.key.toEpochDay() })
+
     /**
-     * Steps per day. Both sources can only miss steps, never invent them: Google's log can lag,
-     * and the counter is blind while Meel is closed. So the higher number is the closer one.
+     * Steps per day. Every source can only miss steps, never invent them: Google's log can lag,
+     * the counter is blind while Meel is closed, others may start late. So the highest number is the closest one.
      */
     fun days(from: LocalDate, until: LocalDate): Flow<Map<LocalDate, Long>> {
         val start = from.startMillis()
         val end = until.plusDays(1).startMillis()
-        return combine(dao.hours(start, end), dao.samples(start, end)) { hours, samples ->
+        return combine(dao.hours(start, end), dao.samples(start, end), dao.days(from.toEpochDay(), until.toEpochDay())) { hours, samples, others ->
             val logged = hours.groupBy { it.hour.startMillis.toDate() }.mapValues { (_, day) -> day.sumOf { it.hour.steps } }
             val counted = samples.map { it.sample }.groupBy { it.atMillis.toDate() }
                 .mapValues { (_, day) -> StepLedger.stepsWithin(day, 0, Long.MAX_VALUE) }
-            (logged.keys + counted.keys).associateWith { maxOf(logged[it] ?: 0, counted[it] ?: 0) }
+            val other = others.associate { LocalDate.ofEpochDay(it.epochDay) to it.steps }
+            (logged.keys + counted.keys + other.keys).associateWith { maxOf(logged[it] ?: 0, counted[it] ?: 0, other[it] ?: 0) }
         }
     }
 

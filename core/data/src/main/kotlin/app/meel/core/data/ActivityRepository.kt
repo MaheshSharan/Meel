@@ -4,10 +4,12 @@ import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.BestEffort
 import app.meel.core.model.ClimbSource
+import app.meel.core.model.Lap
 import app.meel.core.model.TrackPoint
 import app.meel.core.tracking.Analysis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -26,19 +28,26 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
 
     fun activity(id: Long): Flow<Activity?> = dao.observe(id).map { it?.activity }
 
+    suspend fun laps(id: Long): List<Lap> = journal.laps(id).map { it.lap }
+
+    suspend fun save(id: Long, laps: List<Lap>) = journal.save(laps.map { LapEntity(id, it) })
+
     suspend fun points(id: Long): List<TrackPoint> = withContext(Dispatchers.Default) {
         dao.stream(id)?.points?.unpackPoints().orEmpty()
     }
 
     /** Turns a finished recording into an activity. The raw log stays, so a better engine can redo it later. */
     suspend fun saveRecording(sessionId: Long, type: ActivityType, hasAutoPause: Boolean): Long = withContext(Dispatchers.Default) {
+        val old = dao.observe(sessionId).first()?.activity
         val events = journal.events(sessionId).map { it.event }
         val run = Analysis.finish(type, hasAutoPause, events, journal.fixes(sessionId).map { it.fix })
         val hasRoute = run.snapshot.points.size > 1
         val activity = Activity(
             id = sessionId,
-            type = type,
-            title = defaultTitle(type, sessionId),
+            type = old?.type ?: type,
+            title = old?.title ?: defaultTitle(type, sessionId),
+            note = old?.note.orEmpty(),
+            effort = old?.effort,
             endedAtMillis = events.last().atMillis,
             zoneId = ZoneId.systemDefault().id,
             distanceM = run.snapshot.distanceM,
@@ -48,9 +57,20 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
             steps = run.steps,
             hasRoute = hasRoute,
         )
+        if (!hasRoute) {
+            dao.deleteStream(sessionId)
+            dao.deleteEfforts(sessionId)
+        }
         save(activity, run.snapshot.points)
-        journal.finish(sessionId)
+        journal.finish(sessionId, Analysis.VERSION)
         sessionId
+    }
+
+    /** Computes recordings from an older engine again. Titles, notes and ratings stay. */
+    suspend fun refreshRecordings() = journal.outdated(Analysis.VERSION).forEach { session ->
+        // The first engine always ran with auto-pause on.
+        if (dao.observe(session.id).first() != null) saveRecording(session.id, session.type, hasAutoPause = session.engineVersion == 0)
+        else journal.finish(session.id, Analysis.VERSION)
     }
 
     suspend fun save(activity: Activity, points: List<TrackPoint> = emptyList()) = withContext(Dispatchers.Default) {
@@ -74,6 +94,7 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
     suspend fun delete(id: Long) {
         dao.delete(id)
         journal.delete(id)
+        journal.deleteLaps(id)
     }
 
     companion object {

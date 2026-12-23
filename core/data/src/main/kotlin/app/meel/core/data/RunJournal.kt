@@ -2,6 +2,7 @@ package app.meel.core.data
 
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Fix
+import app.meel.core.model.Lap
 import app.meel.core.model.RunEvent
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,5 +24,12 @@ class RunJournal @Inject internal constructor(private val dao: JournalDao) {
 
     suspend fun fixes(sessionId: Long): List<Fix> = dao.fixes(sessionId).map { it.fix }
 
-    suspend fun discard(sessionId: Long) = dao.delete(sessionId)
+    suspend fun append(sessionId: Long, lap: Lap) = dao.save(listOf(LapEntity(sessionId, lap)))
+
+    suspend fun laps(sessionId: Long): List<Lap> = dao.laps(sessionId).map { it.lap }
+
+    suspend fun discard(sessionId: Long) {
+        dao.delete(sessionId)
+        dao.deleteLaps(sessionId)
+    }
 }

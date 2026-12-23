@@ -2,6 +2,7 @@ package app.meel.core.data
 
 import androidx.room3.withWriteTransaction
 import app.meel.core.model.Activity
+import app.meel.core.model.Lap
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
 import app.meel.core.model.StepHour
@@ -12,7 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
-import java.time.ZoneId
+import java.time.LocalDate
 import java.util.Base64
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -25,10 +26,12 @@ private class BackupContent(
     val zones: List<PrivacyZone>,
     val activities: List<BackupActivity>,
     val stepHours: List<StepHour>,
+    /** Steps by day since 1970. Missing in backups from 0.1. */
+    val stepDays: Map<Long, Long> = emptyMap(),
 )
 
 @Serializable
-private class BackupActivity(val activity: Activity, val points: String? = null)
+private class BackupActivity(val activity: Activity, val points: String? = null, val laps: List<Lap> = emptyList())
 
 /**
  * One encrypted file with everything except the raw GPS logs.
@@ -44,13 +47,14 @@ class Backup @Inject internal constructor(
     suspend fun create(password: String): ByteArray = withContext(Dispatchers.Default) {
         val activities = database.activities().all().first().map { row ->
             val points = database.activities().stream(row.activity.id)?.points
-            BackupActivity(row.activity, points?.let { Base64.getEncoder().encodeToString(it) })
+            BackupActivity(row.activity, points?.let { Base64.getEncoder().encodeToString(it) }, database.journal().laps(row.activity.id).map { it.lap })
         }
         val content = BackupContent(
             profile = checkNotNull(database.profile().get()).profile,
             zones = database.profile().zones().first().map { it.zone },
             activities = activities,
-            stepHours = allStepHours(),
+            stepHours = database.steps().hours(0, Long.MAX_VALUE).first().map { it.hour },
+            stepDays = LocalDate.now().let { steps.days(it.minusYears(5), it).first() }.mapKeys { it.key.toEpochDay() },
         )
         val packed = ByteArrayOutputStream()
         GZIPOutputStream(packed).use { it.write(json.encodeToString(content).encodeToByteArray()) }
@@ -66,26 +70,17 @@ class Backup @Inject internal constructor(
             database.profile().clearProfile()
             database.profile().clearZones()
             database.steps().clearHours()
+            database.steps().clearDays()
+            database.journal().clearLaps()
             database.profile().save(ProfileEntity(content.profile.copy(isSignedIn = true, isSetUp = true, hasAppLock = false)))
             content.zones.forEach { database.profile().save(PrivacyZoneEntity(it)) }
             database.steps().save(content.stepHours.map { StepHourEntity(it) })
+            database.steps().raiseDays(content.stepDays)
         }
         val repository = ActivityRepository(database.activities(), database.journal())
         content.activities.forEach { item ->
             repository.save(item.activity, item.points?.let { Base64.getDecoder().decode(it).unpackPoints() }.orEmpty())
+            repository.save(item.activity.id, item.laps)
         }
-    }
-
-    /** Includes days known only from the counter, stored at noon of that day. */
-    private suspend fun allStepHours(): List<StepHour> {
-        val logged = database.steps().hours(0, Long.MAX_VALUE).first().map { it.hour }
-        val zone = ZoneId.systemDefault()
-        val byDay = logged.groupBy { java.time.Instant.ofEpochMilli(it.startMillis).atZone(zone).toLocalDate() }
-        val today = java.time.LocalDate.now()
-        val missing = steps.days(today.minusYears(5), today).first().mapNotNull { (day, total) ->
-            val extra = total - byDay[day].orEmpty().sumOf { it.steps }
-            if (extra > 0) StepHour(day.atTime(12, 0).atZone(zone).toInstant().toEpochMilli() + 1, extra) else null
-        }
-        return logged + missing
     }
 }

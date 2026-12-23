@@ -16,6 +16,7 @@ import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.BestEffort
 import app.meel.core.model.Fix
+import app.meel.core.model.Lap
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
 import app.meel.core.model.RunEvent
@@ -28,9 +29,9 @@ import kotlinx.coroutines.flow.Flow
         ProfileEntity::class, PrivacyZoneEntity::class,
         ActivityEntity::class, ActivityStreamEntity::class, BestEffortEntity::class,
         LiveSessionEntity::class, LiveEventEntity::class, LiveFixEntity::class,
-        StepSampleEntity::class, StepHourEntity::class,
+        StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
     ],
-    version = 1,
+    version = 2,
 )
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
@@ -68,7 +69,13 @@ internal data class LiveSessionEntity(
     val type: ActivityType,
     val targetM: Double?,
     val isFinished: Boolean = false,
+    /** Engine that computed the saved activity, see [app.meel.core.tracking.Analysis.VERSION]. */
+    val engineVersion: Int = 0,
 )
+
+/** Written during the run and kept with the activity, which has the same id. */
+@Entity(tableName = "lap", primaryKeys = ["activityId", "number"])
+internal data class LapEntity(val activityId: Long, @Embedded val lap: Lap)
 
 @Entity(
     tableName = "live_event",
@@ -89,6 +96,10 @@ internal data class StepSampleEntity(@Embedded val sample: StepSample)
 
 @Entity(tableName = "step_hour", primaryKeys = ["startMillis"])
 internal data class StepHourEntity(@Embedded val hour: StepHour)
+
+/** Day totals from the phone's own counter and Health Connect. */
+@Entity(tableName = "step_day")
+internal data class StepDayEntity(@PrimaryKey val epochDay: Long, val steps: Long)
 
 @Dao
 internal interface ProfileDao {
@@ -154,6 +165,12 @@ internal interface ActivityDao {
         save(efforts)
     }
 
+    @Query("DELETE FROM activity_stream WHERE activityId = :id")
+    suspend fun deleteStream(id: Long)
+
+    @Query("DELETE FROM best_effort WHERE activityId = :id")
+    suspend fun deleteEfforts(id: Long)
+
     @Query("DELETE FROM activity WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -169,8 +186,23 @@ internal interface JournalDao {
     @Query("SELECT * FROM live_session WHERE NOT isFinished ORDER BY id DESC LIMIT 1")
     suspend fun unfinished(): LiveSessionEntity?
 
-    @Query("UPDATE live_session SET isFinished = 1 WHERE id = :id")
-    suspend fun finish(id: Long)
+    @Query("UPDATE live_session SET isFinished = 1, engineVersion = :engineVersion WHERE id = :id")
+    suspend fun finish(id: Long, engineVersion: Int)
+
+    @Query("SELECT * FROM live_session WHERE isFinished AND engineVersion < :engineVersion")
+    suspend fun outdated(engineVersion: Int): List<LiveSessionEntity>
+
+    @Upsert
+    suspend fun save(laps: List<LapEntity>)
+
+    @Query("SELECT * FROM lap WHERE activityId = :id ORDER BY number")
+    suspend fun laps(id: Long): List<LapEntity>
+
+    @Query("DELETE FROM lap WHERE activityId = :id")
+    suspend fun deleteLaps(id: Long)
+
+    @Query("DELETE FROM lap")
+    suspend fun clearLaps()
 
     @Query("DELETE FROM live_session WHERE id = :id")
     suspend fun delete(id: Long)
@@ -217,6 +249,19 @@ internal interface StepDao {
     @Query("SELECT * FROM step_hour WHERE startMillis >= :from AND startMillis < :until ORDER BY startMillis")
     fun hours(from: Long, until: Long): Flow<List<StepHourEntity>>
 
+    @Query("SELECT * FROM step_day WHERE epochDay BETWEEN :from AND :until")
+    fun days(from: Long, until: Long): Flow<List<StepDayEntity>>
+
+    /** A day only ever grows. */
+    @Query("INSERT INTO step_day (epochDay, steps) VALUES (:epochDay, :steps) ON CONFLICT (epochDay) DO UPDATE SET steps = MAX(steps, excluded.steps)")
+    suspend fun raiseDay(epochDay: Long, steps: Long)
+
+    @Transaction
+    suspend fun raiseDays(days: Map<Long, Long>) = days.forEach { (day, steps) -> raiseDay(day, steps) }
+
     @Query("DELETE FROM step_hour")
     suspend fun clearHours()
+
+    @Query("DELETE FROM step_day")
+    suspend fun clearDays()
 }
