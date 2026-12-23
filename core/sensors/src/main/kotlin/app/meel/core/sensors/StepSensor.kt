@@ -17,18 +17,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
-/** The hardware step counter: steps since the last boot. */
+/** The hardware step counter: steps since the last boot. Android hides it from closed apps, jobs included. */
 class StepSensor @Inject constructor(@ApplicationContext private val context: Context) {
     private val manager = context.getSystemService(SensorManager::class.java)
     private val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
 
-    val isReady
-        get() = sensor != null &&
-            context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+    val exists get() = sensor != null
+    val isAllowed
+        get() = context.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
 
     /** Current value first, then every change. Ends at once when the sensor or permission is missing. */
     val counter: Flow<Long> = callbackFlow {
-        if (!isReady) {
+        if (!exists || !isAllowed) {
             close()
             return@callbackFlow
         }
@@ -43,6 +43,5 @@ class StepSensor @Inject constructor(@ApplicationContext private val context: Co
         awaitClose { manager.unregisterListener(listener) }
     }.conflate()
 
-    /** Null when Android withholds the reading, which it may do for apps in the background. */
-    suspend fun read(): Long? = if (isReady) withTimeoutOrNull(2.seconds) { counter.first() } else null
+    suspend fun read(): Long? = if (exists && isAllowed) withTimeoutOrNull(2.seconds) { counter.first() } else null
 }

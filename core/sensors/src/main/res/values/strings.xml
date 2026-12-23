@@ -1,7 +1,9 @@
 <resources>
-    <string name="recording_channel">Runs in progress</string>
-    <string name="recording_title">Recording your run</string>
-    <string name="recording_stop">Finish</string>
-    <string name="recording_interrupted">Your run was interrupted</string>
-    <string name="recording_resume">Tap to resume. Everything so far is saved.</string>
+    <string name="recording_channel">Activity in progress</string>
+    <string name="recording_pause">Pause</string>
+    <string name="recording_resume">Resume</string>
+    <string name="recording_finish">Finish</string>
+    <string name="recording_paused">Paused</string>
+    <string name="recording_interrupted">Your activity was interrupted</string>
+    <string name="recording_tap_to_resume">Tap to carry on. Everything so far is saved.</string>
 </resources>
