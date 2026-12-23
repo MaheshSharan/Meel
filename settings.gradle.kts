@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "Meel"
 
+include(":app")
 include(":core:model")
 include(":core:tracking")
 include(":core:security")
