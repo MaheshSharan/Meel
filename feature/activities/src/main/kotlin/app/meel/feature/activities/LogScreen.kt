@@ -95,7 +95,7 @@ class LogViewModel @Inject constructor(
 
 /** Every activity, newest first, grouped by month. */
 @Composable
-fun LogScreen(onOpen: (Long) -> Unit, onAdd: () -> Unit, onStart: () -> Unit, model: LogViewModel = hiltViewModel()) {
+fun LogScreen(onOpen: (Long) -> Unit, onAdd: () -> Unit, onStart: (isWalk: Boolean) -> Unit, model: LogViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val state by model.state.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
@@ -125,13 +125,23 @@ fun LogScreen(onOpen: (Long) -> Unit, onAdd: () -> Unit, onStart: () -> Unit, mo
             item {
                 EmptyState(
                     PandaPose.SLEEP, "Nothing here yet", "Record a run or walk and it lands here. You can also import GPX files from Strava or any watch.",
-                    action = "Record the first one", onAction = onStart,
+                    action = "Record the first one", onAction = { onStart(false) },
                 )
             }
         } else {
             item {
                 Choice(
                     listOf(null to "All", ActivityType.RUN to "Runs", ActivityType.WALK to "Walks"), filter, { filter = it }, Modifier.padding(top = 16.dp),
+                )
+            }
+        }
+        if (log.activities.isNotEmpty() && months.isEmpty()) {
+            item {
+                val isRun = filter == ActivityType.RUN
+                EmptyState(
+                    if (isRun) PandaPose.RUN else PandaPose.WAVE, if (isRun) "No runs recorded yet" else "No walks recorded yet",
+                    if (isRun) "Your runs will show up here with distance, pace and laps." else "Your walks will show up here with distance, steps and route.",
+                    action = if (isRun) "Start a run" else "Start a walk", onAction = { onStart(!isRun) },
                 )
             }
         }

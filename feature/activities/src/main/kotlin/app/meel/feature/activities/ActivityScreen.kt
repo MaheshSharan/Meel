@@ -2,7 +2,7 @@ package app.meel.feature.activities
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.animateColorAsState
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -50,20 +49,27 @@ import app.meel.core.data.ActivityRepository
 import app.meel.core.data.Gpx
 import app.meel.core.data.outside
 import app.meel.core.design.AreaChart
+import app.meel.core.design.CardGrid
+import app.meel.core.design.LapRow
+import app.meel.core.design.MeelCard
+import app.meel.core.design.MetricCard
+import app.meel.core.design.Panda
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.MeelButton
-import app.meel.core.design.Metric
 import app.meel.core.design.Note
 import app.meel.core.design.PandaBanner
 import app.meel.core.design.PandaPose
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
-import app.meel.core.design.SectionTitle
+import app.meel.core.design.Tag
+import app.meel.core.design.card
 import app.meel.core.map.MeelMap
 import app.meel.core.map.Position
 import app.meel.core.map.Terrain
 import app.meel.core.model.Activity
+import app.meel.core.model.ActivityType
+import app.meel.core.model.Lap
 import app.meel.core.model.BestEffort
 import app.meel.core.model.ClimbSource
 import app.meel.core.model.Format
@@ -92,13 +98,13 @@ import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 
 private const val CHART_POINTS = 45
-private val MapHeight = 340.dp
 
 class ActivityState(
     val activity: Activity,
     val profile: Profile,
     val points: List<TrackPoint>,
     val bests: List<BestEffort>,
+    val laps: List<Lap>,
 ) {
     val splits: List<Split> = Analysis.splits(points, profile.units.splitM)
     val track = points.map { Position(it.latitude, it.longitude) }
@@ -121,14 +127,16 @@ class ActivityViewModel @AssistedInject constructor(
     }
 
     private val points = MutableStateFlow<List<TrackPoint>?>(null)
+    private var laps = emptyList<Lap>()
 
     val state = combine(repository.activity(id), points, account.profile, repository.bests) { activity, track, profile, bests ->
         if (activity == null || track == null || profile == null) null
-        else ActivityState(activity, profile, track, bests.filter { it.activityId == id })
+        else ActivityState(activity, profile, track, bests.filter { it.activityId == id }, laps)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         viewModelScope.launch {
+            laps = repository.laps(id)
             val track = repository.points(id)
             points.value = track
             val activity = repository.activity(id).first() ?: return@launch
@@ -180,35 +188,28 @@ fun ActivityScreen(
     val context = LocalContext.current
     val state by model.state.collectAsStateWithLifecycle()
     var isDeleting by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val scroll = rememberScrollState()
-    val mapEnd = with(LocalDensity.current) { (MapHeight - 110.dp).roundToPx() }
-    val hasMap = (state?.track?.size ?: 0) > 1
-    // Past the map the buttons need a ground of their own, or text would run through them.
-    val isBarSolid by remember(hasMap) { derivedStateOf { !hasMap || scroll.value > mapEnd } }
-    val bar by animateColorAsState(if (isBarSolid) colors.background else colors.background.copy(alpha = 0f), label = "bar")
-    Box(Modifier.fillMaxSize().background(colors.background)) {
-        state?.let { shown ->
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()) {
-                if (shown.track.size > 1) {
-                    MeelMap(shown.track, Modifier.fillMaxWidth().height(MapHeight), isInteractive = false)
-                } else {
-                    Spacer(Modifier.statusBarsPadding().height(64.dp))
-                }
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) { Details(shown, isFresh, model::rate, { model.exportGpx(context) }) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().background(bar).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-            val fill = if (isBarSolid) colors.surfaceContainer else colors.background
-            RoundIcon(if (isFresh) R.drawable.ic_x else R.drawable.ic_arrow_left, if (isFresh) "Close" else "Back", onBack, fill = fill)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+            RoundIcon(if (isFresh) R.drawable.ic_x else R.drawable.ic_arrow_left, if (isFresh) "Close" else "Back", onBack)
             Spacer(Modifier.weight(1f))
-            RoundIcon(R.drawable.ic_share_network, "Share", onShare, fill = fill)
-            RoundIcon(R.drawable.ic_pencil_simple, "Edit", onEdit, fill = fill)
-            RoundIcon(R.drawable.ic_trash, "Delete", { isDeleting = true }, fill = fill)
+            RoundIcon(R.drawable.ic_share_network, "Share", onShare)
+            RoundIcon(R.drawable.ic_pencil_simple, "Edit", onEdit)
+            RoundIcon(R.drawable.ic_trash, "Delete", { isDeleting = true })
+        }
+        state?.let { shown ->
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp),
+            ) { Details(shown, isFresh, model::rate) { model.exportGpx(context) } }
+            if (isFresh) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
+                    MeelButton("Share", onShare, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_share_network)
+                    MeelButton("Done", onBack, Modifier.weight(1f))
+                }
+            }
         }
     }
     if (isDeleting) {
-        ConfirmDialog("Delete this activity?", "Its route, time and splits will be gone for good.", "Delete", { model.delete(onBack) }, { isDeleting = false })
+        ConfirmDialog("Delete this activity?", "Its route, time and laps will be gone for good.", "Delete", { model.delete(onBack) }, { isDeleting = false })
     }
 }
 
@@ -217,74 +218,106 @@ private fun Details(state: ActivityState, isFresh: Boolean, onRate: (Int) -> Uni
     val activity = state.activity
     val units = state.profile.units
     val started = Instant.ofEpochMilli(activity.startedAtMillis).atZone(ZoneId.of(activity.zoneId))
-    Text(activity.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-    Note(started.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL, FormatStyle.SHORT)))
-    if (activity.note.isNotEmpty()) Text(activity.note, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
-
-    Spacer(Modifier.height(24.dp))
-    Metric(Format.distance(activity.distanceM, units), "Distance", unit = Format.distanceUnit(units), style = MaterialTheme.typography.displayMedium)
-    val facts = buildList {
-        add(Triple(Format.duration(activity.movingMillis), null, "Moving time"))
-        add(Triple(Format.pace(activity.movingMillis, activity.distanceM, units), Format.paceUnit(units), "Average pace"))
-        if (activity.climbM != null) add(Triple(Format.climb(activity.climbM, units), Format.climbUnit(units), "Climb, estimate"))
-        add(Triple(Format.duration(activity.endedAtMillis - activity.startedAtMillis), null, "Total time"))
-        activity.steps?.let {
-            add(Triple(Format.count(it), null, "Steps"))
-            if (activity.movingMillis > 60_000) add(Triple("${(it * 60_000 / activity.movingMillis)}", "/min", "Cadence"))
-        }
-        state.profile.weightKg?.let { add(Triple(Format.count(Format.calories(activity.type, it, activity.distanceM)), "kcal", "Energy, estimate")) }
-    }
-    facts.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(top = 20.dp)) {
-            row.forEach { (value, unit, label) -> Metric(value, label, Modifier.weight(1f), unit) }
-            if (row.size == 1) Spacer(Modifier.weight(1f))
+    Column(Modifier.fillMaxWidth().card()) {
+        if (state.track.size > 1) MeelMap(state.track, Modifier.fillMaxWidth().height(230.dp), isInteractive = false)
+        Column(Modifier.padding(18.dp)) {
+            Text(activity.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Note(started.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL, FormatStyle.SHORT)))
+            if (activity.note.isNotEmpty()) Text(activity.note, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyLarge)
         }
     }
-    if (state.bests.isNotEmpty()) {
-        Spacer(Modifier.height(24.dp))
-        val best = state.bests.last()
-        PandaBanner(
-            "Personal best", "${Format.raceName(best.distanceM)} in ${Format.duration(best.movingMillis)}" +
-                if (state.bests.size > 1) ", and ${state.bests.size - 1} more" else "",
-            PandaPose.CHEER,
-        )
-    } else if (isFresh) {
-        Spacer(Modifier.height(24.dp))
-        PandaBanner("Well done", "Saved on this phone.", PandaPose.CHEER)
+    Praise(state, isFresh)
+    CardGrid(facts(state).map { fact -> { MetricCard(fact.icon, fact.value, fact.label, Modifier.weight(1f), fact.unit) } })
+    if (state.laps.isNotEmpty()) {
+        MeelCard {
+            CardTitle("Laps")
+            state.laps.forEachIndexed { i, lap ->
+                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                LapRow(lap, state.laps.getOrNull(i - 1))
+            }
+        }
     }
-    Effort(activity.effort, onRate)
-    if (state.splits.isNotEmpty()) Splits(state)
+    MeelCard { Effort(activity.effort, onRate) }
+    if (state.splits.isNotEmpty()) MeelCard { Splits(state) }
     if (state.speeds.size > 2) {
-        SectionTitle("Speed")
-        AreaChart(state.speeds, "Speed over the activity", color = MaterialTheme.colorScheme.secondary)
+        MeelCard {
+            CardTitle("Speed")
+            AreaChart(state.speeds, "Speed over the activity", color = MaterialTheme.colorScheme.secondary)
+        }
     }
     if (state.heights.size > 2) {
-        SectionTitle("Height")
-        AreaChart(state.heights, "Height over the activity")
-        val low = Format.climb(state.heights.min().toDouble(), units)
-        val high = Format.climb(state.heights.max().toDouble(), units)
-        val source = if (activity.climbSource == ClimbSource.TERRAIN) "Terrain data © Mapterhorn" else "From GPS, corrected once you are online"
-        Note("$low to $high ${Format.climbUnit(units)}. $source", Modifier.padding(top = 8.dp))
+        MeelCard {
+            CardTitle("Height")
+            AreaChart(state.heights, "Height over the activity")
+            val low = Format.climb(state.heights.min().toDouble(), units)
+            val high = Format.climb(state.heights.max().toDouble(), units)
+            val source = if (activity.climbSource == ClimbSource.TERRAIN) "Terrain data © Mapterhorn" else "From GPS, corrected once you are online"
+            Note("$low to $high ${Format.climbUnit(units)}. $source", Modifier.padding(top = 8.dp))
+        }
     }
-    if (state.track.size > 1) {
-        MeelButton("Export GPX", onExport, Modifier.padding(top = 32.dp), ButtonKind.SECONDARY, R.drawable.ic_export)
+    if (state.track.size > 1) MeelButton("Export GPX", onExport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_export)
+    Spacer(Modifier.height(4.dp))
+}
+
+private class Fact(@DrawableRes val icon: Int, val value: String, val unit: String?, val label: String)
+
+private fun facts(state: ActivityState): List<Fact> = buildList {
+    val activity = state.activity
+    val units = state.profile.units
+    add(Fact(R.drawable.ic_path, Format.distance(activity.distanceM, units), Format.distanceUnit(units), "Distance"))
+    add(Fact(R.drawable.ic_timer, Format.duration(activity.movingMillis), null, "Moving time"))
+    activity.steps?.let { add(Fact(R.drawable.ic_footprints, Format.count(it), null, "Steps")) }
+    if (activity.distanceM > 0) {
+        add(Fact(R.drawable.ic_gauge, Format.pace(activity.movingMillis, activity.distanceM, units), Format.paceUnit(units), "Average pace"))
+    }
+    if (activity.climbM != null) add(Fact(R.drawable.ic_trend_up, Format.climb(activity.climbM, units), Format.climbUnit(units), "Climb, estimate"))
+    val steps = activity.steps
+    if (steps != null && steps > 0 && activity.movingMillis > 60_000) {
+        add(Fact(R.drawable.ic_lightning, "${steps * 60_000 / activity.movingMillis}", "/min", "Cadence"))
+    }
+    val weight = state.profile.weightKg
+    if (weight != null && activity.distanceM > 0) {
+        add(Fact(R.drawable.ic_fire, Format.count(Format.calories(activity.type, weight, activity.distanceM)), "kcal", "Energy, estimate"))
+    }
+    add(Fact(R.drawable.ic_calendar_blank, Format.duration(activity.endedAtMillis - activity.startedAtMillis), null, "Total time"))
+}
+
+/** Meelo's comment: a best, a finished distance, or an honest word when nobody moved. */
+@Composable
+private fun Praise(state: ActivityState, isFresh: Boolean) {
+    val activity = state.activity
+    val name = state.profile.name
+    val best = state.bests.lastOrNull()
+    if (activity.distanceM == 0.0) {
+        PandaBanner("No distance this time", "You stayed in one place, so there is no route or map. Time and laps are saved.", PandaPose.STAND)
+        return
+    }
+    if (best == null && !isFresh) return
+    val race = listOf(42_195 to "MARATHON", 21_097 to "HALF MARATHON", 10_000 to "10K FINISHER", 5_000 to "5K FINISHER").firstOrNull { activity.distanceM >= it.first }?.second
+    Row(Modifier.fillMaxWidth().card().padding(start = 10.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Panda(PandaPose.CHEER, Modifier.width(118.dp), banner = if (best != null) race ?: "NEW BEST" else race)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+            Text(if (activity.type == ActivityType.RUN) "Awesome run, $name!" else "Great walk, $name!", style = MaterialTheme.typography.titleMedium)
+            Note("${Format.distance(activity.distanceM, state.profile.units)} ${Format.distanceUnit(state.profile.units)} in ${Format.duration(activity.movingMillis)}")
+            if (best != null) Tag("Best ${Format.raceName(best.distanceM)}: ${Format.duration(best.movingMillis)}")
+        }
     }
 }
+
+@Composable
+private fun CardTitle(text: String) = Text(text, Modifier.semantics { heading() }.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium)
 
 @Composable
 private fun Effort(effort: Int?, onRate: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     var level by remember(effort) { mutableFloatStateOf((effort ?: 5).toFloat()) }
-    SectionTitle("How did it feel?")
-    Text(
-        if (effort == null) "Slide to rate it" else "${level.roundToInt()} of 10, ${Format.effort(level.roundToInt()).lowercase()}",
-        style = MaterialTheme.typography.titleMedium, color = if (effort == null) colors.onSurfaceVariant else colors.onSurface,
-    )
+    CardTitle("How did it feel?")
+    Note(if (effort == null) "Slide to rate it" else "${level.roundToInt()} of 10, ${Format.effort(level.roundToInt()).lowercase()}")
     Slider(
         level, { level = it }, Modifier.semantics { contentDescription = "Effort from 1 to 10" }, valueRange = 1f..10f, steps = 8,
         onValueChangeFinished = { onRate(level.roundToInt()) },
         colors = SliderDefaults.colors(
-            thumbColor = colors.primary, activeTrackColor = colors.primary, inactiveTrackColor = colors.surfaceContainerHigh,
+            thumbColor = colors.primary, activeTrackColor = colors.primary, inactiveTrackColor = colors.surfaceContainerHighest,
             activeTickColor = colors.onPrimary, inactiveTickColor = colors.outline,
         ),
     )
@@ -298,7 +331,7 @@ private fun Splits(state: ActivityState) {
     val speeds = state.splits.map { it.distanceM / it.movingMillis.coerceAtLeast(1) }
     val top = speeds.max()
     val quickest = state.splits.filter { it.distanceM == units.splitM }.takeIf { it.size > 1 }?.minByOrNull { it.movingMillis }
-    SectionTitle("Splits")
+    CardTitle("Splits")
     state.splits.forEachIndexed { i, split ->
         Row(
             Modifier.fillMaxWidth().height(40.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
