@@ -21,6 +21,7 @@ serialization = "1.13.0"
 credentials = "1.6.0"
 googleid = "1.2.1"
 argon2 = "1.6.0"
+health = "1.1.0"
 
 [libraries]
 agp = { module = "com.android.tools.build:gradle", version.ref = "agp" }
@@ -56,6 +57,7 @@ androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", vers
 androidx-lifecycle-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+health-connect = { module = "androidx.health.connect:connect-client", version.ref = "health" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 argon2 = { module = "com.lambdapioneer.argon2kt:argon2kt", version.ref = "argon2" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }

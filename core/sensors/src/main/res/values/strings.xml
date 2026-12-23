@@ -2,6 +2,7 @@
     <string name="recording_channel">Activity in progress</string>
     <string name="recording_pause">Pause</string>
     <string name="recording_resume">Resume</string>
+    <string name="recording_lap">Lap</string>
     <string name="recording_finish">Finish</string>
     <string name="recording_paused">Paused</string>
     <string name="recording_interrupted">Your activity was interrupted</string>

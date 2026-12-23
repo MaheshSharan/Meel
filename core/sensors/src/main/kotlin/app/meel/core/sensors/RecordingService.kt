@@ -27,6 +27,7 @@ import app.meel.core.data.RunJournal
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Fix
 import app.meel.core.model.Format
+import app.meel.core.model.Lap
 import app.meel.core.model.Profile
 import app.meel.core.model.RunEvent
 import app.meel.core.model.Units
@@ -58,7 +59,16 @@ data class LiveRun(
     val accuracyM: Float? = null,
     val here: Fix? = null,
     val snapshot: RunSnapshot = RunSnapshot(),
-)
+    /** Phone uptime when [snapshot] was taken, so the screen can run the clock on between updates. */
+    val snapshotAt: Long = SystemClock.elapsedRealtime(),
+    val laps: List<Lap> = emptyList(),
+    /** Null when steps cannot be counted. */
+    val steps: Long? = null,
+) {
+    val isTicking get() = !isPaused && !isSaving && !snapshot.isAutoPaused
+
+    fun clockMillis() = snapshot.movingMillis + if (isTicking) SystemClock.elapsedRealtime() - snapshotAt else 0
+}
 
 /** Records in the foreground. Android may kill it at any time, so the journal is the truth and is replayed on restart. */
 @AndroidEntryPoint
@@ -78,6 +88,8 @@ class RecordingService : LifecycleService() {
     private var engine: RunEngine? = null
     private var profile: Profile? = null
     private var stepCounter: Long? = null
+    private var stepsBefore = 0L
+    private var stepsFrom: Long? = null
     private var splitsAnnounced = 0
     private var isTargetAnnounced = false
 
@@ -91,6 +103,10 @@ class RecordingService : LifecycleService() {
         when (intent?.action) {
             ACTION_PAUSE -> lifecycleScope.launch { whenRestored.await(); setRunning(false) }
             ACTION_RESUME -> lifecycleScope.launch { whenRestored.await(); setRunning(true) }
+            ACTION_LAP -> {
+                val at = intent.getLongExtra(EXTRA_AT, System.currentTimeMillis())
+                lifecycleScope.launch { whenRestored.await(); addLap(at, isSpoken = true) }
+            }
             ACTION_FINISH -> finish(isKept = true)
             ACTION_DISCARD -> finish(isKept = false)
         }
@@ -121,6 +137,7 @@ class RecordingService : LifecycleService() {
             setRunning(true, at = current.id)
             if (me.hasVoice) voice.say("Let's go")
         }
+        launch { account.profile.collect { if (it != null) profile = it } }
         followSteps()
         keepTime(current.id)
         location.positions.collect { position ->
@@ -140,16 +157,25 @@ class RecordingService : LifecycleService() {
         val distance = restored.snapshot(System.currentTimeMillis()).distanceM
         splitsAnnounced = (distance / me.units.splitM).toInt()
         isTargetAnnounced = current.targetM?.let { distance >= it } == true
-        mutableState.value = LiveRun(current.type, current.targetM, me.units, isPaused = events.lastOrNull()?.isRunning == false)
+        events.zipWithNext { from, to ->
+            if (from.isRunning && from.stepCounter != null && to.stepCounter != null) stepsBefore += to.stepCounter!! - from.stepCounter!!
+        }
+        stepsFrom = events.lastOrNull()?.takeIf { it.isRunning }?.stepCounter
+        mutableState.value = LiveRun(
+            current.type, current.targetM, me.units, isPaused = events.lastOrNull()?.isRunning == false, laps = journal.laps(current.id),
+        )
         whenRestored.complete(Unit)
     }
 
     private fun CoroutineScope.followSteps() {
         launch {
+            var recordedAt = 0L
             stepSensor.counter.collect {
                 stepCounter = it
-                stepTracker.record(it)
-                delay(2.seconds)
+                if (SystemClock.elapsedRealtime() - recordedAt > 5_000) {
+                    recordedAt = SystemClock.elapsedRealtime()
+                    stepTracker.record(it)
+                }
             }
         }
     }
@@ -170,8 +196,28 @@ class RecordingService : LifecycleService() {
     private fun publish(fix: Fix? = null) {
         val now = engine?.snapshot(System.currentTimeMillis()) ?: return
         val live = state.value ?: return
-        mutableState.value = live.copy(snapshot = now, here = fix ?: live.here, accuracyM = fix?.accuracyM ?: live.accuracyM)
+        val counter = stepCounter
+        val from = stepsFrom
+        val current = if (counter != null && from != null && !live.isPaused) (counter - from).coerceAtLeast(0) else 0
+        mutableState.value = live.copy(
+            snapshot = now, snapshotAt = SystemClock.elapsedRealtime(), here = fix ?: live.here, accuracyM = fix?.accuracyM ?: live.accuracyM,
+            steps = if (counter == null) null else stepsBefore + current,
+        )
         announce(now)
+    }
+
+    private suspend fun addLap(atMillis: Long, isSpoken: Boolean) {
+        val current = session ?: return
+        val live = state.value ?: return
+        val now = engine?.snapshot(atMillis) ?: return
+        if (live.isPaused) return
+        val last = live.laps.lastOrNull()
+        val lap = Lap((last?.number ?: 0) + 1, now.movingMillis, now.movingMillis - (last?.totalMillis ?: 0), now.distanceM)
+        mutableState.value = live.copy(laps = live.laps + lap)
+        journal.append(current.id, lap)
+        if (!isSpoken) return
+        buzz()
+        if (profile?.hasVoice == true) voice.say("Lap ${lap.number}, ${Format.spokenDuration(lap.lapMillis)}")
     }
 
     private fun announce(now: RunSnapshot) {
@@ -181,6 +227,7 @@ class RecordingService : LifecycleService() {
         if (splits > splitsAnnounced) {
             splitsAnnounced = splits
             buzz()
+            if (me.hasAutoLap) lifecycleScope.launch { addLap(System.currentTimeMillis(), isSpoken = false) }
             val last = Analysis.splits(now.points, me.units.splitM).getOrNull(splits - 1)
             val unit = if (me.units == Units.METRIC) "kilometre" else "mile"
             if (me.hasVoice) {
@@ -203,6 +250,10 @@ class RecordingService : LifecycleService() {
         if (state.value?.isPaused == !isRunning && at != current.id) return
         val event = RunEvent(at, isRunning, stepCounter ?: stepSensor.read())
         engine?.apply(event)
+        val from = stepsFrom
+        val counter = event.stepCounter
+        if (!isRunning && from != null && counter != null) stepsBefore += (counter - from).coerceAtLeast(0)
+        stepsFrom = counter.takeIf { isRunning }
         journal.append(current.id, event)
         mutableState.value = state.value?.copy(isPaused = !isRunning)
         publish()
@@ -283,6 +334,7 @@ class RecordingService : LifecycleService() {
             builder.addAction(0, getString(R.string.recording_resume), command(ACTION_RESUME))
         } else {
             builder.addAction(0, getString(R.string.recording_pause), command(ACTION_PAUSE))
+            builder.addAction(0, getString(R.string.recording_lap), command(ACTION_LAP))
         }
         return builder.addAction(0, getString(R.string.recording_finish), command(ACTION_FINISH)).build()
     }
@@ -327,6 +379,7 @@ class RecordingService : LifecycleService() {
         private const val ACTION_START = "app.meel.START"
         private const val ACTION_PAUSE = "app.meel.PAUSE"
         private const val ACTION_RESUME = "app.meel.RESUME"
+        private const val ACTION_LAP = "app.meel.LAP"
         private const val ACTION_FINISH = "app.meel.FINISH"
         private const val ACTION_DISCARD = "app.meel.DISCARD"
         /** Names the screen MainActivity should show. */
@@ -334,6 +387,7 @@ class RecordingService : LifecycleService() {
         const val OPEN_LIVE = "live"
         private const val EXTRA_WALK = "walk"
         private const val EXTRA_TARGET = "target"
+        private const val EXTRA_AT = "at"
         private const val CHANNEL = "recording"
         private const val NOTIFICATION_ID = 1
 
@@ -359,6 +413,9 @@ class RecordingService : LifecycleService() {
         fun pause(context: Context) = send(context, ACTION_PAUSE)
 
         fun resume(context: Context) = send(context, ACTION_RESUME)
+
+        /** Takes the time of the tap, not of its arrival here. */
+        fun lap(context: Context) = System.currentTimeMillis().let { at -> send(context, ACTION_LAP) { putExtra(EXTRA_AT, at) } }
 
         fun finish(context: Context) = send(context, ACTION_FINISH)
 

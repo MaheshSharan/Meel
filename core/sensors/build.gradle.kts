@@ -11,6 +11,7 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.coroutines.play.services)
+    api(libs.health.connect)
     implementation(libs.play.fitness)
     implementation(libs.play.location)
 }
