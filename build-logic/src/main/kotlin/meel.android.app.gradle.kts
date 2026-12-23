@@ -15,6 +15,7 @@ android {
     defaultConfig {
         applicationId = "app.meel"
         targetSdk = 36
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         versionName = meelVersion
         versionCode = meelVersion.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
     }
