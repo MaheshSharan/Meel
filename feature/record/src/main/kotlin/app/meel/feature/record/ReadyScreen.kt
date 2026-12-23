@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -79,7 +80,7 @@ private const val GOOD_ACCURACY_M = 12f
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class ReadyViewModel @Inject constructor(location: LocationSource, account: Account) : ViewModel() {
+class ReadyViewModel @Inject constructor(location: LocationSource, private val account: Account) : ViewModel() {
     private val isAllowed = MutableStateFlow(false)
 
     val here = isAllowed.flatMapLatest { if (it) location.positions else emptyFlow() }
@@ -88,6 +89,9 @@ class ReadyViewModel @Inject constructor(location: LocationSource, account: Acco
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(1_000), null)
 
     val units = account.profile.map { it?.units ?: Units.METRIC }.stateIn(viewModelScope, SharingStarted.Eagerly, Units.METRIC)
+    val hasVoice = account.profile.map { it?.hasVoice == true }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun switchVoice() = viewModelScope.launch { account.update { it.copy(hasVoice = !it.hasVoice) } }
 
     fun onPermission(isGranted: Boolean) {
         isAllowed.value = isGranted
@@ -155,7 +159,14 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
                         MeelButton("Open location settings", { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) })
                     }
                     else -> {
-                        GpsLine(here?.accuracyM)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            GpsLine(here?.accuracyM, Modifier.weight(1f))
+                            val hasVoice by model.hasVoice.collectAsStateWithLifecycle()
+                            RoundIcon(
+                                if (hasVoice) R.drawable.ic_speaker_high else R.drawable.ic_speaker_slash,
+                                if (hasVoice) "Turn voice coach off" else "Turn voice coach on", { model.switchVoice() },
+                            )
+                        }
                         Choice(listOf(ActivityType.RUN to "Run", ActivityType.WALK to "Walk"), type, { type = it })
                         Text("Target", style = MaterialTheme.typography.titleSmall)
                         val unit = Format.distanceUnit(units)
@@ -180,10 +191,10 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
 }
 
 @Composable
-private fun GpsLine(accuracyM: Float?) {
+private fun GpsLine(accuracyM: Float?, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val isGood = accuracyM != null && accuracyM <= GOOD_ACCURACY_M
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(if (isGood) colors.tertiary else colors.outline))
         Text(
             when {
