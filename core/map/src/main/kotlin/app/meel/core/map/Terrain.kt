@@ -1,0 +1,68 @@
+package app.meel.core.map
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.math.PI
+import kotlin.math.asinh
+import kotlin.math.floor
+import kotlin.math.tan
+
+private const val ZOOM = 12
+private const val TILE_SIZE = 512
+private const val MAX_TILES = 40
+private const val SMOOTHING = 15
+
+/** Ground heights from Mapterhorn's open terrain tiles. */
+object Terrain {
+
+    /** Height above sea level for each position, or null when offline or out of range. */
+    suspend fun altitudes(track: List<Position>): List<Double>? = withContext(Dispatchers.IO) {
+        try {
+            val tiles = mutableMapOf<Pair<Int, Int>, Bitmap>()
+            val raw = track.map { position ->
+                val scale = (1 shl ZOOM).toDouble() * TILE_SIZE
+                val x = (position.longitude + 180) / 360 * scale - 0.5
+                val y = (1 - asinh(tan(Math.toRadians(position.latitude))) / PI) / 2 * scale - 0.5
+                val left = floor(x).toInt()
+                val top = floor(y).toInt()
+                fun height(px: Int, py: Int): Double {
+                    val key = Math.floorDiv(px, TILE_SIZE) to Math.floorDiv(py, TILE_SIZE)
+                    if (key !in tiles && tiles.size >= MAX_TILES) throw IOException("Route too long")
+                    return tiles.getOrPut(key) { load(key.first, key.second) }.height(Math.floorMod(px, TILE_SIZE), Math.floorMod(py, TILE_SIZE))
+                }
+                val upper = mix(height(left, top), height(left + 1, top), x - left)
+                val lower = mix(height(left, top + 1), height(left + 1, top + 1), x - left)
+                mix(upper, lower, y - top)
+            }
+            // Trees and roofs are part of the data, so short bumps are averaged out.
+            raw.indices.map { i -> raw.subList((i - SMOOTHING).coerceAtLeast(0), (i + SMOOTHING + 1).coerceAtMost(raw.size)).average() }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun load(x: Int, y: Int): Bitmap {
+        val connection = URL("https://tiles.mapterhorn.com/$ZOOM/$x/$y.webp").openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.setRequestProperty("User-Agent", "Meel Android")
+        try {
+            return BitmapFactory.decodeStream(connection.inputStream) ?: throw IOException("Unreadable tile")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Terrarium encoding. */
+    private fun Bitmap.height(x: Int, y: Int): Double {
+        val pixel = getPixel(x, y)
+        return (pixel shr 16 and 255) * 256.0 + (pixel shr 8 and 255) + (pixel and 255) / 256.0 - 32_768
+    }
+
+    private fun mix(a: Double, b: Double, share: Double) = a + (b - a) * share
+}

@@ -5,6 +5,8 @@ plugins {
 
 dependencies {
     api(project(":core:model"))
+    implementation(project(":core:design"))
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.coroutines.android)
     implementation(libs.maplibre)
 }
