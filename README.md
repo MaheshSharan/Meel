@@ -2,8 +2,10 @@
 
 Free run, walk and step tracker for Android. No ads, no account server, no subscription. Everything is encrypted and stays on the phone.
 
-- Live map, distance, pace, climb, splits, auto-pause, voice coach, target distance
+- Stopwatch with laps, distance, steps, pace, climb, splits, voice coach, target distance, live map
 - Recording survives a locked screen and a killed app
+- Open maps, or Google Maps with your own key
+- Step history from the phone's own counter and Health Connect
 - Daily steps, goals, streaks, weekly to yearly progress, personal bests, training load
 - Local account with password, recovery codes, fingerprint lock
 - Privacy zones, share pictures, GPX in and out, encrypted backup file

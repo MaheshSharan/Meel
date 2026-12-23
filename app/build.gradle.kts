@@ -37,6 +37,7 @@ android {
 dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:design"))
+    implementation(project(":core:map"))
     implementation(project(":core:sensors"))
     implementation(project(":feature:account"))
     implementation(project(":feature:activities"))

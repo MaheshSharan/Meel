@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,10 +51,15 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.meel.core.data.Account
+import app.meel.core.data.ActivityRepository
 import app.meel.core.data.RunJournal
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.LocalIsDark
 import app.meel.core.design.MeelTheme
+import app.meel.core.map.LocalMapChoice
+import app.meel.core.map.MapChoice
+import app.meel.core.model.MapLook
+import app.meel.core.model.Profile
 import app.meel.core.model.ThemeMode
 import app.meel.core.sensors.RecordingService
 import app.meel.feature.account.AccountPage
@@ -79,6 +85,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
 import app.meel.core.design.R as DesignR
@@ -105,11 +112,15 @@ import app.meel.core.design.R as DesignR
 
 enum class Gate { LOADING, WELCOME, CODES, LOGIN, SETUP, OPEN }
 
-data class RootState(val gate: Gate = Gate.LOADING, val theme: ThemeMode = ThemeMode.SYSTEM)
+data class RootState(val gate: Gate = Gate.LOADING, val profile: Profile? = null)
 
 /** Decides what may be shown: welcome, login, setup or the app itself. */
 @HiltViewModel
-class RootViewModel @Inject constructor(account: Account, private val journal: RunJournal) : ViewModel() {
+class RootViewModel @Inject constructor(
+    private val account: Account,
+    private val journal: RunJournal,
+    private val activities: ActivityRepository,
+) : ViewModel() {
     private val isUnlocked = MutableStateFlow(false)
     val requested = MutableStateFlow<NavKey?>(null)
 
@@ -121,8 +132,14 @@ class RootViewModel @Inject constructor(account: Account, private val journal: R
             !profile.isSetUp -> Gate.SETUP
             else -> Gate.OPEN
         }
-        RootState(gate, profile?.theme ?: ThemeMode.SYSTEM)
+        RootState(gate, profile)
     }.onEach { if (it.gate == Gate.OPEN) isUnlocked.value = true }.stateIn(viewModelScope, SharingStarted.Eagerly, RootState())
+
+    init {
+        viewModelScope.launch { activities.refreshRecordings() }
+    }
+
+    fun setLook(look: MapLook) = viewModelScope.launch { account.update { it.copy(mapLook = look) } }
 
     fun unlocked() {
         isUnlocked.value = true
@@ -142,16 +159,22 @@ class RootViewModel @Inject constructor(account: Account, private val journal: R
 @Composable
 fun Root(model: RootViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
-    MeelTheme(state.theme) {
+    val me = state.profile
+    val map = remember(me?.mapSource, me?.mapLook, me?.googleMapsKey) {
+        if (me == null) MapChoice() else MapChoice(me.mapSource, me.mapLook, me.googleMapsKey, onLook = { model.setLook(it) })
+    }
+    MeelTheme(me?.theme ?: ThemeMode.SYSTEM) {
         SystemBars()
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            when (state.gate) {
-                Gate.LOADING -> Unit
-                Gate.WELCOME -> WelcomeFlow()
-                Gate.CODES -> CodesScreen()
-                Gate.LOGIN -> LoginFlow(model::unlocked)
-                Gate.SETUP -> SetupFlow()
-                Gate.OPEN -> Main(model)
+        CompositionLocalProvider(LocalMapChoice provides map) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                when (state.gate) {
+                    Gate.LOADING -> Unit
+                    Gate.WELCOME -> WelcomeFlow()
+                    Gate.CODES -> CodesScreen()
+                    Gate.LOGIN -> LoginFlow(model::unlocked)
+                    Gate.SETUP -> SetupFlow()
+                    Gate.OPEN -> Main(model)
+                }
             }
         }
     }
@@ -200,7 +223,11 @@ private fun Main(model: RootViewModel) {
         val key = requested ?: return@LaunchedEffect
         model.requested.value = null
         openTab(HomeKey)
-        if (key is ReadyKey) openReady(key.isWalk) else if (RecordingService.state.value != null) open(key)
+        when (key) {
+            is ReadyKey -> openReady(key.isWalk)
+            LiveKey -> if (RecordingService.state.value != null) open(key)
+            else -> open(key)
+        }
     }
     LaunchedEffect(finished) {
         val id = finished ?: return@LaunchedEffect
@@ -222,8 +249,8 @@ private fun Main(model: RootViewModel) {
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             entryProvider = entryProvider {
-                entry<HomeKey> { HomeScreen(::openReady, { open(ActivityKey(it)) }) }
-                entry<LogKey> { LogScreen({ open(ActivityKey(it)) }, { open(EditKey(null)) }, { openReady(false) }) }
+                entry<HomeKey> { HomeScreen(::openReady, { open(ActivityKey(it)) }, { openTab(LogKey) }, { openTab(AccountKey) }) }
+                entry<LogKey> { LogScreen({ open(ActivityKey(it)) }, { open(EditKey(null)) }, ::openReady) }
                 entry<ProgressKey> { ProgressScreen({ open(ActivityKey(it)) }) }
                 entry<AccountKey> { AccountScreen({ open(AccountPageKey(it)) }) }
                 entry<ReadyKey> { key ->

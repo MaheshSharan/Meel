@@ -28,7 +28,7 @@ class StepsWidget : AppWidgetProvider() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                tracker.syncLog()
+                tracker.sync()
                 val today = LocalDate.now()
                 val count = steps.days(today, today).first()[today] ?: 0
                 val views = RemoteViews(context.packageName, R.layout.steps_widget)
