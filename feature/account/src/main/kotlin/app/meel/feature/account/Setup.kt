@@ -37,6 +37,7 @@ import app.meel.core.design.rememberPermission
 import app.meel.core.model.Format
 import app.meel.core.model.Profile
 import app.meel.core.model.Units
+import kotlin.math.abs
 
 /** Goals, then permissions, once after sign-up. */
 @Composable
@@ -59,14 +60,19 @@ internal fun GoalFields(me: Profile, onChange: ((Profile) -> Profile) -> Unit) {
     val title = MaterialTheme.typography.titleSmall
     val weight = rememberTextFieldState(me.weightKg?.let { "%.0f".format(if (me.units == Units.METRIC) it else it * 2.20462f) }.orEmpty())
     Text("Units", Modifier.padding(bottom = 8.dp), style = title)
-    Choice(listOf(Units.METRIC to "Kilometres", Units.IMPERIAL to "Miles"), me.units, { units -> onChange { it.copy(units = units) } })
+    val distances = listOf(10, 20, 35, 50)
+    val distance = distances.minBy { abs(it * me.units.splitM - me.weeklyGoalM) }
+    // The goal keeps its round number in the new unit.
+    Choice(
+        listOf(Units.METRIC to "Kilometres", Units.IMPERIAL to "Miles"), me.units,
+        { units -> onChange { it.copy(units = units, weeklyGoalM = distance * units.splitM) } },
+    )
     Text("Steps a day", Modifier.padding(top = 24.dp, bottom = 8.dp), style = title)
     Choice(listOf(5_000, 8_000, 10_000, 12_000).map { it to Format.count(it.toLong()) }, me.stepGoal, { goal -> onChange { it.copy(stepGoal = goal) } })
     val unit = Format.distanceUnit(me.units)
     Text("Distance a week, $unit", Modifier.padding(top = 24.dp, bottom = 8.dp), style = title)
-    val distances = listOf(10, 20, 35, 50)
     Choice(
-        distances.map { it to "$it" }, distances.minBy { kotlin.math.abs(it * me.units.splitM - me.weeklyGoalM) },
+        distances.map { it to "$it" }, distance,
         { goal -> onChange { it.copy(weeklyGoalM = goal * it.units.splitM) } }, Modifier.padding(bottom = 24.dp),
     )
     Field(
