@@ -63,6 +63,8 @@ internal class TrackFilter {
 
     /** The filtered fix, or null when it was too poor to use. */
     fun accept(fix: Fix): Fix? {
+        // Positions guessed from Wi-Fi and cell towers carry no speed. They wander while the phone lies still.
+        if (fix.speedMps == null) return null
         val start = firstAtMillis ?: fix.atMillis.also { firstAtMillis = it }
         if (fix.accuracyM > if (fix.atMillis - start < WARM_UP_MILLIS) 30f else 20f) return null
         val last = steps.lastOrNull() ?: return begin(fix)

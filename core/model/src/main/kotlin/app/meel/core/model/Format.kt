@@ -42,6 +42,9 @@ object Format {
         return if (hours > 0) "$hours:${String.format(Locale.US, "%02d", minutes)}:$tail" else "$minutes:$tail"
     }
 
+    /** Hundredths of a second, for the stopwatch. */
+    fun hundredths(millis: Long): String = String.format(Locale.US, "%02d", millis / 10 % 100)
+
     fun climb(meters: Double?, units: Units): String = when {
         meters == null -> EMPTY
         units == Units.METRIC -> "${meters.roundToInt()}"
@@ -84,6 +87,9 @@ object Format {
     /** Estimate from body weight and distance, the usual rule of thumb for running and walking. */
     fun calories(type: ActivityType, weightKg: Float, meters: Double): Long =
         (weightKg * meters / 1_000 * if (type == ActivityType.RUN) 1.036 else 0.73).roundToLong()
+
+    /** Walking distance for a number of steps, with an average step of 0.7 m. */
+    fun stepMeters(steps: Long) = steps * 0.7
 
     /** Rounds down, so 4.999 km never shows as 5.00. */
     private fun floor(value: Double, decimals: Int): Double {

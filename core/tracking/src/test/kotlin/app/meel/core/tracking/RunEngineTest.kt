@@ -44,6 +44,29 @@ class RunEngineTest {
     }
 
     @Test
+    fun `sitting still with drifting gps is no route`() {
+        val drift = List(600) { s ->
+            Fix(
+                s * 1_000L, s * 1_000_000_000L, 12.9 + noise.nextGaussian() * 12 / Geo.METERS_PER_DEGREE, 77.6 + noise.nextGaussian() * 12 / 108_000,
+                14f, null, null, null, 0.9f, 0.8f, 40f, stepCounter = 500,
+            )
+        }
+        val events = listOf(RunEvent(0, true, 500), RunEvent(600_000, false, 500))
+        val run = Analysis.finish(ActivityType.WALK, false, events, drift)
+        assertEquals(0.0, run.snapshot.distanceM, 0.0)
+        assertTrue(run.snapshot.points.isEmpty())
+        assertEquals(600_000, run.snapshot.movingMillis)
+        assertTrue(RunEngine.replay(ActivityType.WALK, false, events, drift).snapshot(600_000).distanceM < 1)
+    }
+
+    @Test
+    fun `walking with steps in bursts keeps its distance`() {
+        val walk = fixes(500).map { it.copy(stepCounter = it.atMillis / 5_000 * 8) }
+        val run = Analysis.finish(ActivityType.WALK, false, listOf(RunEvent(0, true, 0), RunEvent(500_000, false, 800)), walk)
+        assertEquals(1_500.0, run.snapshot.distanceM, 25.0)
+    }
+
+    @Test
     fun `manual pause and missing gps still give the right time`() {
         val events = listOf(RunEvent(0, true, null), RunEvent(60_000, false, null), RunEvent(100_000, true, null))
         val engine = RunEngine.replay(ActivityType.RUN, true, events, emptyList())

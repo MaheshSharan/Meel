@@ -6,6 +6,11 @@ enum class Units(val splitM: Double) { METRIC(1_000.0), IMPERIAL(1_609.344) }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class MapSource { OPEN, GOOGLE }
+
+/** Google only. */
+enum class MapLook(val label: String) { STANDARD("Standard"), SATELLITE("Satellite"), TERRAIN("Terrain") }
+
 /** The one person using this phone, with their settings. */
 @Serializable
 data class Profile(
@@ -27,8 +32,14 @@ data class Profile(
     val weeklyGoalM: Double = 20_000.0,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val hasVoice: Boolean = true,
-    val hasAutoPause: Boolean = true,
+    val hasAutoPause: Boolean = false,
+    /** Adds a lap by itself at every kilometre or mile. */
+    val hasAutoLap: Boolean = false,
     val keepsScreenOn: Boolean = true,
+    val mapSource: MapSource = MapSource.OPEN,
+    val mapLook: MapLook = MapLook.STANDARD,
+    /** The person's own key for Google's map tiles. */
+    val googleMapsKey: String? = null,
 )
 
 /** A place whose surroundings are cut from shared images and exported files. */

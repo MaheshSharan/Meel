@@ -49,5 +49,9 @@ data class Split(val index: Int, val distanceM: Double, val movingMillis: Long, 
 
 data class BestEffort(val activityId: Long, val distanceM: Int, val movingMillis: Long)
 
+/** One press of the lap button. [totalMillis] is the clock at that moment, [lapMillis] the time since the lap before. */
+@Serializable
+data class Lap(val number: Int, val totalMillis: Long, val lapMillis: Long, val distanceM: Double)
+
 /** Start, pause, resume and finish of a run. [stepCounter] is steps since boot at that moment. */
 data class RunEvent(val atMillis: Long, val isRunning: Boolean, val stepCounter: Long?)

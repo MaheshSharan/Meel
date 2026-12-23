@@ -30,9 +30,16 @@ object Analysis {
     /** Distances with a personal best, in metres. */
     val BEST_DISTANCES = listOf(400, 1_000, 1_609, 3_000, 5_000, 10_000, 21_097, 42_195)
 
+    /** Shorter than this is GPS noise, not a route. */
+    private const val LEAST_ROUTE_M = 25.0
+
+    /** Goes up when the maths improves, so older recordings are computed again. */
+    const val VERSION = 2
+
     /** Recomputes a run from its raw log with full smoothing. The last event must be the finish. */
-    fun finish(type: ActivityType, hasAutoPause: Boolean, events: List<RunEvent>, fixes: List<Fix>): FinishedRun {
+    fun finish(type: ActivityType, hasAutoPause: Boolean, events: List<RunEvent>, rawFixes: List<Fix>): FinishedRun {
         val stretches = events.zipWithNext().filter { (from, to) -> from.isRunning && !to.isRunning }
+        val fixes = rawFixes.withLaterSteps()
         val smoothed = stretches.flatMap { (from, to) ->
             val filter = TrackFilter()
             fixes.forEach { if (it.atMillis > from.atMillis && it.atMillis <= to.atMillis) filter.accept(it) }
@@ -44,7 +51,18 @@ object Analysis {
             val end = to.stepCounter
             if (start != null && end != null && end >= start) end - start else null
         }
-        return FinishedRun(engine.snapshot(events.last().atMillis), steps.takeIf { it.isNotEmpty() }?.sum())
+        val run = engine.snapshot(events.last().atMillis)
+        val real = if (run.distanceM < LEAST_ROUTE_M) run.copy(distanceM = 0.0, climbM = 0.0, points = emptyList()) else run
+        return FinishedRun(real, steps.takeIf { it.isNotEmpty() }?.sum())
+    }
+
+    /** Afterwards the coming steps are known too, so each fix looks as far ahead as back and no first metres are lost. */
+    private fun List<Fix>.withLaterSteps(): List<Fix> {
+        var ahead = 0
+        return map { fix ->
+            while (ahead + 1 < size && this[ahead + 1].atMillis <= fix.atMillis + STEPLESS_MILLIS / 2) ahead++
+            fix.copy(stepCounter = this[ahead].stepCounter ?: fix.stepCounter)
+        }
     }
 
     fun splits(points: List<TrackPoint>, splitM: Double): List<Split> {
