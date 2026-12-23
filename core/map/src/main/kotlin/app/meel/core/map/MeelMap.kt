@@ -1,22 +1,35 @@
 package app.meel.core.map
 
 import android.view.Gravity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -25,6 +38,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.meel.core.design.LocalIsDark
 import app.meel.core.design.RoundIcon
+import app.meel.core.model.MapLook
+import app.meel.core.model.MapSource
+import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -62,6 +78,16 @@ private const val HERE = "here"
 
 data class Position(val latitude: Double, val longitude: Double)
 
+/** Which map to draw. Set once for the whole app. */
+class MapChoice(
+    val source: MapSource = MapSource.OPEN,
+    val look: MapLook = MapLook.STANDARD,
+    val googleKey: String? = null,
+    val onLook: (MapLook) -> Unit = {},
+)
+
+val LocalMapChoice = compositionLocalOf { MapChoice() }
+
 /**
  * Monochrome street map. With [here] it follows the person until they drag it.
  * Without, it frames the whole [track].
@@ -74,6 +100,7 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
     val ink = MaterialTheme.colorScheme.primary.toArgb()
     val paper = MaterialTheme.colorScheme.background.toArgb()
     val accent = MaterialTheme.colorScheme.secondary.toArgb()
+    val choice = LocalMapChoice.current
     val view = remember {
         MapLibre.getInstance(context)
         val options = MapLibreMapOptions.createFromAttributes(context)
@@ -92,19 +119,39 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
     var ready by remember { mutableStateOf<Pair<MapLibreMap, Style>?>(null) }
     var isFollowing by remember { mutableStateOf(true) }
     var hasFramed by remember { mutableStateOf(false) }
+    var google by remember { mutableStateOf<GoogleTiles.Session?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var stops by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(view, isDark) {
+    LaunchedEffect(view) {
         view.getMapAsync { map ->
             map.uiSettings.setAllGesturesEnabled(isInteractive)
             map.uiSettings.isRotateGesturesEnabled = false
             map.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) isFollowing = false
             }
-            map.setStyle(if (isDark) DARK_STYLE else LIGHT_STYLE) { style ->
-                if (isDark) style.lift()
+            map.addOnCameraIdleListener { stops++ }
+        }
+    }
+    LaunchedEffect(view, isDark, choice.source, choice.look, choice.googleKey) {
+        val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE }
+        val answer = key?.let { GoogleTiles.open(it, choice.look, isDark) }
+        google = answer?.getOrNull()
+        // Without Google's answer the open map still works.
+        problem = answer?.exceptionOrNull()?.message
+        val session = google
+        val isPicture = session != null && choice.look == MapLook.SATELLITE
+        ready = null
+        view.getMapAsync { map ->
+            map.uiSettings.isAttributionEnabled = session == null
+            val builder = Style.Builder()
+            if (session != null) builder.fromJson(session.style) else builder.fromUri(if (isDark) DARK_STYLE else LIGHT_STYLE)
+            map.setStyle(builder) { style ->
+                if (session == null && isDark) style.lift()
                 listOf(TRACK, START, HERE).forEach { style.addSource(GeoJsonSource(it)) }
-                style.addLayer(line("track-edge", paper, 9f))
-                style.addLayer(line("track-line", ink, 5.5f))
+                val isWhite = isDark || isPicture
+                style.addLayer(line("track-edge", if (isWhite) accent else paper, 9f))
+                style.addLayer(line("track-line", if (isWhite) android.graphics.Color.WHITE else ink, 5f))
                 style.addLayer(dot("start-dot", START, paper, ink, 5f, 3f))
                 style.addLayer(dot("here-dot", HERE, accent, android.graphics.Color.WHITE, 8f, 3f))
                 ready = map to style
@@ -113,7 +160,7 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
     }
     LaunchedEffect(ready, track) {
         val (map, style) = ready ?: return@LaunchedEffect
-        if (!style.isFullyLoaded || track.isEmpty()) return@LaunchedEffect
+        if (track.isEmpty()) return@LaunchedEffect
         val points = track.map { Point.fromLngLat(it.longitude, it.latitude) }
         style.getSourceAs<GeoJsonSource>(TRACK)?.setGeoJson(LineString.fromLngLats(points))
         style.getSourceAs<GeoJsonSource>(START)?.setGeoJson(points.first())
@@ -136,15 +183,52 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
             .build()
         if (map.cameraPosition.zoom < 12) map.moveCamera(CameraUpdateFactory.newCameraPosition(camera)) else map.easeCamera(CameraUpdateFactory.newCameraPosition(camera), 900)
     }
+    var credit by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(google, stops) {
+        val session = google ?: return@LaunchedEffect
+        val map = ready?.first ?: return@LaunchedEffect
+        delay(1_500)
+        credit = GoogleTiles.copyright(session, map.projection.visibleRegion.latLngBounds, map.cameraPosition.zoom) ?: credit
+    }
     ForwardLifecycle(view)
     Box(modifier) {
         AndroidView({ view }, Modifier.fillMaxSize())
-        if (here != null && !isFollowing) {
-            RoundIcon(
-                DesignR.drawable.ic_crosshair, "Follow my position", { isFollowing = true },
-                Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomInset + 16.dp),
-                fill = MaterialTheme.colorScheme.background,
+        val small = MaterialTheme.typography.labelSmall
+        if (google != null) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 72.dp, bottom = bottomInset + 10.dp)) {
+                val shade = small.copy(shadow = Shadow(MaterialTheme.colorScheme.background, blurRadius = 6f))
+                Text("Google Maps", style = shade)
+                credit?.let { Text(it, style = shade, maxLines = 2) }
+            }
+        }
+        problem?.let {
+            Text(
+                it, Modifier.align(Alignment.Center).padding(24.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(12.dp),
+                MaterialTheme.colorScheme.error, style = small,
             )
+        }
+        Column(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottomInset + 12.dp), Arrangement.spacedBy(8.dp)) {
+            if (isInteractive && google != null) LookButton(choice)
+            if (here != null && !isFollowing) {
+                RoundIcon(DesignR.drawable.ic_crosshair, "Follow my position", { isFollowing = true }, fill = MaterialTheme.colorScheme.background)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LookButton(choice: MapChoice) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        RoundIcon(DesignR.drawable.ic_stack, "Map type", { isOpen = true }, fill = MaterialTheme.colorScheme.background)
+        DropdownMenu(isOpen, { isOpen = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            MapLook.entries.forEach { look ->
+                DropdownMenuItem(
+                    { Text(look.label, style = MaterialTheme.typography.titleSmall) },
+                    { choice.onLook(look); isOpen = false },
+                    trailingIcon = { if (look == choice.look) Icon(painterResource(DesignR.drawable.ic_check), "Selected", Modifier.size(18.dp)) },
+                )
+            }
         }
     }
 }

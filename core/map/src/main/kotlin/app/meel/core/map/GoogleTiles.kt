@@ -1,0 +1,116 @@
+package app.meel.core.map
+
+import app.meel.core.model.MapLook
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import org.maplibre.android.geometry.LatLngBounds
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+
+/** Google's map tiles, opened with the person's own key. Google allows 100,000 tiles a month for free. */
+object GoogleTiles {
+    class Session internal constructor(internal val key: String, internal val token: String, private val expiresAtSeconds: Long) {
+        internal val isFresh get() = expiresAtSeconds - 3_600 > System.currentTimeMillis() / 1_000
+
+        /** A map style with this one picture layer. */
+        internal val style: String
+            get() = JSONObject()
+                .put("version", 8)
+                .put(
+                    "sources",
+                    JSONObject().put(
+                        "google",
+                        JSONObject().put("type", "raster").put("tileSize", 256).put("maxzoom", 22)
+                            .put("tiles", JSONArray().put("$TILES/2dtiles/{z}/{x}/{y}?session=$token&key=$key")),
+                    ),
+                )
+                .put("layers", JSONArray().put(JSONObject().put("id", "google").put("type", "raster").put("source", "google")))
+                .toString()
+    }
+
+    private const val HOST = "https://tile.googleapis.com"
+    private const val TILES = "$HOST/v1"
+    private val sessions = mutableMapOf<List<Any>, Session>()
+
+    /** Fails with Google's own words when the key is wrong or the Map Tiles API is off. */
+    suspend fun open(key: String, look: MapLook, isDark: Boolean): Result<Session> = withContext(Dispatchers.IO) {
+        val isNight = isDark && look == MapLook.STANDARD
+        val id = listOf(key, look, isNight)
+        sessions[id]?.takeIf { it.isFresh }?.let { return@withContext Result.success(it) }
+        val locale = Locale.getDefault()
+        val request = JSONObject()
+            .put("mapType", if (look == MapLook.STANDARD) "roadmap" else look.name.lowercase())
+            .put("language", locale.toLanguageTag())
+            .put("region", locale.country.ifEmpty { "US" })
+            .put("scale", "scaleFactor2x")
+            .put("highDpi", true)
+        // Roads and names on top of satellite and terrain pictures.
+        if (look != MapLook.STANDARD) request.put("layerTypes", JSONArray().put("layerRoadmap"))
+        if (isNight) request.put("styles", JSONArray(NIGHT))
+        try {
+            val answer = call("$TILES/createSession?key=$key", request.toString())
+            val session = Session(key, answer.getString("session"), answer.getString("expiry").toLong())
+            sessions[id] = session
+            Result.success(session)
+        } catch (e: IOException) {
+            Result.failure(e)
+        } catch (e: JSONException) {
+            Result.failure(e)
+        }
+    }
+
+    /** Google requires the names of its picture suppliers for the visible area. */
+    internal suspend fun copyright(session: Session, area: LatLngBounds, zoom: Double): String? = withContext(Dispatchers.IO) {
+        try {
+            call(
+                "$HOST/tile/v1/viewport?session=${session.token}&key=${session.key}&zoom=${zoom.toInt()}" +
+                    "&north=${area.latitudeNorth}&south=${area.latitudeSouth}&east=${area.longitudeEast}&west=${area.longitudeWest}",
+            ).optString("copyright").takeIf { it.isNotEmpty() }
+        } catch (_: IOException) {
+            null
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    private fun call(address: String, body: String? = null): JSONObject {
+        val connection = URL(address).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        try {
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.encodeToByteArray()) }
+            }
+            if (connection.responseCode == 200) return JSONObject(connection.inputStream.bufferedReader().readText())
+            val answer = connection.errorStream?.bufferedReader()?.readText().orEmpty()
+            val reason = try {
+                JSONObject(answer).getJSONObject("error").getString("message")
+            } catch (_: JSONException) {
+                "error ${connection.responseCode}"
+            }
+            throw IOException("Google: ${reason.take(200)}")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private const val NIGHT = """[
+        {"stylers":[{"saturation":-100}]},
+        {"elementType":"geometry","stylers":[{"color":"#1b1d21"}]},
+        {"elementType":"labels.text.fill","stylers":[{"color":"#a3a8b2"}]},
+        {"elementType":"labels.text.stroke","stylers":[{"color":"#15171b"}]},
+        {"featureType":"poi","elementType":"labels.icon","stylers":[{"visibility":"off"}]},
+        {"featureType":"poi.park","elementType":"geometry","stylers":[{"color":"#1c2a21"}]},
+        {"featureType":"road","elementType":"geometry","stylers":[{"color":"#363a42"}]},
+        {"featureType":"road.arterial","elementType":"geometry","stylers":[{"color":"#434852"}]},
+        {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#525864"}]},
+        {"featureType":"water","elementType":"geometry","stylers":[{"color":"#14222f"}]}
+    ]"""
+}
