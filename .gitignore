@@ -1,0 +1,17 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+local.properties
+*.iml
+*.apk
+*.aab
+
+# signing and secrets
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# captured personal runs
+/field-logs/
