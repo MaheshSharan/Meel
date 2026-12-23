@@ -1,0 +1,145 @@
+package app.meel.feature.account
+
+import android.app.Activity
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.meel.core.data.Account
+import app.meel.core.data.Backup
+import app.meel.core.data.LoginResult
+import app.meel.core.model.PrivacyZone
+import app.meel.core.model.Profile
+import app.meel.core.security.WrongPasswordException
+import app.meel.core.sensors.LocationSource
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
+
+/** Shared by every account screen: one busy flag, one message. */
+@HiltViewModel
+class AccountViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val account: Account,
+    private val backup: Backup,
+    private val location: LocationSource,
+) : ViewModel() {
+    val profile = account.profile.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val zones = account.zones.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val codes = account.freshCodes
+    val isBusy = MutableStateFlow(false)
+    val message = MutableStateFlow<String?>(null)
+
+    fun signUp(name: String, password: String) = work { account.signUp(name, password) }
+
+    /** Signs up when there is no account yet, otherwise logs in. */
+    fun google(activity: Activity, onDone: () -> Unit = {}) = work {
+        val person = signInWithGoogle(activity) ?: return@work
+        if (account.current() == null) {
+            account.signUpWithGoogle(person.name, person.email)
+            onDone()
+        } else {
+            show(account.logInWithGoogle(person.email), "That is a different Google account", onDone)
+        }
+    }
+
+    fun linkGoogle(activity: Activity) = work {
+        val person = signInWithGoogle(activity) ?: return@work
+        account.update { it.copy(email = person.email) }
+    }
+
+    fun logIn(password: String, onDone: () -> Unit) = work { show(account.logIn(password), "Wrong password", onDone) }
+
+    fun unlock(activity: Activity, onDone: () -> Unit) = viewModelScope.launch {
+        if (confirmFingerprint(activity, "Unlock Meel")) {
+            account.unlock()
+            onDone()
+        }
+    }
+
+    fun reset(code: String, password: String, onDone: () -> Unit) =
+        work { show(account.resetPassword(code, password), "That code is not valid or was used before", onDone) }
+
+    fun changePassword(old: String, new: String, onDone: () -> Unit) =
+        work { show(account.changePassword(old, new), "Your current password is wrong", onDone) }
+
+    fun renewCodes() = work { account.renewCodes() }
+
+    fun codesSaved() = account.codesSaved()
+
+    fun update(change: (Profile) -> Profile) = viewModelScope.launch { account.update(change) }
+
+    fun logOut() = update { it.copy(isSignedIn = false) }
+
+    /** Android clears the database, the keys and every file, then closes the app. */
+    fun deleteAccount() {
+        context.getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
+    }
+
+    fun addZoneHere(name: String, radiusM: Int, onDone: () -> Unit) = work {
+        val here = withTimeoutOrNull(20.seconds) { location.positions.firstOrNull { it.accuracy < 50 } }
+        if (here == null) {
+            message.value = "No GPS position yet. Try again outside."
+        } else {
+            account.save(PrivacyZone(System.currentTimeMillis(), name, here.latitude, here.longitude, radiusM))
+            onDone()
+        }
+    }
+
+    fun deleteZone(id: Long) = viewModelScope.launch { account.deleteZone(id) }
+
+    fun backUp(target: Uri, password: String) = work {
+        val sealed = backup.create(password)
+        withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(target, "wt")).use { it.write(sealed) } }
+        message.value = "Backup saved"
+    }
+
+    fun restore(source: Uri, password: String, onDone: () -> Unit) = work {
+        val sealed = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(source)).use { it.readBytes() } }
+        try {
+            backup.restore(sealed, password)
+            message.value = "Welcome back. Everything is restored."
+            onDone()
+        } catch (_: WrongPasswordException) {
+            message.value = "Wrong password, or the file is damaged"
+        } catch (_: IllegalArgumentException) {
+            message.value = "This is not a Meel backup"
+        }
+    }
+
+    private fun show(result: LoginResult, wrong: String, onDone: () -> Unit) {
+        message.value = when (result) {
+            LoginResult.Success -> null
+            LoginResult.Wrong -> wrong
+            is LoginResult.Wait -> "Too many tries. Wait ${(result.untilMillis - System.currentTimeMillis()) / 1_000 + 1} seconds."
+        }
+        if (result == LoginResult.Success) onDone()
+    }
+
+    private fun work(block: suspend () -> Unit) {
+        if (isBusy.value) return
+        isBusy.value = true
+        message.value = null
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // storage or Play services trouble: say it, keep the screen
+                message.value = "That did not work: ${e.localizedMessage ?: e.javaClass.simpleName}"
+            } finally {
+                isBusy.value = false
+            }
+        }
+    }
+}
