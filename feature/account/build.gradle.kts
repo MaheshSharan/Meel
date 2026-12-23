@@ -12,6 +12,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:map"))
     implementation(project(":core:sensors"))
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play)

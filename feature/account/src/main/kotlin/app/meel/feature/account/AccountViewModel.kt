@@ -8,10 +8,15 @@ import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.data.Backup
 import app.meel.core.data.LoginResult
+import app.meel.core.map.GoogleTiles
+import app.meel.core.model.MapLook
+import app.meel.core.model.MapSource
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
 import app.meel.core.security.WrongPasswordException
+import app.meel.core.sensors.HealthConnect
 import app.meel.core.sensors.LocationSource
+import app.meel.core.sensors.StepTracker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -33,7 +38,12 @@ class AccountViewModel @Inject constructor(
     private val account: Account,
     private val backup: Backup,
     private val location: LocationSource,
+    private val healthConnect: HealthConnect,
+    private val steps: StepTracker,
 ) : ViewModel() {
+    val hasHealthConnect = healthConnect.isAvailable
+    val readsHealthConnect = MutableStateFlow(false)
+
     val profile = account.profile.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val zones = account.zones.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val codes = account.freshCodes
@@ -94,6 +104,31 @@ class AccountViewModel @Inject constructor(
             account.save(PrivacyZone(System.currentTimeMillis(), name, here.latitude, here.longitude, radiusM))
             onDone()
         }
+    }
+
+    fun checkHealthConnect() = viewModelScope.launch { readsHealthConnect.value = healthConnect.isAllowed() }
+
+    fun importSteps() = work {
+        steps.sync()
+        if (!healthConnect.isAllowed()) {
+            message.value = "Health Connect was not allowed"
+            return@work
+        }
+        readsHealthConnect.value = true
+        val days = steps.importHistory()
+        message.value = when (days) {
+            0 -> "Health Connect holds no steps yet. Meel checks again each time you open it."
+            1 -> "1 day of steps brought in"
+            else -> "$days days of steps brought in"
+        }
+    }
+
+    /** Opens a real map session first, so a wrong key never gets saved. */
+    fun useGoogleMaps(key: String) = work {
+        GoogleTiles.open(key, MapLook.STANDARD, isDark = false).onSuccess {
+            account.update { it.copy(googleMapsKey = key, mapSource = MapSource.GOOGLE) }
+            message.value = "Key works. Meel now shows Google Maps."
+        }.onFailure { message.value = it.message ?: "Google did not answer" }
     }
 
     fun deleteZone(id: Long) = viewModelScope.launch { account.deleteZone(id) }

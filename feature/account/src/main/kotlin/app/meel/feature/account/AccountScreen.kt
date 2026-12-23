@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,11 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.ButtonKind
@@ -52,13 +56,15 @@ import app.meel.core.design.RoundIcon
 import app.meel.core.design.SectionTitle
 import app.meel.core.design.SwitchRow
 import app.meel.core.design.rememberPermission
+import app.meel.core.model.MapSource
 import app.meel.core.model.ThemeMode
+import app.meel.core.sensors.HealthConnect
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, SECURITY, ZONES, BACKUP, RESTORE, ABOUT }
+enum class AccountPage { GOALS, RECORDING, MAP, STEPS, SECURITY, ZONES, BACKUP, RESTORE, ABOUT }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -82,6 +88,10 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
         ListRow("Goals and units", icon = R.drawable.ic_target, onClick = { onOpen(AccountPage.GOALS) })
         line()
         ListRow("Recording and display", icon = R.drawable.ic_gear, onClick = { onOpen(AccountPage.RECORDING) })
+        line()
+        ListRow("Map", icon = R.drawable.ic_map_trifold, onClick = { onOpen(AccountPage.MAP) })
+        line()
+        ListRow("Step history and Health Connect", icon = R.drawable.ic_heartbeat, onClick = { onOpen(AccountPage.STEPS) })
         line()
         ListRow("Password and app lock", icon = R.drawable.ic_lock, onClick = { onOpen(AccountPage.SECURITY) })
         line()
@@ -110,6 +120,8 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
     when (page) {
         AccountPage.GOALS -> Page("Goals and units", onBack = onBack) { GoalFields(me, model::update) }
         AccountPage.RECORDING -> RecordingPage(model, onBack)
+        AccountPage.MAP -> MapPage(model, onBack)
+        AccountPage.STEPS -> StepsPage(model, onBack)
         AccountPage.SECURITY -> SecurityPage(model, onBack)
         AccountPage.ZONES -> ZonesPage(model, onBack)
         AccountPage.BACKUP -> BackupPage(model, onBack) { onOpen(AccountPage.RESTORE) }
@@ -129,6 +141,7 @@ private fun RecordingPage(model: AccountViewModel, onBack: () -> Unit) {
             { mode -> model.update { it.copy(theme = mode) } }, Modifier.padding(bottom = 16.dp),
         )
         SwitchRow("Voice coach", "Speaks time and pace at every kilometre or mile", me.hasVoice) { on -> model.update { it.copy(hasVoice = on) } }
+        SwitchRow("Automatic laps", "Adds a lap at every kilometre or mile. The lap button works either way.", me.hasAutoLap) { on -> model.update { it.copy(hasAutoLap = on) } }
         SwitchRow("Auto-pause", "Stops the clock when you stand still", me.hasAutoPause) { on -> model.update { it.copy(hasAutoPause = on) } }
         SwitchRow("Keep screen on", "While the live screen is open", me.keepsScreenOn) { on -> model.update { it.copy(keepsScreenOn = on) } }
         ListRow("Background battery use", subtitle = "If recordings stop early, let Meel run without limits here", icon = R.drawable.ic_lightning, onClick = { openBatterySettings(context) })
@@ -142,6 +155,71 @@ private fun openBatterySettings(context: Context) {
         context.startActivity(vivo)
     } catch (_: RuntimeException) { // not installed, or not open to other apps
         context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
+}
+
+@Composable
+private fun MapPage(model: AccountViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val me = model.profile.collectAsStateWithLifecycle().value ?: return
+    val isBusy by model.isBusy.collectAsStateWithLifecycle()
+    val message by model.message.collectAsStateWithLifecycle()
+    val key = rememberTextFieldState(me.googleMapsKey.orEmpty())
+    var isGoogle by rememberSaveable { mutableStateOf(me.mapSource == MapSource.GOOGLE) }
+    Page("Map", onBack = onBack) {
+        Choice(listOf(false to "Open maps", true to "Google Maps"), isGoogle, {
+            isGoogle = it
+            if (!it) model.update { me -> me.copy(mapSource = MapSource.OPEN) } else if (me.googleMapsKey != null) model.update { me -> me.copy(mapSource = MapSource.GOOGLE) }
+        })
+        if (!isGoogle) {
+            Note("Free, no key needed. Village roads can be missing in some areas.", Modifier.padding(top = 16.dp))
+            return@Page
+        }
+        Note("More detail, with satellite and terrain. It needs your own key. Google gives 100,000 map tiles a month for free, which is plenty for one person.", Modifier.padding(top = 16.dp))
+        SectionTitle("Get a key")
+        Note(
+            "1. Open Google Cloud and create a project with billing turned on.\n2. Turn on the Map Tiles API.\n3. Create an API key and limit it to the Map Tiles API.\n" +
+                "4. Under Quotas, set a daily limit of 3,000 tiles, which keeps you inside the free amount.",
+        )
+        ListRow("Open Google Cloud", icon = R.drawable.ic_globe_hemisphere_west, onClick = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/library/tile.googleapis.com")))
+        })
+        Field(key, "Your API key", Modifier.padding(top = 8.dp), isPassword = true)
+        message?.let { Text(it, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleSmall) }
+        MeelButton("Test and save key", { model.useGoogleMaps(key.text.toString().trim()) }, isEnabled = key.text.length > 20, isBusy = isBusy)
+        if (me.googleMapsKey != null) {
+            MeelButton(
+                "Remove key", { model.update { it.copy(googleMapsKey = null, mapSource = MapSource.OPEN) }; key.clearText(); isGoogle = false },
+                Modifier.padding(top = 12.dp), ButtonKind.SECONDARY, R.drawable.ic_trash,
+            )
+        }
+        Note("The key is stored encrypted on this phone and goes only to Google.", Modifier.padding(top = 16.dp))
+    }
+}
+
+@Composable
+private fun StepsPage(model: AccountViewModel, onBack: () -> Unit) {
+    val isBusy by model.isBusy.collectAsStateWithLifecycle()
+    val message by model.message.collectAsStateWithLifecycle()
+    val isAllowed by model.readsHealthConnect.collectAsStateWithLifecycle()
+    val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { model.importSteps() }
+    LaunchedEffect(Unit) { model.checkHealthConnect() }
+    Page("Step history", onBack = onBack) {
+        Note("Meel uses every counter it can read on this phone and shows the highest number for each day: the step sensor, Google's log, your phone's own step counter where the maker shares it, and Health Connect.")
+        SectionTitle("Health Connect")
+        if (!model.hasHealthConnect) {
+            Note("Health Connect is not installed on this phone.")
+            return@Page
+        }
+        Note(
+            if (isAllowed) "Connected. New steps come in each time you open Meel."
+            else "Bring in the days other apps have saved, such as Google Fit, Samsung Health or your phone's health app. They must share their steps with Health Connect first.",
+        )
+        message?.let { Text(it, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall) }
+        MeelButton(
+            if (isAllowed) "Import again" else "Connect and import", { if (isAllowed) model.importSteps() else ask.launch(HealthConnect.permissions) },
+            Modifier.padding(top = 20.dp), icon = R.drawable.ic_heartbeat, isBusy = isBusy,
+        )
     }
 }
 
@@ -222,7 +300,9 @@ private fun AboutPage(onBack: () -> Unit) {
         SectionTitle("What stays here")
         Note("Everything. Your account, routes, steps and settings are in an encrypted database on this phone. Meel has no server, no ads and no tracking.")
         SectionTitle("What goes out")
-        Note("Map pictures come from OpenFreeMap and ground heights from Mapterhorn. Their servers can see which area you look at and your internet address, never your name or your activities. Steps while Meel is closed are counted by Google Play services on this phone.")
+        Note("Map pictures come from OpenFreeMap and ground heights from Mapterhorn. Their servers can see which area you look at and your internet address, never your name or your activities. Steps while Meel is closed are counted by Google Play services on this phone.\n\nIf you turn on Google Maps, map requests and your key go to Google instead.")
+        SectionTitle("Health data")
+        Note("Meel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
         SectionTitle("Limits")
         Note("Someone with your unlocked phone can open Meel unless app lock is on. A rooted phone can be read by other apps with root access.")
         SectionTitle("Thanks to")
