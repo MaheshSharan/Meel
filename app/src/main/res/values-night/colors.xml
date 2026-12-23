@@ -1,0 +1,5 @@
+<resources>
+    <color name="ground">#000000</color>
+    <color name="ink">#FFFFFF</color>
+    <color name="ink_soft">#ABABAB</color>
+</resources>
