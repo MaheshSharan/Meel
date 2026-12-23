@@ -26,7 +26,7 @@ import app.meel.core.model.ThemeMode
 private val Light = lightColorScheme(
     primary = Color.Black, onPrimary = Color.White,
     primaryContainer = Color.Black, onPrimaryContainer = Color.White,
-    secondary = Color(0xFF276EF1), onSecondary = Color.White,
+    secondary = Color(0xFF1E7BF0), onSecondary = Color.White,
     secondaryContainer = Color(0xFFEFF4FE), onSecondaryContainer = Color(0xFF0B3A94),
     tertiary = Color(0xFF0E8345), onTertiary = Color.White,
     background = Color.White, onBackground = Color.Black,
@@ -40,14 +40,14 @@ private val Light = lightColorScheme(
 private val Dark = darkColorScheme(
     primary = Color.White, onPrimary = Color.Black,
     primaryContainer = Color.White, onPrimaryContainer = Color.Black,
-    secondary = Color(0xFF6DAAFB), onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF182946), onSecondaryContainer = Color(0xFFCDE1FF),
+    secondary = Color(0xFF3D94FF), onSecondary = Color.White,
+    secondaryContainer = Color(0xFF14263D), onSecondaryContainer = Color(0xFFBBD9FF),
     tertiary = Color(0xFF3EC17A), onTertiary = Color.Black,
-    background = Color.Black, onBackground = Color.White,
-    surface = Color.Black, onSurface = Color.White, onSurfaceVariant = Color(0xFFABABAB),
-    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF161616),
-    surfaceContainer = Color(0xFF1C1C1C), surfaceContainerHigh = Color(0xFF2A2A2A), surfaceContainerHighest = Color(0xFF383838),
-    outline = Color(0xFF8A8A8A), outlineVariant = Color(0xFF2A2A2A),
+    background = Color(0xFF090A0C), onBackground = Color.White,
+    surface = Color(0xFF090A0C), onSurface = Color.White, onSurfaceVariant = Color(0xFFA3A8B2),
+    surfaceContainerLowest = Color(0xFF090A0C), surfaceContainerLow = Color(0xFF111317),
+    surfaceContainer = Color(0xFF16181D), surfaceContainerHigh = Color(0xFF22252C), surfaceContainerHighest = Color(0xFF323640),
+    outline = Color(0xFF7F8591), outlineVariant = Color(0xFF272B33),
     error = Color(0xFFFF6B7A), onError = Color.Black,
 )
 

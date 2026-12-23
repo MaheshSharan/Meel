@@ -55,6 +55,9 @@ fun BarChart(
     selected: Int? = null,
     goal: Double? = null,
     height: Dp = 140.dp,
+    /** Drawn in the accent colour, for the current hour or day. */
+    marked: Int? = null,
+    hasGrid: Boolean = false,
     onSelect: ((Int) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -71,12 +74,20 @@ fun BarChart(
             val slot = size.width / values.size
             val bar = (slot * 0.68f).coerceAtMost(44.dp.toPx())
             val radius = CornerRadius((bar / 4).coerceAtMost(6.dp.toPx()))
+            if (hasGrid) {
+                repeat(4) { i ->
+                    val y = size.height * i / 4
+                    drawLine(colors.outlineVariant, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f)))
+                }
+            }
             values.forEachIndexed { i, value ->
                 val tall = (value / top * size.height * growth.value).toFloat().coerceAtLeast(3.dp.toPx())
                 val color = when {
-                    value <= 0 -> colors.outlineVariant
+                    value <= 0 -> colors.surfaceContainerHighest
+                    i == marked -> colors.secondary
                     selected != null && selected != i -> colors.surfaceContainerHighest
                     goal != null && value >= goal -> colors.tertiary
+                    marked != null -> colors.outline
                     else -> colors.primary
                 }
                 drawRoundRect(color, Offset(slot * i + (slot - bar) / 2, size.height - tall), Size(bar, tall), radius)
@@ -129,7 +140,7 @@ fun ProgressTrack(progress: Float, modifier: Modifier = Modifier, height: Dp = 1
     Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(colors.surfaceContainerHighest)) {
         Box(
             Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f) * growth.value).clip(CircleShape)
-                .background(if (progress >= 1f) colors.tertiary else colors.primary),
+                .background(if (progress >= 1f) colors.tertiary else colors.secondary),
         )
     }
 }

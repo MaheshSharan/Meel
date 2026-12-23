@@ -346,8 +346,7 @@ fun Metric(
 fun PandaBanner(title: String, text: String, pose: PandaPose, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
-            .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            .card().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
