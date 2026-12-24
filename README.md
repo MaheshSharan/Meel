@@ -22,9 +22,17 @@ Needs JDK 21 and Android SDK 37.2.
 
 ## Release
 
-1. Set `meel.version` in `gradle.properties`.
-2. `./gradlew assembleRelease bundleRelease` builds locally, signed when `keystore.properties` exists (`file`, `alias`, `password`).
-3. Pushing the tag `v<version>` does the same on GitHub. It needs the secrets `KEYSTORE_BASE64` and `KEYSTORE_PROPERTIES`.
+Versions are `x.y.z`: patch for fixes, minor for features, major for breaking changes. `meel.version` in `gradle.properties` is the only place it is written; the app's version name and code come from it.
+
+Every change worth telling goes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md). To release:
+
+1. Set `meel.version` and rename `Unreleased` to `[x.y.z] - date`, with a new empty `Unreleased` above it.
+2. Commit to `main`. CI fails when the version has no notes.
+3. `git tag -a vx.y.z -m "Meel x.y.z"`, then `git push origin vx.y.z`.
+
+The tag builds a signed APK and AAB and publishes them with the changelog notes, the R8 mapping and checksums. It needs two secrets, set once with `scripts/set-release-secrets.ps1`.
+
+A local build is `./gradlew assembleRelease bundleRelease`, signed when `keystore.properties` exists (`file`, `alias`, `password`).
 
 Google sign-in is hidden until `meel.googleClientId` holds an OAuth web client id.
 

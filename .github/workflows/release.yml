@@ -7,6 +7,9 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -15,26 +18,34 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Check that the tag matches the app version
-        run: test "v$(sed -n 's/^meel.version=//p' gradle.properties)" = "$GITHUB_REF_NAME"
+      - name: Check the tag, the version and the changelog
+        run: |
+          version=$(sed -n 's/^meel\.version=//p' gradle.properties)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match meel.version $version"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tagged commit is not on main"; exit 1; }
+          bash scripts/release-notes.sh > "$RUNNER_TEMP/notes.md"
       - name: Unpack signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
         run: |
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PROPERTIES" || { echo "Signing secrets are not set, see README"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > meel-release.jks
           echo "$KEYSTORE_PROPERTIES" > keystore.properties
-      - run: ./gradlew test assembleRelease bundleRelease
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew test lintDebug assembleRelease bundleRelease
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk "meel-$GITHUB_REF_NAME.apk"
           cp app/build/outputs/bundle/release/app-release.aab "meel-$GITHUB_REF_NAME.aab"
-          sha256sum meel-*.apk meel-*.aab > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --generate-notes meel-*.apk meel-*.aab SHA256SUMS
+          # Needed to read crash reports of this exact build.
+          cp app/build/outputs/mapping/release/mapping.txt "meel-$GITHUB_REF_NAME-mapping.txt"
+          sha256sum meel-v* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Meel ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes meel-v* SHA256SUMS
