@@ -61,7 +61,7 @@ class Backup @Inject internal constructor(
         passwords.seal(packed.toByteArray(), password)
     }
 
-    /** Replaces everything on this phone. Nothing changes when the file or password is wrong. */
+    /** Replaces everything on this phone, all or nothing. */
     suspend fun restore(file: ByteArray, password: String) = withContext(Dispatchers.Default) {
         val plain = GZIPInputStream(passwords.open(file, password).inputStream()).use { it.readBytes() }
         val content = json.decodeFromString<BackupContent>(plain.decodeToString())
@@ -76,11 +76,11 @@ class Backup @Inject internal constructor(
             content.zones.forEach { database.profile().save(PrivacyZoneEntity(it)) }
             database.steps().save(content.stepHours.map { StepHourEntity(it) })
             database.steps().raiseDays(content.stepDays)
-        }
-        val repository = ActivityRepository(database.activities(), database.journal())
-        content.activities.forEach { item ->
-            repository.save(item.activity, item.points?.let { Base64.getDecoder().decode(it).unpackPoints() }.orEmpty())
-            repository.save(item.activity.id, item.laps)
+            val repository = ActivityRepository(database.activities(), database.journal())
+            content.activities.forEach { item ->
+                repository.save(item.activity, item.points?.let { Base64.getDecoder().decode(it).unpackPoints() }.orEmpty())
+                repository.save(item.activity.id, item.laps)
+            }
         }
     }
 }
