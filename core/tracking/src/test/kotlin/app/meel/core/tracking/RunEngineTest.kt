@@ -74,6 +74,17 @@ class RunEngineTest {
     }
 
     @Test
+    fun `dead time after a kill is cut out, a quick restart is not`() {
+        val events = listOf(RunEvent(0, true, 100))
+        assertTrue(interruption(events, emptyList(), 600_000, 700, nowMillis = 605_000, stepCounter = 900).isEmpty())
+        val gap = interruption(events, emptyList(), 600_000, 700, nowMillis = 10_000_000, stepCounter = 900)
+        val run = Analysis.finish(ActivityType.RUN, true, events + gap + RunEvent(10_000_000, false, 950), emptyList())
+        assertEquals(600_001, run.snapshot.movingMillis)
+        assertEquals(650L, run.steps)
+        assertTrue(interruption(events + gap.first(), emptyList(), 600_000, 700, 20_000_000, null).isEmpty())
+    }
+
+    @Test
     fun `streak counts back from yesterday while today is open`() {
         val today = LocalDate.of(2026, 12, 23)
         assertEquals(2, Analysis.streak(setOf(today.minusDays(1), today.minusDays(2), today.minusDays(4)), today))

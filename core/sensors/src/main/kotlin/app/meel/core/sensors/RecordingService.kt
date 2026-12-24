@@ -33,6 +33,8 @@ import app.meel.core.model.RunEvent
 import app.meel.core.model.Units
 import app.meel.core.tracking.Analysis
 import app.meel.core.tracking.RunEngine
+import app.meel.core.tracking.interruption
+import app.meel.core.tracking.stopPoint
 import app.meel.core.tracking.RunSnapshot
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CompletableDeferred
@@ -93,6 +95,9 @@ class RecordingService : LifecycleService() {
     private var splitsAnnounced = 0
     private var isTargetAnnounced = false
 
+    /** When the recording was last running, also with no GPS. */
+    private val alive by lazy { getSharedPreferences("recording", MODE_PRIVATE) }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         // After a kill any command can arrive first, so each one makes sure the recording is up again.
@@ -132,7 +137,8 @@ class RecordingService : LifecycleService() {
             targetM = intent?.getDoubleExtra(EXTRA_TARGET, 0.0)?.takeIf { it > 0 },
         ).also { journal.start(it) }
         session = current
-        restore(current, me)
+        // "Save it" ends the run where it stopped, so it gets no resume.
+        restore(current, me, isGoingOn = intent?.action != ACTION_FINISH)
         if (unfinished == null) {
             setRunning(true, at = current.id)
             if (me.hasVoice) voice.say("Let's go")
@@ -150,9 +156,20 @@ class RecordingService : LifecycleService() {
         }
     }
 
-    private suspend fun restore(current: JournalSession, me: Profile) {
-        val events = journal.events(current.id)
-        val restored = RunEngine.replay(current.type, me.hasAutoPause, events, journal.fixes(current.id))
+    private fun aliveSteps() = alive.getLong(KEY_STEPS, -1).takeIf { it >= 0 }
+
+    private suspend fun restore(current: JournalSession, me: Profile, isGoingOn: Boolean) {
+        var events = journal.events(current.id)
+        val fixes = journal.fixes(current.id)
+        if (isGoingOn) {
+            val gap = interruption(events, fixes, alive.getLong(KEY_ALIVE, 0), aliveSteps(), System.currentTimeMillis(), stepSensor.read())
+            if (gap.isNotEmpty()) {
+                // Cancelling between the two would leave the run paused.
+                withContext(NonCancellable) { gap.forEach { journal.append(current.id, it) } }
+                events = events + gap
+            }
+        }
+        val restored = RunEngine.replay(current.type, me.hasAutoPause, events, fixes)
         engine = restored
         val distance = restored.snapshot(System.currentTimeMillis()).distanceM
         splitsAnnounced = (distance / me.units.splitM).toInt()
@@ -186,7 +203,10 @@ class RecordingService : LifecycleService() {
             while (true) {
                 publish()
                 if (tick % 2 == 0) updateNotification()
-                if (tick % 5 == 4) flush(sessionId)
+                if (tick % 5 == 4) {
+                    flush(sessionId)
+                    alive.edit().putLong(KEY_ALIVE, System.currentTimeMillis()).putLong(KEY_STEPS, stepCounter ?: -1).apply()
+                }
                 tick++
                 delay(1.seconds)
             }
@@ -278,9 +298,13 @@ class RecordingService : LifecycleService() {
                     flush(current.id)
                     val events = journal.events(current.id)
                     if (events.last().isRunning) {
-                        // Found again after a crash or reboot: it ended with the last thing that was saved.
-                        val end = if (wasLive) System.currentTimeMillis() else maxOf(events.last().atMillis, journal.fixes(current.id).lastOrNull()?.atMillis ?: 0) + 1
-                        journal.append(current.id, RunEvent(end, false, stepCounter ?: stepSensor.read()))
+                        // Found again after a crash or reboot: it ended when it was last known to run.
+                        val end = if (wasLive) {
+                            RunEvent(System.currentTimeMillis(), false, stepCounter ?: stepSensor.read())
+                        } else {
+                            stopPoint(events, journal.fixes(current.id), alive.getLong(KEY_ALIVE, 0), aliveSteps())
+                        }
+                        end?.let { journal.append(current.id, it) }
                     }
                     val hasAutoPause = account.current()?.hasAutoPause != false
                     mutableFinished.value = activities.saveRecording(current.id, current.type, hasAutoPause)
@@ -388,6 +412,8 @@ class RecordingService : LifecycleService() {
         private const val EXTRA_WALK = "walk"
         private const val EXTRA_TARGET = "target"
         private const val EXTRA_AT = "at"
+        private const val KEY_ALIVE = "alive"
+        private const val KEY_STEPS = "steps"
         private const val CHANNEL = "recording"
         private const val NOTIFICATION_ID = 1
 

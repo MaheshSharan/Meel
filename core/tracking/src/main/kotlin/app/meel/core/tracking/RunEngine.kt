@@ -17,6 +17,33 @@ internal const val STEPLESS_MILLIS = 12_000L
 /** Above this GPS speed movement counts without steps, for a phone in a pushed stroller. */
 private const val STEPLESS_MPS = 1.8f
 
+/** A restart after a kill takes seconds. A longer silence was not recorded, so it is not activity time. */
+private const val MAX_GAP_MILLIS = 60_000L
+
+/** The pause a run that is still going is missing: at the last moment it is known to have run. */
+fun stopPoint(events: List<RunEvent>, fixes: List<Fix>, aliveMillis: Long, aliveSteps: Long?): RunEvent? {
+    val last = events.lastOrNull()?.takeIf { it.isRunning } ?: return null
+    val fix = fixes.lastOrNull()?.takeIf { it.atMillis > last.atMillis }
+    val fixMillis = fix?.atMillis ?: last.atMillis
+    // Indoors there is no position, so the steps saved with the last sign of life are the newest.
+    val steps = aliveSteps?.takeIf { aliveMillis >= fixMillis } ?: fix?.stepCounter ?: last.stepCounter
+    return RunEvent(maxOf(fixMillis, aliveMillis) + 1, false, steps)
+}
+
+/** The pause and resume that cut a dead stretch out of a run that was still going. Empty when there is none. */
+fun interruption(
+    events: List<RunEvent>,
+    fixes: List<Fix>,
+    aliveMillis: Long,
+    aliveSteps: Long?,
+    nowMillis: Long,
+    stepCounter: Long?,
+): List<RunEvent> {
+    val stop = stopPoint(events, fixes, aliveMillis, aliveSteps) ?: return emptyList()
+    if (nowMillis - stop.atMillis <= MAX_GAP_MILLIS) return emptyList()
+    return listOf(stop, RunEvent(nowMillis, true, stepCounter))
+}
+
 data class RunSnapshot(
     val movingMillis: Long = 0,
     val distanceM: Double = 0.0,
