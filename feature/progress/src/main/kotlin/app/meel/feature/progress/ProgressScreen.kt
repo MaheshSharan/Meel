@@ -10,7 +10,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -121,28 +120,29 @@ fun ProgressScreen(onOpen: (Long) -> Unit, model: ProgressViewModel = hiltViewMo
     var measure by rememberSaveable { mutableStateOf(Measure.DISTANCE) }
     var back by rememberSaveable { mutableStateOf(0) }
     var picked by rememberSaveable { mutableStateOf<Int?>(null) }
-    LaunchedEffect(span, back) { picked = null }
     val slots = slots(span, data.today, back)
     val units = data.profile.units
 
     Page("Progress") {
-        Choice(listOf(Span.WEEK to "Week", Span.MONTH to "Month", Span.YEAR to "Year"), span, { span = it; back = 0 })
+        Choice(listOf(Span.WEEK to "Week", Span.MONTH to "Month", Span.YEAR to "Year"), span, { span = it; back = 0; picked = null })
         Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(R.drawable.ic_arrow_left, "Earlier", { back++ })
+            RoundIcon(R.drawable.ic_arrow_left, "Earlier", { back++; picked = null })
             Text(title(span, slots, back), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
-            if (back > 0) RoundIcon(R.drawable.ic_caret_right, "Later", { back-- }) else Spacer(Modifier.padding(24.dp))
+            if (back > 0) RoundIcon(R.drawable.ic_caret_right, "Later", { back--; picked = null }) else Spacer(Modifier.padding(24.dp))
         }
         val values = slots.map { slot -> value(data, measure, slot.from, slot.until) }
-        val shown = picked?.let { slots[it] } ?: Slot(slots.first().from, slots.last().until, "")
+        // The list can also shrink under a picked bar when the date rolls into a shorter month.
+        val selected = picked?.takeIf { it in slots.indices }
+        val shown = selected?.let { slots[it] } ?: Slot(slots.first().from, slots.last().until, "")
         val total = value(data, measure, shown.from, shown.until)
         Metric(
-            show(total, measure, units), picked?.let { pickedLabel(slots[it], span) } ?: "Total",
+            show(total, measure, units), selected?.let { pickedLabel(slots[it], span) } ?: "Total",
             unit = when (measure) { Measure.DISTANCE -> Format.distanceUnit(units); Measure.STEPS -> "steps"; Measure.TIME -> null },
             style = MaterialTheme.typography.displaySmall,
         )
         Spacer(Modifier.height(20.dp))
         BarChart(
-            values, slots.map { it.label }, "${title(span, slots, back)}, total ${show(total, measure, units)}", selected = picked,
+            values, slots.map { it.label }, "${title(span, slots, back)}, total ${show(total, measure, units)}", selected = selected,
             goal = data.profile.stepGoal.toDouble().takeIf { measure == Measure.STEPS && span != Span.YEAR }, onSelect = { picked = if (picked == it) null else it },
         )
         Choice(
