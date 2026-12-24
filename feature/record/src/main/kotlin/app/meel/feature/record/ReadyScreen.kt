@@ -121,6 +121,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
             add(Manifest.permission.ACTIVITY_RECOGNITION)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         },
+        opensSettings = false,
     ) { isCounting = true }
 
     LifecycleResumeEffect(Unit) {

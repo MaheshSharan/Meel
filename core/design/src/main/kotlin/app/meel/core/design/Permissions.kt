@@ -29,16 +29,19 @@ class PermissionState internal constructor(isGranted: Boolean, private val onAsk
     fun ask() = onAsk()
 }
 
-/** The first name decides. When Android no longer shows its dialog, [PermissionState.ask] opens the app's settings page. */
+/**
+ * The first name decides. When Android no longer shows its dialog, [PermissionState.ask] opens the app's settings page.
+ * Turn [opensSettings] off for a permission the app can do without.
+ */
 @Composable
-fun rememberPermission(names: List<String>, onAnswer: (Boolean) -> Unit = {}): PermissionState {
+fun rememberPermission(names: List<String>, opensSettings: Boolean = true, onAnswer: (Boolean) -> Unit = {}): PermissionState {
     val context = LocalContext.current
     var askedAt by remember { mutableLongStateOf(0L) }
     val holder = remember { arrayOfNulls<PermissionState>(1) }
     val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         val isGranted = context.has(names[0])
         holder[0]?.isGranted = isGranted
-        if (!isGranted && SystemClock.elapsedRealtime() - askedAt < NO_DIALOG_MILLIS) context.openAppSettings()
+        if (opensSettings && !isGranted && SystemClock.elapsedRealtime() - askedAt < NO_DIALOG_MILLIS) context.openAppSettings()
         onAnswer(isGranted)
     }
     val state = remember(names) {
