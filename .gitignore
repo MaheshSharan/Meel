@@ -15,3 +15,26 @@ google-services.json
 
 # captured personal runs
 /field-logs/
+
+# keys in other formats, env files
+*.p12
+*.pem
+*.pepk
+.env*
+
+# native build, dumps, logs
+.cxx/
+.externalNativeBuild/
+captures/
+*.hprof
+*.log
+hs_err_pid*
+replay_pid*
+
+# personal exports: backups and tracks
+*.meel
+*.gpx
+
+# OS
+.DS_Store
+Thumbs.db
