@@ -124,6 +124,9 @@ class RootViewModel @Inject constructor(
     private val isUnlocked = MutableStateFlow(false)
     val requested = MutableStateFlow<NavKey?>(null)
 
+    /** When the app was last left. Kept here because the activity is recreated by a theme or size change. */
+    var stoppedAt = 0L
+
     val state = combine(account.profile, account.freshCodes, isUnlocked) { profile, codes, unlocked ->
         val gate = when {
             profile == null -> Gate.WELCOME

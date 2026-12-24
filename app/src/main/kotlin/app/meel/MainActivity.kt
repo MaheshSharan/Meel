@@ -29,7 +29,6 @@ private val HEALTH_PRIVACY = setOf("androidx.health.ACTION_SHOW_PERMISSIONS_RATI
 class MainActivity : ComponentActivity() {
     @Inject lateinit var steps: StepTracker
     private val root: RootViewModel by viewModels()
-    private var stoppedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -48,13 +47,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val isLongAway = stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > RELOCK_MILLIS
+        val isLongAway = root.stoppedAt > 0 && SystemClock.elapsedRealtime() - root.stoppedAt > RELOCK_MILLIS
         if (isLongAway && RecordingService.state.value == null) root.lock()
     }
 
     override fun onStop() {
         super.onStop()
-        stoppedAt = SystemClock.elapsedRealtime()
+        root.stoppedAt = SystemClock.elapsedRealtime()
         StepsWidget.refresh(this)
     }
 
