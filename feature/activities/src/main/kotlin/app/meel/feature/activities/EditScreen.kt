@@ -100,7 +100,8 @@ private fun Form(state: EditState, onBack: () -> Unit, onSave: (Activity) -> Uni
     var isTried by remember { mutableStateOf(false) }
 
     val hasMeasures = old?.hasRoute != true
-    val meters = distance.number()?.times(units.splitM)?.takeIf { it > 0 && it < 1_000_000 }
+    // A recording made standing still has no distance, and editing its title must not require one.
+    val meters = distance.number()?.times(units.splitM)?.takeIf { (it > 0 || it == 0.0 && old != null) && it < 1_000_000 }
     val millis = listOf(hours, minutes, rest).map { it.number()?.toLong() ?: 0 }.let { (h, m, s) -> (h * 3_600 + m * 60 + s) * 1_000 }.takeIf { it in 1_000..360_000_000 }
     val start = clock.text.toString().split(':').mapNotNull { it.trim().toIntOrNull() }
         .takeIf { it.size == 2 && it[0] in 0..23 && it[1] in 0..59 }?.let { LocalTime.of(it[0], it[1]) }
