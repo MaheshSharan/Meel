@@ -11,6 +11,7 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 - Finishing right after the start no longer crashes.
 - Importing a GPX file again keeps the title, note and effort you set.
 - Loading terrain heights no longer undoes an edit made meanwhile.
+- With no signal and no saved map, the route is drawn on a plain background.
 - Gaps in a GPX file, such as a bus ride, no longer count as distance.
 - Recomputed activities keep their time zone and drop bests they no longer reach.
 - Recording works on phones without Google Play services.
