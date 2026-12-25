@@ -41,8 +41,9 @@ import app.meel.core.model.Activity
 import app.meel.core.model.BestEffort
 import app.meel.core.model.Format
 import app.meel.core.model.Profile
+import app.meel.core.model.Slot
+import app.meel.core.model.Span
 import app.meel.core.model.Units
-import app.meel.core.model.weekStart
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,8 +57,6 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import javax.inject.Inject
-
-enum class Span { WEEK, MONTH, YEAR }
 
 enum class Measure { DISTANCE, TIME, STEPS }
 
@@ -79,55 +78,22 @@ class ProgressViewModel @Inject constructor(account: Account, steps: StepReposit
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
-/** One bar: the days it covers and its label. */
-private class Slot(val from: LocalDate, val until: LocalDate, val label: String)
-
-private fun slots(span: Span, today: LocalDate, back: Int): List<Slot> {
-    val locale = Locale.getDefault()
-    return when (span) {
-        Span.WEEK -> List(7) {
-            val day = today.weekStart().minusWeeks(back.toLong()).plusDays(it.toLong())
-            Slot(day, day, day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale))
-        }
-        Span.MONTH -> {
-            val first = today.withDayOfMonth(1).minusMonths(back.toLong())
-            List(first.lengthOfMonth()) {
-                val day = first.plusDays(it.toLong())
-                Slot(day, day, if (it % 7 == 0) "${it + 1}" else "")
-            }
-        }
-        Span.YEAR -> List(12) {
-            val month = LocalDate.of(today.year - back, it + 1, 1)
-            Slot(month, month.plusMonths(1).minusDays(1), month.month.getDisplayName(TextStyle.NARROW, locale))
-        }
-    }
-}
-
-private fun title(span: Span, slots: List<Slot>, back: Int): String = when (span) {
-    Span.WEEK -> if (back == 0) "This week" else {
-        val day = DateTimeFormatter.ofPattern("d MMM")
-        "${slots.first().from.format(day)} to ${slots.last().until.format(day)}"
-    }
-    Span.MONTH -> slots.first().from.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
-    Span.YEAR -> "${slots.first().from.year}"
-}
-
 @Composable
-fun ProgressScreen(onOpen: (Long) -> Unit, model: ProgressViewModel = hiltViewModel()) {
+fun ProgressScreen(onOpen: (Long) -> Unit, onSteps: () -> Unit, onHeatmap: () -> Unit, model: ProgressViewModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     val data = state ?: return
     var span by rememberSaveable { mutableStateOf(Span.WEEK) }
     var measure by rememberSaveable { mutableStateOf(Measure.DISTANCE) }
     var back by rememberSaveable { mutableStateOf(0) }
     var picked by rememberSaveable { mutableStateOf<Int?>(null) }
-    val slots = slots(span, data.today, back)
+    val slots = span.slots(data.today, back)
     val units = data.profile.units
 
     Page("Progress") {
         Choice(listOf(Span.WEEK to "Week", Span.MONTH to "Month", Span.YEAR to "Year"), span, { span = it; back = 0; picked = null })
         Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(R.drawable.ic_arrow_left, "Earlier", { back++; picked = null })
-            Text(title(span, slots, back), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
+            Text(span.title(data.today, back), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
             if (back > 0) RoundIcon(R.drawable.ic_caret_right, "Later", { back--; picked = null }) else Spacer(Modifier.padding(24.dp))
         }
         val values = slots.map { slot -> value(data, measure, slot.from, slot.until) }
@@ -142,12 +108,16 @@ fun ProgressScreen(onOpen: (Long) -> Unit, model: ProgressViewModel = hiltViewMo
         )
         Spacer(Modifier.height(20.dp))
         BarChart(
-            values, slots.map { it.label }, "${title(span, slots, back)}, total ${show(total, measure, units)}", selected = selected,
+            values, slots.map { it.label }, "${span.title(data.today, back)}, total ${show(total, measure, units)}", selected = selected,
             goal = data.profile.stepGoal.toDouble().takeIf { measure == Measure.STEPS && span != Span.YEAR }, onSelect = { picked = if (picked == it) null else it },
         )
         Choice(
             listOf(Measure.DISTANCE to "Distance", Measure.TIME to "Time", Measure.STEPS to "Steps"), measure, { measure = it }, Modifier.padding(top = 20.dp),
         )
+        SectionTitle("Look closer")
+        ListRow("Steps", subtitle = "Day by day, against your usual", icon = R.drawable.ic_footprints, onClick = onSteps)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ListRow("Heatmap", subtitle = "Everywhere you have been", icon = R.drawable.ic_map_trifold, onClick = onHeatmap)
         Totals(data, slots.first().from, slots.last().until)
         Bests(data, onOpen)
     }

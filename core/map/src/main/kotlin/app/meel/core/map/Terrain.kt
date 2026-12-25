@@ -2,6 +2,8 @@ package app.meel.core.map
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
+import app.meel.core.model.Position
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -41,7 +43,9 @@ object Terrain {
             }
             // Trees and roofs are part of the data, so short bumps are averaged out.
             raw.indices.map { i -> raw.subList((i - SMOOTHING).coerceAtLeast(0), (i + SMOOTHING + 1).coerceAtMost(raw.size)).average() }
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            // The message can name the tile, which would give the place away.
+            Log.w("Terrain", "No heights: ${e.javaClass.simpleName}")
             null
         }
     }

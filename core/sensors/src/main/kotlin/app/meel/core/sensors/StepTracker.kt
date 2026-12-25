@@ -3,6 +3,7 @@ package app.meel.core.sensors
 import android.app.Activity
 import android.content.Context
 import android.provider.Settings
+import android.util.Log
 import app.meel.core.data.StepRepository
 import app.meel.core.model.StepSample
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -71,7 +72,8 @@ class StepTracker @Inject constructor(
         if (LocalTime.now() < LocalTime.of(0, 15)) return null
         return try {
             Settings.Global.getInt(context.contentResolver, MAKER_STEPS, 0).toLong().takeIf { it > 0 }
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
+            Log.d("StepTracker", "The maker's step count is closed on this phone: ${e.javaClass.simpleName}")
             null
         }
     }

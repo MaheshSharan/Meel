@@ -16,6 +16,7 @@ import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.BestEffort
 import app.meel.core.model.Fix
+import app.meel.core.model.HeartSample
 import app.meel.core.model.Lap
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
@@ -30,14 +31,16 @@ import kotlinx.coroutines.flow.Flow
         ActivityEntity::class, ActivityStreamEntity::class, BestEffortEntity::class,
         LiveSessionEntity::class, LiveEventEntity::class, LiveFixEntity::class,
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
+        HeartSampleEntity::class, SavedRouteEntity::class,
     ],
-    version = 2,
+    version = 3,
 )
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
     abstract fun activities(): ActivityDao
     abstract fun journal(): JournalDao
     abstract fun steps(): StepDao
+    abstract fun routes(): RouteDao
 }
 
 @Entity(tableName = "profile", primaryKeys = ["createdAtMillis"])
@@ -67,7 +70,8 @@ internal data class LiveSessionEntity(
     /** Start time in milliseconds. Becomes the activity id. */
     @PrimaryKey val id: Long,
     val type: ActivityType,
-    val targetM: Double?,
+    /** A [app.meel.core.model.Plan] as JSON, null when nothing was planned. */
+    val plan: String? = null,
     val isFinished: Boolean = false,
     /** Engine that computed the saved activity, see [app.meel.core.tracking.Analysis.VERSION]. */
     val engineVersion: Int = 0,
@@ -90,6 +94,13 @@ internal data class LiveEventEntity(val sessionId: Long, @Embedded val event: Ru
     foreignKeys = [ForeignKey(LiveSessionEntity::class, ["id"], ["sessionId"], onDelete = ForeignKey.CASCADE)],
 )
 internal data class LiveFixEntity(val sessionId: Long, @Embedded val fix: Fix)
+
+@Entity(
+    tableName = "heart_sample",
+    primaryKeys = ["sessionId", "atMillis"],
+    foreignKeys = [ForeignKey(LiveSessionEntity::class, ["id"], ["sessionId"], onDelete = ForeignKey.CASCADE)],
+)
+internal data class HeartSampleEntity(val sessionId: Long, @Embedded val sample: HeartSample)
 
 @Entity(tableName = "step_sample", primaryKeys = ["atMillis"])
 internal data class StepSampleEntity(@Embedded val sample: StepSample)
@@ -225,6 +236,12 @@ internal interface JournalDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun append(fixes: List<LiveFixEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun appendHeart(samples: List<HeartSampleEntity>)
+
+    @Query("SELECT * FROM heart_sample WHERE sessionId = :sessionId ORDER BY atMillis")
+    suspend fun heart(sessionId: Long): List<HeartSampleEntity>
 
     @Query("SELECT * FROM live_event WHERE sessionId = :sessionId ORDER BY atMillis")
     suspend fun events(sessionId: Long): List<LiveEventEntity>

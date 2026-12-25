@@ -2,11 +2,13 @@
 
 Free run, walk and step tracker for Android. No ads, no account server, no subscription. Everything is encrypted and stays on the phone.
 
-- Stopwatch with laps, distance, steps, pace, climb, splits, voice coach, target distance, live map
+- Stopwatch with laps, distance, steps, pace, climb, splits, voice coach, live map
+- Targets by distance or time, intervals, saved routes to follow, Bluetooth heart rate
+- Finished routes in pace colours, heatmap, comparison on the same route
 - Recording survives a locked screen and a killed app
-- Open maps, or Google Maps with your own key
+- Streets, satellite and terrain from open maps, offline areas, or Google Maps with your own key
 - Step history from the phone's own counter and Health Connect
-- Daily steps, goals, streaks, weekly to yearly progress, personal bests, training load
+- Steps by hour, day, week, month and year, goals, streaks, weekly to yearly progress, personal bests, training load
 - Local account with password, recovery codes, fingerprint lock
 - Privacy zones, share pictures, GPX in and out, encrypted backup file
 - Widget, quick settings tile, launcher shortcuts, light and dark theme
@@ -44,15 +46,15 @@ Google sign-in is hidden until `meel.googleClientId` holds an OAuth web client i
 | `feature/*` | screens: today, record, activities, progress, account |
 | `core/design` | theme, components, charts, the panda |
 | `core/model` | plain types and all number formats |
-| `core/tracking` | run engine and step maths, no Android |
-| `core/sensors` | recording service, location, steps, voice |
-| `core/data` | encrypted database, account, GPX, backup |
+| `core/tracking` | run engine, intervals, route and step maths, no Android |
+| `core/sensors` | recording service, location, steps, heart rate, voice |
+| `core/data` | encrypted database, account, routes, GPX, backup |
 | `core/security` | database key, passwords, backup sealing |
-| `core/map` | map view, terrain heights |
+| `core/map` | map view and styles, offline areas, terrain heights |
 | `build-logic` | shared Gradle setup |
 
 Dependencies point one way: app, feature, core. Features never depend on each other.
 
 ## Credits
 
-Maps: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors, drawn by MapLibre. Heights: © Mapterhorn. Database encryption: SQLCipher, © ZETETIC LLC. Icons: Phosphor (MIT). Type: Mona Sans (SIL OFL).
+Maps: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors, drawn by MapLibre. Heights: © Mapterhorn. Satellite: Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), contains modified Copernicus Sentinel data 2016. Database encryption: SQLCipher, © ZETETIC LLC. Icons: Phosphor (MIT). Type: Mona Sans (SIL OFL).

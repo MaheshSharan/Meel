@@ -3,6 +3,7 @@ package app.meel.feature.account
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
@@ -30,6 +31,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
+
+private const val TAG = "AccountViewModel"
 
 /** Shared by every account screen: one busy flag, one message. */
 @HiltViewModel
@@ -147,8 +150,10 @@ class AccountViewModel @Inject constructor(
             message.value = "Welcome back. Everything is restored."
             onDone()
         } catch (_: WrongPasswordException) {
+            Log.w(TAG, "Backup did not open")
             message.value = "Wrong password, or the file is damaged"
-        } catch (_: IllegalArgumentException) {
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Not a backup: ${e.javaClass.simpleName}")
             message.value = "This is not a Meel backup"
         }
     }
@@ -172,6 +177,7 @@ class AccountViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // storage or Play services trouble: say it, keep the screen
+                Log.w(TAG, "Account work failed: ${e.javaClass.simpleName}")
                 message.value = "That did not work: ${e.localizedMessage ?: e.javaClass.simpleName}"
             } finally {
                 isBusy.value = false

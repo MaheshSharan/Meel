@@ -7,4 +7,10 @@
     <string name="recording_paused">Paused</string>
     <string name="recording_interrupted">Your activity was interrupted</string>
     <string name="recording_tap_to_resume">Tap to carry on. Everything so far is saved.</string>
+    <string name="recording_not_started">Recording did not start</string>
+    <string name="recording_try_again">Open Meel and press Start again.</string>
+    <string name="recording_distance">Distance</string>
+    <string name="recording_time">Time</string>
+    <string name="recording_pace">Pace</string>
+    <string name="recording_heart">Heart rate</string>
 </resources>

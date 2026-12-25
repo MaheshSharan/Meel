@@ -73,13 +73,16 @@ import app.meel.feature.account.SetupFlow
 import app.meel.feature.account.WelcomeFlow
 import app.meel.feature.activities.ActivityScreen
 import app.meel.feature.activities.EditScreen
+import app.meel.feature.activities.HeatmapScreen
 import app.meel.feature.activities.LogScreen
+import app.meel.feature.activities.RouteScreen
 import app.meel.feature.activities.ShareScreen
 import app.meel.feature.progress.ProgressScreen
 import app.meel.feature.record.LiveBar
 import app.meel.feature.record.LiveScreen
 import app.meel.feature.record.ReadyScreen
 import app.meel.feature.today.HomeScreen
+import app.meel.feature.today.StepsScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,9 +105,15 @@ import app.meel.core.design.R as DesignR
 
 @Serializable data object LiveKey : NavKey
 
+@Serializable data object StepsKey : NavKey
+
+@Serializable data object HeatmapKey : NavKey
+
 @Serializable data class ReadyKey(val isWalk: Boolean) : NavKey
 
 @Serializable data class ActivityKey(val id: Long, val isFresh: Boolean = false) : NavKey
+
+@Serializable data class RouteKey(val id: Long) : NavKey
 
 @Serializable data class EditKey(val id: Long?) : NavKey
 
@@ -270,9 +279,9 @@ private fun Main(model: RootViewModel) {
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             entryProvider = entryProvider {
-                entry<HomeKey> { HomeScreen(::openReady, { open(ActivityKey(it)) }, { openTab(LogKey) }, { openTab(AccountKey) }) }
+                entry<HomeKey> { HomeScreen(::openReady, { open(StepsKey) }, { open(ActivityKey(it)) }, { openTab(LogKey) }, { openTab(AccountKey) }) }
                 entry<LogKey> { LogScreen({ open(ActivityKey(it)) }, { open(EditKey(null)) }, ::openReady) }
-                entry<ProgressKey> { ProgressScreen({ open(ActivityKey(it)) }) }
+                entry<ProgressKey> { ProgressScreen({ open(ActivityKey(it)) }, { open(StepsKey) }, { open(HeatmapKey) }) }
                 entry<AccountKey> { AccountScreen({ open(AccountPageKey(it)) }) }
                 entry<ReadyKey> { key ->
                     ReadyScreen(key.isWalk, ::back, {
@@ -282,7 +291,12 @@ private fun Main(model: RootViewModel) {
                     })
                 }
                 entry<LiveKey> { LiveScreen(::back, { stack.remove(LiveKey) }) }
-                entry<ActivityKey> { key -> ActivityScreen(key.id, key.isFresh, ::back, { open(EditKey(key.id)) }, { open(ShareKey(key.id)) }) }
+                entry<StepsKey> { StepsScreen(::back) }
+                entry<HeatmapKey> { HeatmapScreen(::back) }
+                entry<ActivityKey> { key ->
+                    ActivityScreen(key.id, key.isFresh, ::back, { open(EditKey(key.id)) }, { open(ShareKey(key.id)) }, { open(RouteKey(key.id)) }, { open(ActivityKey(it)) })
+                }
+                entry<RouteKey> { key -> RouteScreen(key.id, ::back) }
                 entry<EditKey> { key -> EditScreen(key.id, ::back) }
                 entry<ShareKey> { key -> ShareScreen(key.id, ::back) }
                 entry<AccountPageKey> { key -> AccountPageScreen(key.page, ::back, { open(AccountPageKey(it)) }) }

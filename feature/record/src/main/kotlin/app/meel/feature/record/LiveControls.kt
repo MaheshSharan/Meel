@@ -1,0 +1,126 @@
+package app.meel.feature.record
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meel.core.design.ButtonKind
+import app.meel.core.design.Fades
+import app.meel.core.design.MeelButton
+import app.meel.core.design.R
+import app.meel.core.design.card
+import app.meel.core.design.pressable
+import app.meel.core.model.ActivityType
+import app.meel.core.model.Format
+import app.meel.core.sensors.LiveRun
+import app.meel.core.sensors.RecordingService
+
+/** One big button while moving. Finish and discard only show up after a pause, so neither is hit by accident. */
+@Composable
+internal fun Controls(live: LiveRun, actions: LiveActions, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    fun act(action: () -> Unit) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        action()
+    }
+    Column(modifier) {
+        if (live.isPaused || live.isSaving) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MeelButton("Finish", { act { RecordingService.finish(context) } }, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_stop_fill, isBusy = live.isSaving)
+                MeelButton("Resume", { act { RecordingService.resume(context) } }, Modifier.weight(1f), icon = R.drawable.ic_play_fill, isEnabled = !live.isSaving)
+            }
+        } else {
+            MeelButton("Pause", { act { RecordingService.pause(context) } }, icon = R.drawable.ic_pause_fill)
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceEvenly) {
+            SmallAction(R.drawable.ic_lock, "Lock touch", MaterialTheme.colorScheme.onSurface, actions.onLock)
+            when {
+                live.isSaving -> Unit
+                live.isPaused -> SmallAction(R.drawable.ic_trash, "Discard", MaterialTheme.colorScheme.error, actions.onDiscard)
+                else -> SmallAction(R.drawable.ic_flag_fill, "Add lap", MaterialTheme.colorScheme.onSurface) { act { RecordingService.lap(context) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallAction(@DrawableRes icon: Int, text: String, color: Color, onClick: () -> Unit) = TextButton(onClick) {
+    Icon(painterResource(icon), null, Modifier.size(18.dp), color)
+    Text(text, Modifier.padding(start = 8.dp), color, style = MaterialTheme.typography.titleSmall)
+}
+
+/** Swallows every touch, for a phone in a pocket or a sweaty hand. */
+@Composable
+internal fun TouchLock(onUnlock: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    BackHandler { }
+    Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+        // Beside the button, not around it: a parent that takes every touch would also cancel the long press.
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+            },
+        )
+        Row(
+            Modifier.navigationBarsPadding().padding(bottom = 72.dp).card().combinedClickable(
+                onClick = {},
+                onLongClickLabel = "Unlock",
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onUnlock()
+                },
+            ).padding(horizontal = 28.dp, vertical = 18.dp),
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_lock_open), null, Modifier.size(22.dp))
+            Text("Hold to unlock", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** Slim bar above the tabs while something is being recorded. */
+@Composable
+fun LiveBar(onOpen: () -> Unit) {
+    val state by RecordingService.state.collectAsStateWithLifecycle()
+    val live = state ?: return
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).pressable(onClick = onOpen).clip(MaterialTheme.shapes.medium)
+            .background(Fades.action).padding(horizontal = 16.dp, vertical = 14.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(if (live.type == ActivityType.RUN) R.drawable.ic_person_simple_run else R.drawable.ic_person_simple_walk), null, tint = colors.onPrimary)
+        Text(if (live.isPaused) "Paused" else "Recording", Modifier.weight(1f), colors.onPrimary, style = MaterialTheme.typography.titleSmall)
+        Text(
+            "${Format.distance(live.snapshot.distanceM, live.units)} ${Format.distanceUnit(live.units)}  ${Format.duration(live.snapshot.movingMillis)}",
+            color = colors.onPrimary, style = MaterialTheme.typography.titleSmall,
+        )
+    }
+}

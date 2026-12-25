@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
         when (intent.getStringExtra(RecordingService.EXTRA_OPEN)) {
             OPEN_RUN -> root.open(ReadyKey(isWalk = false))
             OPEN_WALK -> root.open(ReadyKey(isWalk = true))
+            OPEN_STEPS -> root.open(StepsKey)
             RecordingService.OPEN_LIVE -> root.open(LiveKey)
         }
     }
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val OPEN_RUN = "run"
+        const val OPEN_STEPS = "steps"
         private const val OPEN_WALK = "walk"
 
         fun intent(context: Context, target: String): Intent = Intent(context, MainActivity::class.java)
