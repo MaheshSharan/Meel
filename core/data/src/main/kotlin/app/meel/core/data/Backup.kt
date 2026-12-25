@@ -19,6 +19,9 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.inject.Inject
 
+/** Backups before this version can hold wrong day totals, see [DROP_STALE_DAYS]. */
+private const val CLEAN_DAYS_VERSION = 2
+
 @Serializable
 private class BackupContent(
     val version: Int = 1,
@@ -54,6 +57,7 @@ class Backup @Inject internal constructor(
             BackupActivity(row.activity, points?.let { Base64.getEncoder().encodeToString(it) }, database.journal().laps(row.activity.id).map { it.lap })
         }
         val content = BackupContent(
+            version = CLEAN_DAYS_VERSION,
             profile = checkNotNull(database.profile().get()).profile,
             zones = database.profile().zones().first().map { it.zone },
             activities = activities,
@@ -82,6 +86,7 @@ class Backup @Inject internal constructor(
             content.zones.forEach { database.profile().save(PrivacyZoneEntity(it)) }
             database.steps().save(content.stepHours.map { StepHourEntity(it) })
             database.steps().raiseDays(content.stepDays)
+            if (content.version < CLEAN_DAYS_VERSION) database.steps().dropStaleDays()
             content.routes.forEach { database.routes().save(SavedRouteEntity(it.id, it.name, it.distanceM, Base64.getDecoder().decode(it.points))) }
             val repository = ActivityRepository(database.activities(), database.journal())
             content.activities.forEach { item ->

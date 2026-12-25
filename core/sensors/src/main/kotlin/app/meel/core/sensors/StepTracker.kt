@@ -3,7 +3,6 @@ package app.meel.core.sensors
 import android.app.Activity
 import android.content.Context
 import android.provider.Settings
-import android.util.Log
 import app.meel.core.data.StepRepository
 import app.meel.core.model.StepSample
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -11,13 +10,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.LocalTime
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-
-/** vivo and iQOO phones keep the count of their own step counter here, open to every app. */
-private const val MAKER_STEPS = "vivo_settings_realtime_steps"
 
 /** Keeps the step history current: the live counter while Meel is open, other counters on this phone for the rest. */
 class StepTracker @Inject constructor(
@@ -53,7 +48,6 @@ class StepTracker @Inject constructor(
     suspend fun sync() {
         val today = LocalDate.now()
         repository.save(playLog.recentHours())
-        makerSteps()?.let { repository.raise(mapOf(today to it)) }
         repository.raise(healthConnect.days(today.minusDays(7), today))
     }
 
@@ -65,16 +59,5 @@ class StepTracker @Inject constructor(
         }.toMap().filterValues { it > 0 }
         repository.raise(days)
         return days.size
-    }
-
-    private fun makerSteps(): Long? {
-        // shortcut: the maker resets its count at midnight, a little late at times, so the first minutes are skipped
-        if (LocalTime.now() < LocalTime.of(0, 15)) return null
-        return try {
-            Settings.Global.getInt(context.contentResolver, MAKER_STEPS, 0).toLong().takeIf { it > 0 }
-        } catch (e: SecurityException) {
-            Log.d("StepTracker", "The maker's step count is closed on this phone: ${e.javaClass.simpleName}")
-            null
-        }
     }
 }

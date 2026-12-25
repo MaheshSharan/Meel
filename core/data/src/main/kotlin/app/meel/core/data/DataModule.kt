@@ -31,7 +31,7 @@ private object LapsMapsAndStepDays : Migration(1, 2) {
     }
 }
 
-/** 0.2 to 0.3. The target distance moves into the plan, which also holds a target time, intervals and a route. */
+/** 0.2.1 to 0.2.2. The target distance moves into the plan, which also holds a target time, intervals and a route. */
 private object PlansRoutesAndHeart : Migration(2, 3) {
     override suspend fun migrate(connection: SQLiteConnection) {
         listOf(
@@ -49,6 +49,13 @@ private object PlansRoutesAndHeart : Migration(2, 3) {
     }
 }
 
+/** Removes wrong day totals, see [DROP_STALE_DAYS]. The tables stay the same. */
+internal object StaleStepDays : Migration(3, 4) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(DROP_STALE_DAYS)
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataModule {
@@ -61,7 +68,7 @@ internal object DataModule {
         val key = databaseKey.loadOrCreate(databaseExists = file.exists())
         return Room.databaseBuilder(context, MeelDatabase::class.java, file.absolutePath)
             .setDriver(SQLCipherDriver(rawKey(key), null, null))
-            .addMigrations(LapsMapsAndStepDays, PlansRoutesAndHeart)
+            .addMigrations(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays)
             .build()
     }
 

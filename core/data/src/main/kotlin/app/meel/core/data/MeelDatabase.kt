@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.Flow
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
         HeartSampleEntity::class, SavedRouteEntity::class,
     ],
-    version = 3,
+    version = 4,
 )
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
@@ -108,7 +108,17 @@ internal data class StepSampleEntity(@Embedded val sample: StepSample)
 @Entity(tableName = "step_hour", primaryKeys = ["startMillis"])
 internal data class StepHourEntity(@Embedded val hour: StepHour)
 
-/** Day totals from the phone's own counter and Health Connect. */
+/**
+ * Up to 0.2.1 day totals also came from a vivo counter that could still hold an earlier day's count in the morning.
+ * That spoils the day it was last read, and shows as the same total on two days in a row.
+ * Google's log, the step sensor and Health Connect fill the dropped days again as far as they know them.
+ */
+internal const val DROP_STALE_DAYS = """
+    DELETE FROM step_day WHERE epochDay = (SELECT MAX(epochDay) FROM step_day)
+      OR steps = (SELECT earlier.steps FROM step_day earlier WHERE earlier.epochDay = step_day.epochDay - 1)
+    """
+
+/** Day totals from Health Connect and restored backups. */
 @Entity(tableName = "step_day")
 internal data class StepDayEntity(@PrimaryKey val epochDay: Long, val steps: Long)
 
@@ -288,6 +298,9 @@ internal interface StepDao {
 
     @Transaction
     suspend fun raiseDays(days: Map<Long, Long>) = days.forEach { (day, steps) -> raiseDay(day, steps) }
+
+    @Query(DROP_STALE_DAYS)
+    suspend fun dropStaleDays()
 
     @Query("DELETE FROM step_hour")
     suspend fun clearHours()
