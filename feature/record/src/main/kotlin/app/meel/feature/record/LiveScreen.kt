@@ -319,7 +319,7 @@ private fun Controls(live: LiveRun, onLock: () -> Unit, onDiscard: () -> Unit) {
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), Arrangement.SpaceEvenly) {
         SmallAction(R.drawable.ic_lock, "Lock touch", MaterialTheme.colorScheme.onSurface, onLock)
-        if (live.isPaused) SmallAction(R.drawable.ic_trash, "Discard", MaterialTheme.colorScheme.error, onDiscard)
+        if (live.isPaused && !live.isSaving) SmallAction(R.drawable.ic_trash, "Discard", MaterialTheme.colorScheme.error, onDiscard)
     }
 }
 

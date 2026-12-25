@@ -22,6 +22,10 @@ class RunJournal @Inject internal constructor(private val dao: JournalDao) {
 
     suspend fun events(sessionId: Long): List<RunEvent> = dao.events(sessionId).map { it.event }
 
+    /** The events, never empty. A kill or finish right after the start can come before its event is written, so it is added here. */
+    suspend fun begunEvents(sessionId: Long): List<RunEvent> =
+        events(sessionId).ifEmpty { listOf(RunEvent(sessionId, true, null)).onEach { append(sessionId, it) } }
+
     suspend fun fixes(sessionId: Long): List<Fix> = dao.fixes(sessionId).map { it.fix }
 
     suspend fun append(sessionId: Long, lap: Lap) = dao.save(listOf(LapEntity(sessionId, lap)))
