@@ -1,5 +1,6 @@
 package app.meel.core.map
 
+import android.util.Log
 import android.view.Gravity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.meel.core.design.LocalIsDark
 import app.meel.core.design.RoundIcon
 import app.meel.core.model.MapLook
@@ -53,28 +55,23 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory.backgroundColor
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
-import org.maplibre.android.style.layers.PropertyFactory.fillColor
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
-import org.maplibre.android.style.layers.PropertyFactory.textColor
-import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import app.meel.core.design.R as DesignR
 
-private const val LIGHT_STYLE = "https://tiles.openfreemap.org/styles/positron"
-private const val DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 private const val TRACK = "track"
 private const val START = "start"
 private const val HERE = "here"
+private const val RETRY_MILLIS = 15_000L
 
 data class Position(val latitude: Double, val longitude: Double)
 
@@ -122,6 +119,9 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
     var google by remember { mutableStateOf<GoogleTiles.Session?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var stops by remember { mutableIntStateOf(0) }
+    val ground = MaterialTheme.colorScheme.surfaceContainer.toArgb()
+    /** No signal and no saved copy of the style, so only the route is drawn. */
+    var isBare by remember { mutableStateOf(false) }
 
     LaunchedEffect(view) {
         view.getMapAsync { map ->
@@ -133,8 +133,26 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
             map.addOnCameraIdleListener { stops++ }
         }
     }
-    LaunchedEffect(view, isDark, choice.source, choice.look, choice.googleKey) {
-        val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE }
+    DisposableEffect(view) {
+        val listener = MapView.OnDidFailLoadingMapListener { message ->
+            Log.w("MeelMap", "Map style did not load: $message")
+            isBare = true
+        }
+        view.addOnDidFailLoadingMapListener(listener)
+        onDispose { view.removeOnDidFailLoadingMapListener(listener) }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(isBare, isDark, lifecycle) {
+        if (!isBare) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isBare) {
+                delay(RETRY_MILLIS)
+                if (OpenStyle.isReachable(isDark)) isBare = false
+            }
+        }
+    }
+    LaunchedEffect(view, isDark, choice.source, choice.look, choice.googleKey, isBare) {
+        val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE && !isBare }
         val answer = key?.let { GoogleTiles.open(it, choice.look, isDark) }
         google = answer?.getOrNull()
         // Without Google's answer the open map still works.
@@ -145,9 +163,13 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
         view.getMapAsync { map ->
             map.uiSettings.isAttributionEnabled = session == null
             val builder = Style.Builder()
-            if (session != null) builder.fromJson(session.style) else builder.fromUri(if (isDark) DARK_STYLE else LIGHT_STYLE)
+            when {
+                isBare -> builder.fromJson(OpenStyle.bare(ground))
+                session != null -> builder.fromJson(session.style)
+                else -> builder.fromUri(OpenStyle.url(isDark))
+            }
             map.setStyle(builder) { style ->
-                if (session == null && isDark) style.lift()
+                if (session == null && isDark && !isBare) style.lift()
                 listOf(TRACK, START, HERE).forEach { style.addSource(GeoJsonSource(it)) }
                 val isWhite = isDark || isPicture
                 style.addLayer(line("track-edge", if (isWhite) accent else paper, 9f))
@@ -201,7 +223,15 @@ fun MeelMap(track: List<Position>, modifier: Modifier = Modifier, here: Position
                 credit?.let { Text(it, style = shade, maxLines = 2) }
             }
         }
-        problem?.let {
+        if (isBare) {
+            Text(
+                "No signal for the map. Your route is still drawn.",
+                Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 72.dp, bottom = bottomInset + 12.dp).clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 8.dp),
+                style = small,
+            )
+        }
+        problem?.takeIf { !isBare }?.let {
             Text(
                 it, Modifier.align(Alignment.Center).padding(24.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(12.dp),
                 MaterialTheme.colorScheme.error, style = small,
@@ -231,22 +261,6 @@ private fun LookButton(choice: MapChoice) {
             }
         }
     }
-}
-
-/** The stock night style is nearly black. This lifts roads, parks and names so they can be read on the move. */
-private fun Style.lift() {
-    fun paint(vararg ids: String, property: PropertyValue<*>) = ids.forEach { getLayer(it)?.setProperties(property) }
-    paint("background", property = backgroundColor("#1B1B1B"))
-    paint("landcover_wood", "landuse_park", property = fillColor("#1C2A21"))
-    paint("water", property = fillColor("#14222F"))
-    paint("waterway", property = lineColor("#14222F"))
-    paint("building", property = fillColor("#242424"))
-    paint("highway_path", property = lineColor("#303030"))
-    paint("highway_minor", "highway_major_subtle", "highway_motorway_subtle", property = lineColor("#363636"))
-    paint("highway_major_inner", property = lineColor("#424242"))
-    paint("highway_motorway_inner", property = lineColor("#4C4C4C"))
-    paint("highway_name_other", "highway_name_motorway", property = textColor("#A6A6A6"))
-    paint("place_other", "place_suburb", "place_village", "place_town", "place_city", "place_city_large", property = textColor("#C4C4C4"))
 }
 
 private fun line(id: String, color: Int, width: Float) = LineLayer(id, TRACK).withProperties(
