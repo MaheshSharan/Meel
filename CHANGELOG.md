@@ -15,6 +15,7 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 - Gaps in a GPX file, such as a bus ride, no longer count as distance.
 - Recomputed activities keep their time zone and drop bests they no longer reach.
 - New recovery codes ask for your password.
+- An activity added by hand just after midnight gets yesterday's date.
 - Recording works on phones without Google Play services.
 
 ## [0.2.1] - 2026-12-24
