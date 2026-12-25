@@ -183,16 +183,16 @@ fun GoalRing(progress: Float, modifier: Modifier = Modifier, width: Dp = 18.dp, 
     )
 }
 
-/** Two running totals: [values] so far as a bold line, [usual] as a dashed one behind it. */
+private const val DAY_HOURS = 24
+
+/** Two running totals over a day, one number an hour: [values] so far as a bold line, [usual] as a dashed one behind it. */
 @Composable
 fun PaceChart(values: List<Long>, usual: List<Long>, description: String, modifier: Modifier = Modifier, height: Dp = 120.dp) {
     val colors = MaterialTheme.colorScheme
-    val slots = maxOf(values.size, usual.size)
-    if (slots < 2) return
     val top = maxOf(values.maxOrNull() ?: 0, usual.maxOrNull() ?: 0, 1)
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = description }) {
         val edge = 6.dp.toPx()
-        fun spot(i: Int, value: Long) = Offset(edge + (size.width - 2 * edge) * i / (slots - 1), size.height - edge - (size.height - 2 * edge) * value / top)
+        fun spot(i: Int, value: Long) = Offset(edge + (size.width - 2 * edge) * i / (DAY_HOURS - 1), size.height - edge - (size.height - 2 * edge) * value / top)
         fun line(numbers: List<Long>) = Path().apply {
             numbers.forEachIndexed { i, value -> spot(i, value).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
         }
