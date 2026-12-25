@@ -142,7 +142,7 @@ class ActivityViewModel @AssistedInject constructor(
             val activity = repository.activity(id).first() ?: return@launch
             if (track.size > 1 && activity.climbSource != ClimbSource.TERRAIN) {
                 val altitudes = Terrain.altitudes(track.map { Position(it.latitude, it.longitude) }) ?: return@launch
-                points.value = repository.applyTerrain(activity, track, altitudes)
+                points.value = repository.applyTerrain(id, track, altitudes)
             }
         }
     }

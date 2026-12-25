@@ -30,6 +30,16 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
 
     suspend fun laps(id: Long): List<Lap> = journal.laps(id).map { it.lap }
 
+    /** Saves an activity from a file. One that is already here gets the measurements but keeps what the person wrote. True when it is new. */
+    suspend fun add(activity: Activity, points: List<TrackPoint>): Boolean {
+        val old = dao.observe(activity.id).first()?.activity
+        val merged = if (old == null) activity else {
+            activity.copy(type = old.type, title = old.title, note = old.note, effort = old.effort, zoneId = old.zoneId, steps = old.steps)
+        }
+        save(merged, points)
+        return old == null
+    }
+
     suspend fun save(id: Long, laps: List<Lap>) = journal.save(laps.map { LapEntity(id, it) })
 
     suspend fun points(id: Long): List<TrackPoint> = withContext(Dispatchers.Default) {
@@ -49,7 +59,7 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
             note = old?.note.orEmpty(),
             effort = old?.effort,
             endedAtMillis = events.last().atMillis,
-            zoneId = ZoneId.systemDefault().id,
+            zoneId = old?.zoneId ?: ZoneId.systemDefault().id,
             distanceM = run.snapshot.distanceM,
             movingMillis = run.snapshot.movingMillis,
             climbM = run.snapshot.climbM.takeIf { hasRoute },
@@ -84,10 +94,10 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
         }
     }
 
-    /** Replaces GPS heights with terrain heights, one per point. */
-    suspend fun applyTerrain(activity: Activity, points: List<TrackPoint>, altitudes: List<Double>): List<TrackPoint> {
+    /** Replaces GPS heights with terrain heights, one per point. Touches nothing else, because the person may be editing meanwhile. */
+    suspend fun applyTerrain(id: Long, points: List<TrackPoint>, altitudes: List<Double>): List<TrackPoint> {
         val corrected = points.zip(altitudes) { point, altitude -> point.copy(altitudeM = altitude.toFloat()) }
-        save(activity.copy(climbM = Analysis.climb(altitudes), climbSource = ClimbSource.TERRAIN), corrected)
+        dao.saveTerrain(ActivityStreamEntity(id, withContext(Dispatchers.Default) { corrected.packPoints() }), Analysis.climb(altitudes))
         return corrected
     }
 

@@ -9,6 +9,9 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 - An interrupted activity can be saved without location permission, and carrying on asks for it first.
 - Starting a new activity no longer continues an interrupted one. The old one is saved.
 - Finishing right after the start no longer crashes.
+- Importing a GPX file again keeps the title, note and effort you set.
+- Loading terrain heights no longer undoes an edit made meanwhile.
+- Recomputed activities keep their time zone and drop bests they no longer reach.
 - Recording works on phones without Google Play services.
 
 ## [0.2.1] - 2026-12-24
