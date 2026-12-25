@@ -139,12 +139,15 @@ internal interface ActivityDao {
     @Query("SELECT * FROM activity_stream WHERE activityId = :id")
     suspend fun stream(id: Long): ActivityStreamEntity?
 
-    /** SQLite returns the activity of the row that holds the minimum. */
+    /**
+     * SQLite returns the activity of the row that holds the minimum.
+     * 0.2 could leave bests behind for distances a recomputed run no longer reaches, so those are skipped.
+     */
     @Query(
         """
         SELECT e.activityId, e.distanceM, MIN(e.movingMillis) AS movingMillis
         FROM best_effort e JOIN activity a ON a.id = e.activityId
-        WHERE a.type = 'RUN' GROUP BY e.distanceM ORDER BY e.distanceM
+        WHERE a.type = 'RUN' AND a.distanceM >= e.distanceM GROUP BY e.distanceM ORDER BY e.distanceM
         """,
     )
     fun bests(): Flow<List<BestEffort>>
@@ -162,7 +165,17 @@ internal interface ActivityDao {
     suspend fun save(activity: ActivityEntity, stream: ActivityStreamEntity, efforts: List<BestEffortEntity>) {
         save(activity)
         save(stream)
+        deleteEfforts(activity.activity.id) // a recomputed run can be shorter than before
         save(efforts)
+    }
+
+    @Query("UPDATE activity SET climbM = :climbM, climbSource = 'TERRAIN' WHERE id = :id")
+    suspend fun setTerrainClimb(id: Long, climbM: Double): Int
+
+    /** Does nothing when the activity was deleted while its terrain was loading. */
+    @Transaction
+    suspend fun saveTerrain(stream: ActivityStreamEntity, climbM: Double) {
+        if (setTerrainClimb(stream.activityId, climbM) > 0) save(stream)
     }
 
     @Query("DELETE FROM activity_stream WHERE activityId = :id")
