@@ -3,7 +3,15 @@ package app.meel.core.sensors
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
+import android.location.LocationManager
+import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.location.LocationListenerCompat
+import app.meel.core.model.Fix
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -17,19 +25,64 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import javax.inject.Inject
 
-/** One precise position per second. */
-class LocationSource @Inject constructor(@ApplicationContext context: Context) {
-    private val client = LocationServices.getFusedLocationProviderClient(context)
+private const val TAG = "LocationSource"
+private const val INTERVAL_MILLIS = 1_000L
 
-    @SuppressLint("MissingPermission") // the recording service starts only after precise location is granted
+/** One precise position per second, from Google Play services or, on phones without it, straight from the GPS chip. */
+@SuppressLint("MissingPermission") // the recording service starts only after precise location is granted
+class LocationSource @Inject constructor(@ApplicationContext private val context: Context) {
+    private val client by lazy { LocationServices.getFusedLocationProviderClient(context) }
+    private val manager = context.getSystemService(LocationManager::class.java)
+
+    private val hasPlayServices
+        get() = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+
     val positions: Flow<Location> = callbackFlow {
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) = result.locations.forEach { trySend(it) }
         }
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000)
-            .setMinUpdateIntervalMillis(1_000)
-            .build()
-        client.requestLocationUpdates(request, callback, Looper.getMainLooper()).addOnFailureListener { close(it) }
-        awaitClose { client.removeLocationUpdates(callback) }
+        val listener = LocationListenerCompat { trySend(it) }
+        val usesPlayServices = hasPlayServices
+        if (usesPlayServices) {
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, INTERVAL_MILLIS)
+                .setMinUpdateIntervalMillis(INTERVAL_MILLIS)
+                .build()
+            client.requestLocationUpdates(request, callback, Looper.getMainLooper()).addOnFailureListener {
+                Log.w(TAG, "Play services gave no location, using GPS directly", it)
+                // It can fail after the last listener has gone. Starting GPS then would never be stopped.
+                if (!isClosedForSend) listen(listener)
+            }
+        } else {
+            listen(listener)
+        }
+        awaitClose {
+            if (usesPlayServices) client.removeLocationUpdates(callback)
+            manager.removeUpdates(listener)
+        }
     }.buffer(Channel.UNLIMITED)
+
+    private fun listen(listener: LocationListenerCompat) {
+        if (LocationManager.GPS_PROVIDER in manager.allProviders) {
+            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, INTERVAL_MILLIS, 0f, listener, Looper.getMainLooper())
+        } else {
+            Log.w(TAG, "This phone has no GPS")
+        }
+    }
 }
+
+internal fun Location.toFix(stepCounter: Long?) = Fix(
+    // Satellite time and phone time can differ, so the age of the fix is taken off the phone clock.
+    atMillis = System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000,
+    elapsedNanos = elapsedRealtimeNanos,
+    latitude = latitude,
+    longitude = longitude,
+    accuracyM = accuracy,
+    altitudeM = altitude.takeIf { hasAltitude() },
+    altitudeAccuracyM = verticalAccuracyMeters.takeIf { hasVerticalAccuracy() },
+    mslAltitudeM = if (Build.VERSION.SDK_INT >= 34 && hasMslAltitude()) mslAltitudeMeters else null,
+    speedMps = speed.takeIf { hasSpeed() },
+    speedAccuracyMps = speedAccuracyMetersPerSecond.takeIf { hasSpeedAccuracy() },
+    // Some providers send exactly 0 when they do not know the heading.
+    bearingDeg = bearing.takeIf { hasBearing() && it != 0f },
+    stepCounter = stepCounter,
+)

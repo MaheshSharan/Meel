@@ -1,5 +1,6 @@
 package app.meel
 
+import android.Manifest
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -56,6 +57,7 @@ import app.meel.core.data.RunJournal
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.LocalIsDark
 import app.meel.core.design.MeelTheme
+import app.meel.core.design.rememberPermission
 import app.meel.core.map.LocalMapChoice
 import app.meel.core.map.MapChoice
 import app.meel.core.model.MapLook
@@ -209,7 +211,10 @@ private fun Main(model: RootViewModel) {
     val stack = rememberNavBackStack(HomeKey)
     val requested by model.requested.collectAsStateWithLifecycle()
     val finished by RecordingService.finished.collectAsStateWithLifecycle()
+    val live by RecordingService.state.collectAsStateWithLifecycle()
     var isUnfinished by remember { mutableStateOf(false) }
+    // Once something new is recorded, "Save it" would end that instead.
+    var hasStarted by remember { mutableStateOf(false) }
     fun open(key: NavKey) {
         if (stack.lastOrNull() != key) stack.add(key)
     }
@@ -221,6 +226,15 @@ private fun Main(model: RootViewModel) {
         if (key != HomeKey) stack.add(key)
     }
     fun openReady(isWalk: Boolean) = open(if (RecordingService.state.value != null) LiveKey else ReadyKey(isWalk))
+
+    fun carryOn() {
+        isUnfinished = false
+        RecordingService.resume(context)
+        open(LiveKey)
+    }
+    val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
+        if (it) carryOn()
+    }
 
     LaunchedEffect(requested) {
         val key = requested ?: return@LaunchedEffect
@@ -235,9 +249,13 @@ private fun Main(model: RootViewModel) {
     LaunchedEffect(finished) {
         val id = finished ?: return@LaunchedEffect
         RecordingService.finishedSeen()
+        // An interrupted activity was saved while the next one is about to start. Do not pull that screen away.
+        if (stack.lastOrNull() is ReadyKey) return@LaunchedEffect
         openTab(HomeKey)
         open(ActivityKey(id, isFresh = true))
     }
+    // Recording again, so there is nothing left to ask.
+    LaunchedEffect(live != null) { if (live != null) isUnfinished = false }
     LaunchedEffect(Unit) {
         delay(2_000) // Android may be restarting the recorder by itself
         isUnfinished = RecordingService.state.value == null && model.hasUnfinished()
@@ -258,6 +276,7 @@ private fun Main(model: RootViewModel) {
                 entry<AccountKey> { AccountScreen({ open(AccountPageKey(it)) }) }
                 entry<ReadyKey> { key ->
                     ReadyScreen(key.isWalk, ::back, {
+                        hasStarted = true
                         openTab(HomeKey)
                         open(LiveKey)
                     })
@@ -274,12 +293,16 @@ private fun Main(model: RootViewModel) {
             TabBar(stack.lastOrNull(), ::openTab)
         }
     }
-    if (isUnfinished) {
+    if (isUnfinished && !hasStarted && live == null) {
         ConfirmDialog(
             "Unfinished activity", "Meel was closed while recording. Everything up to then is saved.", "Carry on",
             onConfirm = {
-                RecordingService.resume(context)
-                open(LiveKey)
+                if (location.isGranted) {
+                    carryOn()
+                } else {
+                    isUnfinished = true // stays open, so "Save it" is still there after a refusal
+                    location.ask()
+                }
             },
             onDismiss = { isUnfinished = false }, dismiss = "Save it", onDeny = { RecordingService.finish(context) }, isDanger = false,
         )
