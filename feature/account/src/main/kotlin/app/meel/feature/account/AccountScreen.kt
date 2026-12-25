@@ -212,7 +212,7 @@ private fun StepsPage(model: AccountViewModel, onBack: () -> Unit) {
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { model.importSteps() }
     LaunchedEffect(Unit) { model.checkHealthConnect() }
     Page("Step history", onBack = onBack) {
-        Note("Meel uses every counter it can read on this phone and shows the highest number for each day: the step sensor, Google's log, your phone's own step counter where the maker shares it, and Health Connect.")
+        Note("Meel uses every counter it can read on this phone and shows the highest number for each day: the step sensor, Google's log and Health Connect.")
         SectionTitle("Health Connect")
         if (!model.hasHealthConnect) {
             Note("Health Connect is not installed on this phone.")
