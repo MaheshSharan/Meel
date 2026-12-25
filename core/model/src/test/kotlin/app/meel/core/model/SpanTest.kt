@@ -1,0 +1,31 @@
+package app.meel.core.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.LocalDate
+
+class SpanTest {
+    private val today = LocalDate.of(2026, 3, 31)
+
+    @Test
+    fun `a week starts on Monday`() {
+        val week = Span.WEEK.slots(today, 0)
+        assertEquals(LocalDate.of(2026, 3, 30), week.first().from)
+        assertEquals(LocalDate.of(2026, 4, 5), week.last().until)
+    }
+
+    @Test
+    fun `going back from a long month reaches a short one`() {
+        val month = Span.MONTH.slots(today, 1)
+        assertEquals(28, month.size)
+        assertEquals(LocalDate.of(2026, 2, 28), month.last().until)
+    }
+
+    @Test
+    fun `a year has whole months without gaps`() {
+        val year = Span.YEAR.slots(today, 2)
+        assertEquals(LocalDate.of(2024, 1, 1), year.first().from)
+        assertEquals(LocalDate.of(2024, 12, 31), year.last().until)
+        year.zipWithNext { a, b -> assertEquals(a.until.plusDays(1), b.from) }
+    }
+}
