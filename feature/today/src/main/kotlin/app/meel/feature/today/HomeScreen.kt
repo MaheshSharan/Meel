@@ -224,13 +224,13 @@ private fun Steps(home: HomeState, onSteps: () -> Unit) {
                 home.profile.weightKg?.let { IconNote(R.drawable.ic_fire, "${Format.count(Format.calories(ActivityType.WALK, it, meters))} kcal") }
             }
         }
-        if (home.hours.any { it > 0 }) {
-            BarChart(
-                home.hours.map { it.toDouble() },
-                HourLabels,
-                "Steps for each hour of today", Modifier.padding(top = 16.dp), marked = LocalTime.now().hour, height = 110.dp, hasGrid = true,
-            )
-        }
+        val hasHours = home.hours.any { it > 0 }
+        BarChart(
+            if (hasHours) home.hours.map { it.toDouble() } else List(24) { 0.0 },
+            HourLabels,
+            "Steps for each hour of today", Modifier.padding(top = 16.dp), marked = LocalTime.now().hour, height = 110.dp, hasGrid = true,
+        )
+        if (!hasHours) Note(if (home.steps > 0) NO_HOURS_YET else FILLS_IN, Modifier.padding(top = 8.dp))
     }
 }
 

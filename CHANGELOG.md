@@ -26,6 +26,7 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 ### Fixed
 
 - Steps start from zero each morning on vivo and iQOO phones. Meel no longer reads their own counter, which could still hold an earlier day, and wrong totals it left are removed where they are clear.
+- The Steps screen shows every card from the first day, with a line until there is data.
 - An interrupted activity can be saved without location permission, and carrying on asks for it first.
 - Starting a new activity no longer continues an interrupted one. The old one is saved.
 - Finishing right after the start no longer crashes.

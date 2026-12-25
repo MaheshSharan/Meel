@@ -45,11 +45,12 @@ internal fun PeriodSteps(state: StepsState, span: Span, back: Int, measure: Step
     val inside = state.days.filterKeys { it in from..until }
     Bars(state, span, back, slots, measure)
     Comparison(state, span, back, measure)
+    val walked = inside.count { it.value > 0 }
     val best = inside.maxByOrNull { it.value }?.takeIf { it.value > 0 }
     CardGrid(
         listOf(
             { MetricCard(R.drawable.ic_footprints, measure.text(inside.values.sum(), state.profile), "Total ${measure.unit(state.profile)}", Modifier.weight(1f)) },
-            { MetricCard(R.drawable.ic_target, "${inside.count { it.value >= state.profile.stepGoal }}", "Goals in ${inside.count { it.value > 0 }} days", Modifier.weight(1f)) },
+            { MetricCard(R.drawable.ic_target, "${inside.count { it.value >= state.profile.stepGoal }}", "Goals in $walked ${if (walked == 1) "day" else "days"}", Modifier.weight(1f)) },
             { MetricCard(R.drawable.ic_trophy, best?.let { measure.text(it.value, state.profile) } ?: Format.EMPTY, "Best day", Modifier.weight(1f)) },
             { MetricCard(R.drawable.ic_calendar_blank, best?.key?.format(DateTimeFormatter.ofPattern("d MMM")) ?: Format.EMPTY, "Date of the best", Modifier.weight(1f)) },
         ),
@@ -79,18 +80,18 @@ private fun Bars(state: StepsState, span: Span, back: Int, slots: List<Slot>, me
 @Composable
 private fun Comparison(state: StepsState, span: Span, back: Int, measure: StepMeasure) {
     val (now, before) = listOf(back, back + 1).map { at -> span.slots(state.today, at).let { StepTrends.average(state.days, it.first().from, it.last().until) } }
-    if (now == 0L || before == 0L) return
+    val isKnown = now > 0 && before > 0
     val me = state.profile
     val colors = MaterialTheme.colorScheme
     val change = now - before
     val word = span.name.lowercase()
     MeelCard {
-        CardTitle(if (change >= 0) "Moving more" else "Moving less")
-        Note("${measure.text(abs(change), me)} ${measure.unit(me)} a day ${if (change >= 0) "more" else "less"} than the $word before")
+        CardTitle(if (!isKnown) "Against the $word before" else if (change >= 0) "Moving more" else "Moving less")
+        Note(if (!isKnown) "Fills in when both ${word}s have steps" else "${measure.text(abs(change), me)} ${measure.unit(me)} a day ${if (change >= 0) "more" else "less"} than the $word before")
         Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
-            val top = maxOf(now, before).toFloat()
-            Bar(span.title(state.today, back), measure.text(now, me), now / top, colors.secondary, colors.onSecondary)
-            Bar(span.title(state.today, back + 1), measure.text(before, me), before / top, colors.surfaceContainerHighest, colors.onSurface)
+            val top = maxOf(now, before, 1).toFloat()
+            Bar(span.title(state.today, back), if (now > 0) measure.text(now, me) else Format.EMPTY, now / top, colors.secondary, colors.onSecondary)
+            Bar(span.title(state.today, back + 1), if (before > 0) measure.text(before, me) else Format.EMPTY, before / top, colors.surfaceContainerHighest, colors.onSurface)
         }
     }
 }

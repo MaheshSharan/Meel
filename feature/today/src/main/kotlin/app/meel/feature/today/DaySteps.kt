@@ -35,6 +35,9 @@ import java.time.format.FormatStyle
 import kotlin.math.abs
 
 private const val STEPS_PER_MINUTE = 100
+internal const val FILLS_IN = "Fills in as you walk"
+/** The hours come only from Google's log, which can lag behind the total or be missing. */
+internal const val NO_HOURS_YET = "No hours from Google's step log yet"
 
 @Composable
 internal fun CardTitle(text: String, modifier: Modifier = Modifier) =
@@ -48,8 +51,8 @@ internal fun DaySteps(state: StepsState, measure: StepMeasure, onGoal: (Int) -> 
     val me = state.profile
     val steps = state.days[state.date] ?: 0
     Goal(state, steps, measure, onGoal)
-    if (state.hours.any { it > 0 }) Hours(state, measure)
-    if (state.usual.isNotEmpty() && state.hours.any { it > 0 }) SoFar(state, measure)
+    Hours(state, measure)
+    SoFar(state, measure)
     val meters = Format.stepMeters(steps)
     CardGrid(
         buildList {
@@ -58,9 +61,8 @@ internal fun DaySteps(state: StepsState, measure: StepMeasure, onGoal: (Int) -> 
             me.weightKg?.let { weight ->
                 add { MetricCard(R.drawable.ic_fire, Format.count(Format.calories(ActivityType.WALK, weight, meters)), "Energy, about", Modifier.weight(1f), "kcal") }
             }
-            state.hours.withIndex().filter { it.value > 0 }.maxByOrNull { it.value }?.let { best ->
-                add { MetricCard(R.drawable.ic_trend_up, clock(best.index), "Busiest hour", Modifier.weight(1f)) }
-            }
+            val best = state.hours.withIndex().filter { it.value > 0 }.maxByOrNull { it.value }
+            add { MetricCard(R.drawable.ic_trend_up, best?.let { clock(it.index) } ?: Format.EMPTY, "Busiest hour", Modifier.weight(1f)) }
         },
     )
 }
@@ -87,12 +89,24 @@ private fun Goal(state: StepsState, steps: Long, measure: StepMeasure, onGoal: (
     }
 }
 
+/** Says why the hourly cards are empty. */
+private fun StepsState.noHours() = when {
+    date != today -> "No hourly record for this day"
+    (days[date] ?: 0) > 0 -> NO_HOURS_YET
+    else -> FILLS_IN
+}
+
 @Composable
 private fun Hours(state: StepsState, measure: StepMeasure) = MeelCard {
     val me = state.profile
     var picked by rememberSaveable(state.date.toEpochDay()) { mutableStateOf<Int?>(null) }
     val hour = picked
     CardTitle("Hour by hour")
+    if (state.hours.none { it > 0 }) {
+        Note(state.noHours())
+        BarChart(List(24) { 0.0 }, HourLabels, state.noHours(), Modifier.padding(top = 14.dp), hasGrid = true)
+        return@MeelCard
+    }
     Note(if (hour == null) "Tap a bar for its number" else "${clock(hour)} to ${clock((hour + 1) % 24)}: ${measure.text(state.hours[hour], me)} ${measure.unit(me)}")
     BarChart(
         state.hours.map { measure.value(it, me) }, HourLabels, "${measure.label} for each hour", Modifier.padding(top = 14.dp), selected = hour,
@@ -107,19 +121,30 @@ private fun SoFar(state: StepsState, measure: StepMeasure) = MeelCard {
     val isToday = state.date == state.today
     val now = LocalTime.now()
     val until = if (isToday) now.hour else 23
+    val hasHours = state.hours.any { it > 0 }
+    val hasUsual = state.usual.isNotEmpty()
     val total = state.hours.runningFold(0L) { sum, steps -> sum + steps }.drop(1).take(until + 1)
-    // The usual total is known at the end of each hour, and this hour is only partly over.
-    val before = if (until == 0) 0 else state.usual[until - 1]
-    val usual = if (isToday) before + (state.usual[until] - before) * now.minute / 60 else state.usual[until]
-    val change = total.last() - usual
-    val line = "${measure.text(abs(change), me)} ${measure.unit(me)} ${if (change >= 0) "more" else "less"} than usual${if (isToday) " by now" else ""}"
+    val line = when {
+        !hasHours -> state.noHours()
+        !hasUsual -> "Your usual day shows here once you have walked on other days"
+        else -> {
+            val change = total.last() - state.usualBy(until, if (isToday) now.minute else 60)
+            "${measure.text(abs(change), me)} ${measure.unit(me)} ${if (change >= 0) "more" else "less"} than usual${if (isToday) " by now" else ""}"
+        }
+    }
     CardTitle(if (isToday) "So far today" else "Against your usual day")
     Note(line)
-    PaceChart(total, state.usual, line, Modifier.padding(top = 14.dp))
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(18.dp)) {
-        Text(if (isToday) "Today" else "That day", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
-        Text("Usual, last 4 weeks", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    if (hasHours || hasUsual) PaceChart(if (hasHours) total else emptyList(), state.usual, line, Modifier.padding(top = 14.dp))
+    if (hasHours || hasUsual) Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(18.dp)) {
+        if (hasHours) Text(if (isToday) "Today" else "That day", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
+        if (hasUsual) Text("Usual, last 4 weeks", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
     }
+}
+
+/** The usual total is known at the end of each hour, so within an hour it grows evenly. */
+private fun StepsState.usualBy(hour: Int, minute: Int): Long {
+    val before = if (hour == 0) 0 else usual[hour - 1]
+    return before + (usual[hour] - before) * minute / 60
 }
 
 private fun clock(hour: Int): String = LocalTime.of(hour, 0).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
