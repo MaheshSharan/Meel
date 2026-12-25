@@ -22,6 +22,8 @@ object Gpx {
     private const val WALK_BELOW_MPS = 1.9
     private const val STILL_MPS = 0.5
     private const val MAX_POINTS = 200_000
+    private const val LEAST_GAP_MILLIS = 60_000L
+    private const val GAP_STEPS = 10
 
     fun write(activity: Activity, points: List<TrackPoint>): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
@@ -39,7 +41,8 @@ object Gpx {
     /** Reads the tracks of one file as one activity. Throws when it holds no timed track. */
     fun read(input: InputStream): Pair<Activity, List<TrackPoint>> {
         val parser = Xml.newPullParser().apply { setInput(input, null) }
-        val points = mutableListOf<TrackPoint>()
+        val stamps = mutableListOf<Stamp>()
+        var part = 0
         var name: String? = null
         var type: String? = null
         var latitude = 0.0
@@ -50,6 +53,7 @@ object Gpx {
             if (parser.eventType == XmlPullParser.END_TAG && parser.name == "trkpt") isInPoint = false
             if (parser.eventType != XmlPullParser.START_TAG) continue
             when (parser.name) {
+                "trkseg" -> part++
                 "trkpt" -> {
                     latitude = parser.getAttributeValue(null, "lat").toDouble()
                     longitude = parser.getAttributeValue(null, "lon").toDouble()
@@ -60,13 +64,14 @@ object Gpx {
                 "ele" -> if (isInPoint) altitude = parser.nextText().trim().toFloatOrNull()
                 "time" -> if (isInPoint) {
                     val at = OffsetDateTime.parse(parser.nextText().trim()).toInstant().toEpochMilli()
-                    require(points.size < MAX_POINTS) { "File too large" }
-                    points.next(at, latitude, longitude, altitude)?.let { points += it }
+                    require(stamps.size < MAX_POINTS) { "File too large" }
+                    stamps += Stamp(at, latitude, longitude, altitude, part)
                 }
                 "name" -> if (name == null) name = parser.nextText().trim().take(80)
                 "type" -> if (type == null) type = parser.nextText().trim().lowercase()
             }
         }
+        val points = track(stamps)
         require(points.size > 1) { "No timed track" }
         val last = points.last()
         val isWalk = type?.let { "walk" in it || "hik" in it }
@@ -88,14 +93,30 @@ object Gpx {
         return activity to points
     }
 
-    private fun List<TrackPoint>.next(at: Long, latitude: Double, longitude: Double, altitude: Float?): TrackPoint? {
-        val last = lastOrNull() ?: return TrackPoint(at, latitude, longitude, altitude, 0.0, 0, 0f)
-        val dt = at - last.atMillis
-        if (dt <= 0) return null
-        val step = Geo.distance(last.latitude, last.longitude, latitude, longitude)
-        val speed = step / (dt / 1_000.0)
-        val moving = if (speed < STILL_MPS) 0 else dt
-        return TrackPoint(at, latitude, longitude, altitude, last.distanceM + step, last.movingMillis + moving, speed.toFloat())
+    /** One timed position in a file. [part] counts the track segments, which a recorder starts anew after a pause. */
+    internal class Stamp(val atMillis: Long, val latitude: Double, val longitude: Double, val altitudeM: Float?, val part: Int)
+
+    /** Adds up distance and moving time. What happened during a gap was not recorded, like a bus ride, so it adds neither. */
+    internal fun track(stamps: List<Stamp>): List<TrackPoint> {
+        val steps = stamps.zipWithNext { a, b -> b.atMillis - a.atMillis }.filter { it > 0 }.sorted()
+        // Some files hold a point only every few minutes, so what counts as a gap depends on the usual step.
+        val gapMillis = maxOf(LEAST_GAP_MILLIS, steps.getOrElse(steps.size / 2) { 0 } * GAP_STEPS)
+        val points = mutableListOf<TrackPoint>()
+        var part = 0
+        for (stamp in stamps) {
+            val last = points.lastOrNull()
+            val dt = if (last == null) 0L else stamp.atMillis - last.atMillis
+            if (last != null && dt <= 0) continue
+            val isGap = last == null || stamp.part != part || dt > gapMillis
+            val step = if (isGap) 0.0 else Geo.distance(last.latitude, last.longitude, stamp.latitude, stamp.longitude)
+            val speed = if (isGap) 0.0 else step / (dt / 1_000.0)
+            points += TrackPoint(
+                stamp.atMillis, stamp.latitude, stamp.longitude, stamp.altitudeM, (last?.distanceM ?: 0.0) + step,
+                (last?.movingMillis ?: 0L) + if (speed < STILL_MPS) 0L else dt, speed.toFloat(),
+            )
+            part = stamp.part
+        }
+        return points
     }
 
     private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
