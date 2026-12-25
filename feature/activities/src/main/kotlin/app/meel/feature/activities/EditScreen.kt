@@ -49,9 +49,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 
 class EditState(val activity: Activity?, val units: Units)
 
@@ -93,9 +95,11 @@ private fun Form(state: EditState, onBack: () -> Unit, onSave: (Activity) -> Uni
     val hours = rememberTextFieldState(if (old == null) "0" else "${seconds / 3_600}")
     val minutes = rememberTextFieldState(if (old == null) "" else "${seconds / 60 % 60}")
     val rest = rememberTextFieldState(if (old == null) "0" else "${seconds % 60}")
-    val clock = rememberTextFieldState("%02d:%02d".format(LocalTime.now().minusHours(1).hour, 0))
+    // Just after midnight an hour ago was yesterday.
+    val suggested = remember { LocalDateTime.now().minusHours(1).truncatedTo(ChronoUnit.HOURS) }
+    val clock = rememberTextFieldState("%02d:%02d".format(suggested.hour, 0))
     var type by rememberSaveable { mutableStateOf(old?.type ?: ActivityType.RUN) }
-    var day by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
+    var day by rememberSaveable { mutableStateOf(suggested.toLocalDate().toEpochDay()) }
     var isPickingDay by remember { mutableStateOf(false) }
     var isTried by remember { mutableStateOf(false) }
 
@@ -105,6 +109,7 @@ private fun Form(state: EditState, onBack: () -> Unit, onSave: (Activity) -> Uni
     val millis = listOf(hours, minutes, rest).map { it.number()?.toLong() ?: 0 }.let { (h, m, s) -> (h * 3_600 + m * 60 + s) * 1_000 }.takeIf { it in 1_000..360_000_000 }
     val start = clock.text.toString().split(':').mapNotNull { it.trim().toIntOrNull() }
         .takeIf { it.size == 2 && it[0] in 0..23 && it[1] in 0..59 }?.let { LocalTime.of(it[0], it[1]) }
+    val isAhead = start != null && LocalDate.ofEpochDay(day).atTime(start).isAfter(LocalDateTime.now())
 
     Page(
         if (old == null) "Add activity" else "Edit activity", onBack = onBack,
@@ -112,7 +117,7 @@ private fun Form(state: EditState, onBack: () -> Unit, onSave: (Activity) -> Uni
             MeelButton("Save", {
                 isTried = true
                 val name = title.text.toString().trim().take(80)
-                if (hasMeasures && (meters == null || millis == null || old == null && start == null)) return@MeelButton
+                if (hasMeasures && (meters == null || millis == null || old == null && (start == null || isAhead))) return@MeelButton
                 val zone = ZoneId.systemDefault()
                 // Two activities in the same minute still need different ids.
                 val began = old?.id ?: (LocalDate.ofEpochDay(day).atTime(start).atZone(zone).toInstant().toEpochMilli() + System.currentTimeMillis() % 60_000)
@@ -141,7 +146,7 @@ private fun Form(state: EditState, onBack: () -> Unit, onSave: (Activity) -> Uni
         }
         if (old == null) {
             ListRow("Day", subtitle = Format.day(LocalDate.ofEpochDay(day)), icon = R.drawable.ic_calendar_blank, onClick = { isPickingDay = true })
-            Field(clock, "Start time, 24 hours", error = "Use a time like 06:30".takeIf { isTried && start == null }, keyboard = KeyboardOptions(keyboardType = KeyboardType.Text))
+            Field(clock, "Start time, 24 hours", error = if (!isTried) null else if (start == null) "Use a time like 06:30" else if (isAhead) "This is still to come" else null, keyboard = KeyboardOptions(keyboardType = KeyboardType.Text))
         }
         Field(note, "Note", isSingleLine = false, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
     }
