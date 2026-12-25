@@ -83,7 +83,8 @@ class AccountViewModel @Inject constructor(
     fun changePassword(old: String, new: String, onDone: () -> Unit) =
         work { show(account.changePassword(old, new), "Your current password is wrong", onDone) }
 
-    fun renewCodes() = work { account.renewCodes() }
+    /** The new codes show by themselves, see [codes]. */
+    fun renewCodes(password: String) = work { show(account.renewCodes(password), "Wrong password") {} }
 
     fun codesSaved() = account.codesSaved()
 

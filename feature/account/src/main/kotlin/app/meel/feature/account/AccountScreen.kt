@@ -64,7 +64,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, STEPS, SECURITY, ZONES, BACKUP, RESTORE, ABOUT }
+enum class AccountPage { GOALS, RECORDING, MAP, STEPS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -122,7 +122,8 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.RECORDING -> RecordingPage(model, onBack)
         AccountPage.MAP -> MapPage(model, onBack)
         AccountPage.STEPS -> StepsPage(model, onBack)
-        AccountPage.SECURITY -> SecurityPage(model, onBack)
+        AccountPage.SECURITY -> SecurityPage(model, onBack, onOpen)
+        AccountPage.CODES -> NewCodesPage(model, onBack)
         AccountPage.ZONES -> ZonesPage(model, onBack)
         AccountPage.BACKUP -> BackupPage(model, onBack) { onOpen(AccountPage.RESTORE) }
         AccountPage.RESTORE -> RestorePage(model, "Restore a backup", onBack)
@@ -224,7 +225,7 @@ private fun StepsPage(model: AccountViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SecurityPage(model: AccountViewModel, onBack: () -> Unit) {
+private fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (AccountPage) -> Unit) {
     val activity = LocalActivity.current ?: return
     val me = model.profile.collectAsStateWithLifecycle().value ?: return
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
@@ -236,7 +237,7 @@ private fun SecurityPage(model: AccountViewModel, onBack: () -> Unit) {
         if (hasPassword || activity.hasFingerprint()) {
             SwitchRow("App lock", "Ask for fingerprint or password when Meel opens", me.hasAppLock) { on -> model.update { it.copy(hasAppLock = on) } }
         }
-        if (hasPassword) ListRow("New recovery codes", subtitle = "The old ones stop working", icon = R.drawable.ic_key, onClick = { model.renewCodes() })
+        if (hasPassword) ListRow("New recovery codes", subtitle = "The old ones stop working", icon = R.drawable.ic_key, onClick = { onOpen(AccountPage.CODES) })
         if (hasGoogle && me.email == null) {
             ListRow("Link Google", subtitle = "A second way in if you forget your password", icon = R.drawable.ic_google_logo, onClick = { model.linkGoogle(activity) })
         }
@@ -248,6 +249,20 @@ private fun SecurityPage(model: AccountViewModel, onBack: () -> Unit) {
             "Save password", { model.changePassword(old.text.toString(), new.text.toString(), onBack) },
             isEnabled = new.text.length >= SHORTEST_PASSWORD && (!hasPassword || old.text.isNotEmpty()), isBusy = isBusy,
         )
+    }
+}
+
+/** Behind the password, because new codes can reset it. */
+@Composable
+private fun NewCodesPage(model: AccountViewModel, onBack: () -> Unit) {
+    val isBusy by model.isBusy.collectAsStateWithLifecycle()
+    val message by model.message.collectAsStateWithLifecycle()
+    val password = rememberTextFieldState()
+    Page("New recovery codes", onBack = onBack) {
+        Note("You get ten new codes. The old ones stop working.", Modifier.padding(bottom = 20.dp))
+        Field(password, "Current password", isPassword = true)
+        Problem(message)
+        MeelButton("Make new codes", { model.renewCodes(password.text.toString()) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
     }
 }
 
