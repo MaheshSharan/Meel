@@ -45,6 +45,7 @@ import app.meel.core.data.StepRepository
 import app.meel.core.data.today
 import app.meel.core.design.ActivityRow
 import app.meel.core.design.BarChart
+import app.meel.core.design.Fades
 import app.meel.core.design.IconNote
 import app.meel.core.design.MeelCard
 import app.meel.core.design.Note
@@ -102,11 +103,11 @@ class HomeViewModel @Inject constructor(
 
     val state = today().flatMapLatest { today ->
         combine(
-            account.profile.filterNotNull(), steps.days(today.minusDays(STREAK_DAYS), today), steps.hours(today), activities.activities,
+            account.profile.filterNotNull(), steps.days(today.minusDays(STREAK_DAYS), today), steps.hours(today, today), activities.activities,
         ) { profile, days, hours, all ->
             val active = days.filterValues { it >= profile.stepGoal }.keys + all.map { it.date }
             HomeState(
-                profile, today, days[today] ?: 0, hours,
+                profile, today, days[today] ?: 0, hours[today].orEmpty(),
                 weekDistanceM = all.filter { it.date >= today.weekStart() }.sumOf { it.distanceM },
                 activeDays = active, streak = Analysis.streak(active, today), latest = all.firstOrNull(),
             )
@@ -115,10 +116,17 @@ class HomeViewModel @Inject constructor(
 }
 
 @Composable
-fun HomeScreen(onStart: (isWalk: Boolean) -> Unit, onOpen: (Long) -> Unit, onLog: () -> Unit, onAccount: () -> Unit, model: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(onStart: (isWalk: Boolean) -> Unit, onSteps: () -> Unit, onOpen: (Long) -> Unit, onLog: () -> Unit, onAccount: () -> Unit, model: HomeViewModel = hiltViewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     val home = state ?: return
     val steps = rememberPermission(listOf(Manifest.permission.ACTIVITY_RECOGNITION))
+    HomePage(home, model.hasStepSensor && !steps.isGranted, steps::ask, onStart, onSteps, onOpen, onLog, onAccount)
+}
+
+@Composable
+internal fun HomePage(
+    home: HomeState, needsSteps: Boolean, onAllow: () -> Unit, onStart: (isWalk: Boolean) -> Unit, onSteps: () -> Unit, onOpen: (Long) -> Unit, onLog: () -> Unit, onAccount: () -> Unit,
+) {
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         Arrangement.spacedBy(14.dp),
@@ -127,12 +135,10 @@ fun HomeScreen(onStart: (isWalk: Boolean) -> Unit, onOpen: (Long) -> Unit, onLog
         StartBar { onStart(false) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Tile("Run", "Outdoor", R.drawable.ic_path, PandaPose.RUN, Modifier.weight(1f)) { onStart(false) }
-            Tile("Walk", "Daily", R.drawable.ic_footprints, PandaPose.WAVE, Modifier.weight(1f)) { onStart(true) }
+            Tile("Walk", "Daily", R.drawable.ic_footprints, PandaPose.WALK, Modifier.weight(1f)) { onStart(true) }
         }
-        if (model.hasStepSensor && !steps.isGranted) {
-            PandaBanner("Count my steps", "Tap to allow physical activity. Meel counts all day, even when closed.", PandaPose.WAVE, onClick = steps::ask)
-        }
-        Steps(home)
+        if (needsSteps) PandaBanner("Count my steps", "Tap to allow physical activity. Meel counts all day, even when closed.", PandaPose.WAVE, onClick = onAllow)
+        Steps(home, onSteps)
         Week(home)
         Streak(home)
         home.latest?.let { Latest(it, home.profile, onOpen, onLog) }
@@ -167,14 +173,14 @@ private fun Header(name: String, onAccount: () -> Unit) {
 private fun StartBar(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().pressable(onClick = onClick).clip(CircleShape).background(colors.surfaceContainer)
+        Modifier.fillMaxWidth().pressable(onClick = onClick).clip(CircleShape).background(Fades.surface)
             .border(1.dp, colors.outlineVariant, CircleShape).heightIn(min = 64.dp).padding(start = 20.dp, end = 8.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_path), null, Modifier.size(24.dp), colors.onSurfaceVariant)
         Text("Where to today?", Modifier.weight(1f), colors.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
         Row(
-            Modifier.clip(CircleShape).background(colors.primary).padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.clip(CircleShape).background(Fades.action).padding(horizontal = 20.dp, vertical = 14.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_play_fill), null, Modifier.size(16.dp), colors.onPrimary)
@@ -194,16 +200,16 @@ private fun Tile(title: String, text: String, @DrawableRes icon: Int, pose: Pand
     }
 }
 
-@Composable
-private fun CardTitle(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-
 /** Distance, time and energy come from the step count, so they say "about". */
 @Composable
-private fun Steps(home: HomeState) {
+private fun Steps(home: HomeState, onSteps: () -> Unit) {
     val goal = home.profile.stepGoal
     val units = home.profile.units
-    MeelCard {
-        CardTitle("Steps today")
+    MeelCard(Modifier.pressable(onClick = onSteps)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardTitle("Steps today", Modifier.weight(1f))
+            Icon(painterResource(R.drawable.ic_caret_right), null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(Format.count(home.steps), Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium)
             Note("of ${Format.count(goal.toLong())}", Modifier.alignByBaseline().weight(1f))
@@ -221,7 +227,7 @@ private fun Steps(home: HomeState) {
         if (home.hours.any { it > 0 }) {
             BarChart(
                 home.hours.map { it.toDouble() },
-                List(24) { if (it % 6 == 0) listOf("12a", "6a", "12p", "6p")[it / 6] else "" },
+                HourLabels,
                 "Steps for each hour of today", Modifier.padding(top = 16.dp), marked = LocalTime.now().hour, height = 110.dp, hasGrid = true,
             )
         }

@@ -1,12 +1,15 @@
 package app.meel.core.sensors
 
 import android.content.Context
+import android.os.RemoteException
+import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.time.LocalDate
 import java.time.Period
@@ -30,11 +33,21 @@ class HealthConnect @Inject constructor(@ApplicationContext private val context:
         )
         return try {
             client.aggregateGroupByPeriod(request).associate { it.startTime.toLocalDate() to (it.result[StepsRecord.COUNT_TOTAL] ?: 0) }
-        } catch (_: SecurityException) { // not allowed in the background
-            emptyMap()
-        } catch (_: IOException) {
-            emptyMap()
+        } catch (e: SecurityException) { // not allowed in the background
+            unread(e)
+        } catch (e: IOException) {
+            unread(e)
+        } catch (e: RemoteException) {
+            unread(e)
+        } catch (e: IllegalStateException) { // Health Connect is updating, or was asked too often
+            if (e is CancellationException) throw e
+            unread(e)
         }
+    }
+
+    private fun unread(e: Exception): Map<LocalDate, Long> {
+        Log.w("HealthConnect", "Steps not read: ${e.javaClass.simpleName}")
+        return emptyMap()
     }
 
     companion object {

@@ -8,7 +8,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 enum class MapSource { OPEN, GOOGLE }
 
-/** Google only. */
+/** What the ground looks like, on either map source. */
 enum class MapLook(val label: String) { STANDARD("Standard"), SATELLITE("Satellite"), TERRAIN("Terrain") }
 
 /** The one person using this phone, with their settings. */
@@ -40,6 +40,9 @@ data class Profile(
     val mapLook: MapLook = MapLook.STANDARD,
     /** The person's own key for Google's map tiles. */
     val googleMapsKey: String? = null,
+    /** Bluetooth address of the heart rate sensor. Null, the default, keeps Bluetooth unused. */
+    val heartSensor: String? = null,
+    val heartSensorName: String? = null,
 )
 
 /** A place whose surroundings are cut from shared images and exported files. */

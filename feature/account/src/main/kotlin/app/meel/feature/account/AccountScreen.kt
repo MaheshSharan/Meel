@@ -64,7 +64,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, STEPS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT }
+enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -91,13 +91,17 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
         line()
         ListRow("Map", icon = R.drawable.ic_map_trifold, onClick = { onOpen(AccountPage.MAP) })
         line()
+        ListRow("Offline maps", icon = R.drawable.ic_download_simple, onClick = { onOpen(AccountPage.OFFLINE) })
+        line()
+        ListRow("Heart rate sensor", icon = R.drawable.ic_heart, onClick = { onOpen(AccountPage.HEART) })
+        line()
         ListRow("Step history and Health Connect", icon = R.drawable.ic_heartbeat, onClick = { onOpen(AccountPage.STEPS) })
         line()
         ListRow("Password and app lock", icon = R.drawable.ic_lock, onClick = { onOpen(AccountPage.SECURITY) })
         line()
         ListRow("Privacy zones", icon = R.drawable.ic_shield_check, onClick = { onOpen(AccountPage.ZONES) })
         line()
-        ListRow("Backup and restore", icon = R.drawable.ic_download_simple, onClick = { onOpen(AccountPage.BACKUP) })
+        ListRow("Backup and restore", icon = R.drawable.ic_upload_simple, onClick = { onOpen(AccountPage.BACKUP) })
         line()
         ListRow("Privacy and credits", icon = R.drawable.ic_eye, onClick = { onOpen(AccountPage.ABOUT) })
         line()
@@ -121,6 +125,8 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.GOALS -> Page("Goals and units", onBack = onBack) { GoalFields(me, model::update) }
         AccountPage.RECORDING -> RecordingPage(model, onBack)
         AccountPage.MAP -> MapPage(model, onBack)
+        AccountPage.OFFLINE -> OfflinePage(onBack)
+        AccountPage.HEART -> HeartPage(onBack)
         AccountPage.STEPS -> StepsPage(model, onBack)
         AccountPage.SECURITY -> SecurityPage(model, onBack, onOpen)
         AccountPage.CODES -> NewCodesPage(model, onBack)
@@ -173,10 +179,10 @@ private fun MapPage(model: AccountViewModel, onBack: () -> Unit) {
             if (!it) model.update { me -> me.copy(mapSource = MapSource.OPEN) } else if (me.googleMapsKey != null) model.update { me -> me.copy(mapSource = MapSource.GOOGLE) }
         })
         if (!isGoogle) {
-            Note("Free, no key needed. Village roads can be missing in some areas.", Modifier.padding(top = 16.dp))
+            Note("Free, no key needed. Pick streets, satellite or terrain with the layers button on any map. Village roads can be missing in some areas.", Modifier.padding(top = 16.dp))
             return@Page
         }
-        Note("More detail, with satellite and terrain. It needs your own key. Google gives 100,000 map tiles a month for free, which is plenty for one person.", Modifier.padding(top = 16.dp))
+        Note("More detail and sharp satellite pictures. It needs your own key. Google gives 100,000 map tiles a month for free, which is plenty for one person.", Modifier.padding(top = 16.dp))
         SectionTitle("Get a key")
         Note(
             "1. Open Google Cloud and create a project with billing turned on.\n2. Turn on the Map Tiles API.\n3. Create an API key and limit it to the Map Tiles API.\n" +
@@ -315,12 +321,12 @@ private fun AboutPage(onBack: () -> Unit) {
         SectionTitle("What stays here")
         Note("Everything. Your account, routes, steps and settings are in an encrypted database on this phone. Meel has no server, no ads and no tracking.")
         SectionTitle("What goes out")
-        Note("Map pictures come from OpenFreeMap and ground heights from Mapterhorn. Their servers can see which area you look at and your internet address, never your name or your activities. Steps while Meel is closed are counted by Google Play services on this phone.\n\nIf you turn on Google Maps, map requests and your key go to Google instead.")
+        Note("Map pictures come from OpenFreeMap, satellite pictures from EOX and ground heights from Mapterhorn. Their servers can see which area you look at and your internet address, never your name or your activities. Steps while Meel is closed are counted by Google Play services on this phone.\n\nIf you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.")
         SectionTitle("Health data")
-        Note("Meel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
+        Note("A heart rate sensor is used only after you pick one, and only while you record or look at its page. Readings stay on this phone. Backups keep the average and the highest, not every reading.\n\nMeel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
         SectionTitle("Limits")
         Note("Someone with your unlocked phone can open Meel unless app lock is on. A rooted phone can be read by other apps with root access.")
         SectionTitle("Thanks to")
-        Note("Maps: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors, drawn by MapLibre.\nHeights: © Mapterhorn and its open data sources.\nEncryption: SQLCipher, © ZETETIC LLC. Argon2kt, © Daniel Hugenroth.\nIcons: Phosphor, MIT. Type: Mona Sans, © GitHub, SIL Open Font License.")
+        Note("Maps: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors, drawn by MapLibre.\nHeights: © Mapterhorn and its open data sources.\nSatellite: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0, contains modified Copernicus Sentinel data 2016.\nEncryption: SQLCipher, © ZETETIC LLC. Argon2kt, © Daniel Hugenroth.\nIcons: Phosphor, MIT. Type: Mona Sans, © GitHub, SIL Open Font License.")
     }
 }

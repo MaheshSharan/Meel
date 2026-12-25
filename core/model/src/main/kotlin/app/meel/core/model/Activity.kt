@@ -27,6 +27,9 @@ data class Activity(
     val climbSource: ClimbSource = ClimbSource.NONE,
     val steps: Long? = null,
     val hasRoute: Boolean = false,
+    /** Beats per minute, when a heart rate sensor was worn. */
+    val averageHeart: Int? = null,
+    val maxHeart: Int? = null,
 ) {
     val startedAtMillis get() = id
     val date: LocalDate get() = Instant.ofEpochMilli(id).atZone(ZoneId.of(zoneId)).toLocalDate()

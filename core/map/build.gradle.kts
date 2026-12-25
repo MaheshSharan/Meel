@@ -9,4 +9,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.coroutines.android)
     implementation(libs.maplibre)
+    testImplementation(libs.junit)
 }

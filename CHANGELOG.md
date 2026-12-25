@@ -4,6 +4,25 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Added
+
+- Map type button on every map: streets, satellite or terrain, free and without a key.
+- Finished routes open on a full-screen map with pace colours and distance markers.
+- Steps screen with day, week, month and year, hourly bars, your usual day and comparisons. Opens from Home, Progress and the widget.
+- Targets by distance or time, and intervals with warm-up, repeats and rest, spoken by the voice coach.
+- Save a route and follow it, with a warning when you leave it.
+- Heatmap of everywhere you have been, and a comparison with earlier times on the same route.
+- Offline street maps for areas you pick.
+- Bluetooth heart rate sensors. Off until you pick one.
+- Distance, time and pace on the lock screen while recording. Android 17 shows them as live numbers.
+
+### Changed
+
+- New look: slate dark theme, soft gradients and a redrawn Meelo who runs, walks and celebrates.
+- The live screen is a full map with the main numbers below. Pull up for all of them.
+- The dark map is lighter, so roads and names are easier to read.
+- Meel targets Android 17.
+
 ### Fixed
 
 - An interrupted activity can be saved without location permission, and carrying on asks for it first.

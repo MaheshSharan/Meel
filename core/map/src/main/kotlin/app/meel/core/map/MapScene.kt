@@ -1,0 +1,218 @@
+package app.meel.core.map
+
+import android.graphics.Color
+import android.util.Log
+import android.view.Gravity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.meel.core.design.LocalIsDark
+import app.meel.core.model.MapLook
+import app.meel.core.model.MapSource
+import app.meel.core.model.Position
+import kotlinx.coroutines.delay
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+
+private const val RETRY_MILLIS = 15_000L
+private const val FOLLOW_ZOOM = 16.0
+
+/** Room around the map that something else covers, in pixels. */
+internal data class Insets(val top: Int, val bottom: Int)
+
+/** One map on the screen: its view, what is loaded and whether it follows the person. */
+@Stable
+internal class MapScene(val view: MapView) {
+    var map by mutableStateOf<MapLibreMap?>(null)
+    var layers by mutableStateOf<MapLayers?>(null)
+    var google by mutableStateOf<GoogleTiles.Session?>(null)
+
+    /** Google's own words when it refused the key. */
+    var problem by mutableStateOf<String?>(null)
+
+    /** No signal and no saved copy of the style, so only the route is drawn. */
+    var isBare by mutableStateOf(false)
+    var isFollowing by mutableStateOf(true)
+
+    /** Goes up each time the camera comes to rest. */
+    var stops by mutableIntStateOf(0)
+    var hasFramed = false
+
+    fun frame(spots: List<Position>, insets: Insets, edge: Int) {
+        val map = map ?: return
+        val bounds = LatLngBounds.Builder().apply { spots.forEach { include(LatLng(it.latitude, it.longitude)) } }.build()
+        view.post { map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, edge, edge + insets.top, edge, edge + insets.bottom)) }
+    }
+
+    fun follow(here: Position, insets: Insets) {
+        val map = map ?: return
+        val isFar = map.cameraPosition.zoom < 12
+        val camera = CameraPosition.Builder().target(LatLng(here.latitude, here.longitude))
+            .padding(0.0, insets.top.toDouble(), 0.0, insets.bottom.toDouble())
+            .apply { if (isFar) zoom(FOLLOW_ZOOM) }
+            .build()
+        val update = CameraUpdateFactory.newCameraPosition(camera)
+        if (isFar) map.moveCamera(update) else map.easeCamera(update, 900)
+    }
+
+    fun area(): MapArea? = map?.projection?.visibleRegion?.latLngBounds?.let { MapArea(it.latitudeNorth, it.latitudeSouth, it.longitudeEast, it.longitudeWest) }
+}
+
+@Composable
+internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScene {
+    val context = LocalContext.current
+    val scene = remember {
+        MapLibre.getInstance(context)
+        val options = MapLibreMapOptions.createFromAttributes(context)
+            .textureMode(!isInteractive)
+            .logoEnabled(false)
+            .compassEnabled(false)
+            .attributionGravity(Gravity.BOTTOM or Gravity.START)
+            .attributionTintColor(Color.GRAY)
+            .camera(CameraPosition.Builder().target(LatLng(22.0, 79.0)).zoom(if (isEmpty) 3.0 else 15.5).build())
+        MapScene(
+            MapView(context, options).apply {
+                onCreate(null)
+                setMaximumFps(30) // smooth enough for a map, and much easier on the battery during a run
+            },
+        )
+    }
+    DisposableEffect(scene) {
+        val listener = MapView.OnDidFailLoadingMapListener { message ->
+            Log.w("MeelMap", "Map style did not load: $message")
+            scene.isBare = true
+        }
+        scene.view.addOnDidFailLoadingMapListener(listener)
+        scene.view.getMapAsync { map ->
+            map.uiSettings.setAllGesturesEnabled(isInteractive)
+            map.uiSettings.isRotateGesturesEnabled = false
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) scene.isFollowing = false
+            }
+            map.addOnCameraIdleListener { scene.stops++ }
+            scene.map = map
+        }
+        onDispose { scene.view.removeOnDidFailLoadingMapListener(listener) }
+    }
+    RetryWhenBare(scene)
+    ForwardLifecycle(scene.view)
+    return scene
+}
+
+/** Loads the ground: Google with a key, otherwise the open map, otherwise nothing but a colour. */
+@Composable
+internal fun LoadGround(scene: MapScene, choice: MapChoice) {
+    val isDark = LocalIsDark.current
+    val colors = MaterialTheme.colorScheme
+    val ground = colors.surfaceContainer.toArgb()
+    val scale = LocalDensity.current.density
+    val map = scene.map
+    LaunchedEffect(map, isDark, choice.source, choice.look, choice.googleKey, scene.isBare) {
+        if (map == null) return@LaunchedEffect
+        val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE && !scene.isBare }
+        val answer = key?.let { GoogleTiles.open(it, choice.look, isDark) }
+        val session = answer?.getOrNull()
+        scene.google = session
+        // Without Google's answer the open map still works.
+        scene.problem = answer?.exceptionOrNull()?.message
+        scene.layers = null
+        map.uiSettings.isAttributionEnabled = session == null
+        val builder = when {
+            scene.isBare -> Style.Builder().fromJson(OpenStyle.bare(ground))
+            session != null -> Style.Builder().fromJson(session.style)
+            else -> Style.Builder().fromUri(OpenStyle.url(isDark, choice.look))
+        }
+        val isBare = scene.isBare
+        map.setStyle(builder) { style ->
+            if (session == null && !isBare) OpenStyle.dress(style, isDark, choice.look)
+            val isWhite = isDark || choice.look == MapLook.SATELLITE && !isBare
+            val ink = Ink(
+                line = if (isWhite) Color.WHITE else 0xFF14161C.toInt(), edge = if (isWhite) 0xFF2B64C4.toInt() else Color.WHITE,
+                accent = colors.secondary.toArgb(), pill = if (isWhite) 0xFF2A2F3C.toInt() else 0xFF14161C.toInt(), onPill = Color.WHITE, scale = scale,
+            )
+            scene.layers = MapLayers(style, ink)
+        }
+    }
+}
+
+/** Frames the whole drawing once, or follows [here] until the map is dragged. */
+@Composable
+internal fun MoveCamera(scene: MapScene, content: MapContent, here: Position?, insets: Insets) {
+    val edge = with(LocalDensity.current) { 40.dp.roundToPx() }
+    LaunchedEffect(scene.layers, content) {
+        scene.layers?.draw(content)
+        val spots = content.track + content.route + content.heat.flatten()
+        if (scene.layers != null && here == null && !scene.hasFramed && spots.size > 1) {
+            scene.hasFramed = true
+            scene.frame(spots, insets, edge)
+        }
+    }
+    LaunchedEffect(scene.layers, here, scene.isFollowing, insets) {
+        val layers = scene.layers ?: return@LaunchedEffect
+        layers.place(here)
+        if (here != null && scene.isFollowing) scene.follow(here, insets)
+    }
+    LaunchedEffect(scene.map, insets) {
+        val margin = edge * 3 / 10
+        scene.map?.uiSettings?.setAttributionMargins(margin, margin, margin, margin + insets.bottom)
+    }
+}
+
+@Composable
+private fun RetryWhenBare(scene: MapScene) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(scene.isBare, lifecycle) {
+        if (!scene.isBare) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (scene.isBare) {
+                delay(RETRY_MILLIS)
+                if (OpenStyle.isReachable()) scene.isBare = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForwardLifecycle(view: MapView) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(view, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> view.onStart()
+                Lifecycle.Event.ON_RESUME -> view.onResume()
+                Lifecycle.Event.ON_PAUSE -> view.onPause()
+                Lifecycle.Event.ON_STOP -> view.onStop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onPause()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) view.onStop()
+            view.onDestroy()
+        }
+    }
+}

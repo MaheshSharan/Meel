@@ -25,11 +25,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,6 +71,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private const val LEAST_SHARE = 0.5f
 
 enum class ButtonKind { PRIMARY, SECONDARY, DANGER }
 
@@ -84,17 +89,17 @@ fun MeelButton(
 ) {
     val colors = MaterialTheme.colorScheme
     val (fill, content) = when (kind) {
-        ButtonKind.PRIMARY -> colors.primary to colors.onPrimary
-        ButtonKind.SECONDARY -> colors.surfaceContainerHigh to colors.onSurface
-        ButtonKind.DANGER -> colors.error to colors.onError
+        ButtonKind.PRIMARY -> Fades.action to colors.onPrimary
+        ButtonKind.SECONDARY -> SolidColor(colors.surfaceContainerHigh) to colors.onSurface
+        ButtonKind.DANGER -> SolidColor(colors.error) to colors.onError
     }
     val isActive = isEnabled && !isBusy
     Row(
         modifier
             .fillMaxWidth()
             .pressable(isActive, onClick)
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (isEnabled) fill else colors.surfaceContainerHigh)
+            .clip(MaterialTheme.shapes.large)
+            .background(if (isEnabled) fill else SolidColor(colors.surfaceContainerHigh))
             .heightIn(min = 56.dp)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         Arrangement.Center,
@@ -275,6 +280,29 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Uni
     }
 }
 
+/** A value with minus and plus. A null action is switched off, for the end of the range. */
+@Composable
+fun Stepper(value: String, name: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?, modifier: Modifier = Modifier, isSmall: Boolean = false) {
+    Row(if (isSmall) modifier else modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        StepButton(R.drawable.ic_minus, "Less $name", isSmall, onLess)
+        Text(
+            value, if (isSmall) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1,
+            style = if (isSmall) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
+        )
+        StepButton(R.drawable.ic_plus, "More $name", isSmall, onMore)
+    }
+}
+
+@Composable
+private fun StepButton(@DrawableRes icon: Int, label: String, isPlain: Boolean, onClick: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.pressable(onClick != null) { onClick?.invoke() }.size(48.dp).clip(CircleShape)
+            .background(if (isPlain) Color.Transparent else colors.surfaceContainerHigh).semantics { contentDescription = label },
+        Alignment.Center,
+    ) { Icon(painterResource(icon), null, Modifier.size(20.dp), if (onClick != null) colors.onSurface else colors.outline.copy(alpha = 0.5f)) }
+}
+
 @Composable
 fun ListRow(
     title: String,
@@ -329,11 +357,13 @@ fun Metric(
 ) {
     Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = align) {
         Row {
-            Text(value, Modifier.alignByBaseline(), style = style, maxLines = 1)
+            // Shrinks before it would lose a digit. The unit is measured first and keeps its room.
+            val sizes = TextAutoSize.StepBased(style.fontSize * LEAST_SHARE, style.fontSize, 1.sp)
+            Text(value, Modifier.weight(1f, fill = false).alignByBaseline(), style = style, maxLines = 1, softWrap = false, autoSize = sizes)
             if (unit != null) {
                 Text(
                     unit, Modifier.alignByBaseline().padding(start = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false,
                 )
             }
         }
@@ -355,7 +385,7 @@ fun PandaBanner(title: String, text: String, pose: PandaPose, modifier: Modifier
             Spacer(Modifier.height(4.dp))
             Note(text)
         }
-        Panda(pose, Modifier.width(108.dp))
+        Panda(pose, Modifier.width(108.dp).glow())
     }
 }
 
@@ -369,7 +399,7 @@ fun EmptyState(
     onAction: () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Panda(pose, Modifier.width(180.dp))
+        Panda(pose, Modifier.width(180.dp).glow())
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))

@@ -7,20 +7,26 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -31,6 +37,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,13 +68,15 @@ fun BarChart(
     onSelect: ((Int) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    // The gesture outlives a change of the numbers, so it must not keep the first callback.
+    val select by rememberUpdatedState(onSelect)
     val growth = grow(values.size)
     val top = maxOf(values.maxOrNull() ?: 0.0, goal ?: 0.0, 1e-9)
     Column(modifier.fillMaxWidth().semantics { contentDescription = description }) {
         Canvas(
             Modifier.fillMaxWidth().height(height).then(
                 if (onSelect == null) Modifier else Modifier.pointerInput(values.size) {
-                    detectTapGestures { onSelect((it.x / size.width * values.size).toInt().coerceIn(values.indices)) }
+                    detectTapGestures { select?.invoke((it.x / size.width * values.size).toInt().coerceIn(values.indices)) }
                 },
             ),
         ) {
@@ -90,20 +99,30 @@ fun BarChart(
                     marked != null -> colors.outline
                     else -> colors.primary
                 }
-                drawRoundRect(color, Offset(slot * i + (slot - bar) / 2, size.height - tall), Size(bar, tall), radius)
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(color, color.copy(alpha = color.alpha * 0.72f)), size.height - tall, size.height),
+                    Offset(slot * i + (slot - bar) / 2, size.height - tall), Size(bar, tall), radius,
+                )
             }
             if (goal != null) {
                 val y = size.height - (goal / top * size.height).toFloat() + 1
                 drawLine(colors.outline, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            labels.forEachIndexed { i, label ->
-                Text(
-                    label, Modifier.weight(1f), if (i == selected) colors.onSurface else colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
-                )
-            }
+        Labels(labels, selected)
+    }
+}
+
+@Composable
+private fun Labels(labels: List<String>, selected: Int?) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        labels.forEachIndexed { i, label ->
+            Text(
+                // Longer than its bar is wide, a label may reach over the empty ones beside it.
+                label, Modifier.weight(1f).wrapContentWidth(unbounded = true), if (i == selected) colors.onSurface else colors.onSurfaceVariant,
+                textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+            )
         }
     }
 }
@@ -142,5 +161,45 @@ fun ProgressTrack(progress: Float, modifier: Modifier = Modifier, height: Dp = 1
             Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f) * growth.value).clip(CircleShape)
                 .background(if (progress >= 1f) colors.tertiary else colors.secondary),
         )
+    }
+}
+
+/** A ring that closes at the goal, with [content] in the middle. */
+@Composable
+fun GoalRing(progress: Float, modifier: Modifier = Modifier, width: Dp = 18.dp, content: @Composable BoxScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val growth = grow(Unit)
+    val tone = if (progress >= 1f) colors.tertiary else colors.secondary
+    Box(
+        modifier.drawBehind {
+            val line = Stroke(width.toPx(), cap = StrokeCap.Round)
+            val inset = width.toPx() / 2
+            val area = Size(size.width - width.toPx(), size.height - width.toPx())
+            drawArc(colors.surfaceContainerHighest, 0f, 360f, false, Offset(inset, inset), area, style = line)
+            val sweep = 360f * progress.coerceIn(0f, 1f) * growth.value
+            if (sweep > 0f) drawArc(Brush.linearGradient(listOf(lerp(tone, Color.White, 0.3f), tone)), -90f, sweep, false, Offset(inset, inset), area, style = line)
+        },
+        Alignment.Center, content = content,
+    )
+}
+
+/** Two running totals: [values] so far as a bold line, [usual] as a dashed one behind it. */
+@Composable
+fun PaceChart(values: List<Long>, usual: List<Long>, description: String, modifier: Modifier = Modifier, height: Dp = 120.dp) {
+    val colors = MaterialTheme.colorScheme
+    val slots = maxOf(values.size, usual.size)
+    if (slots < 2) return
+    val top = maxOf(values.maxOrNull() ?: 0, usual.maxOrNull() ?: 0, 1)
+    Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = description }) {
+        val edge = 6.dp.toPx()
+        fun spot(i: Int, value: Long) = Offset(edge + (size.width - 2 * edge) * i / (slots - 1), size.height - edge - (size.height - 2 * edge) * value / top)
+        fun line(numbers: List<Long>) = Path().apply {
+            numbers.forEachIndexed { i, value -> spot(i, value).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+        }
+        val dashes = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 7.dp.toPx()))
+        drawPath(line(usual), colors.outline, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dashes))
+        if (values.isEmpty()) return@Canvas
+        drawPath(line(values), colors.secondary, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(colors.secondary, edge, spot(values.lastIndex, values.last()))
     }
 }

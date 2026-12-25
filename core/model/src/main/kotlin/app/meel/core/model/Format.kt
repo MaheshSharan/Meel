@@ -55,6 +55,8 @@ object Format {
 
     fun count(number: Long): String = NumberFormat.getIntegerInstance().format(number)
 
+    fun megabytes(bytes: Long): String = String.format(Locale.getDefault(), "%.1f MB", bytes / 1_048_576.0)
+
     fun day(date: LocalDate, today: LocalDate = LocalDate.now()): String = when (ChronoUnit.DAYS.between(date, today)) {
         0L -> "Today"
         1L -> "Yesterday"
@@ -82,6 +84,12 @@ object Format {
         val seconds = (millis / 1_000).toInt()
         val parts = listOf(seconds / 3_600 to "hour", seconds / 60 % 60 to "minute", seconds % 60 to "second")
         return parts.filter { it.first > 0 }.joinToString(" ") { (n, unit) -> "$n $unit${if (n == 1) "" else "s"}" }
+    }
+
+    fun spokenDistance(meters: Double, units: Units): String = when {
+        units == Units.IMPERIAL && meters >= units.splitM / 4 -> "${distance(meters, units)} miles"
+        meters < 1_000 -> "${meters.roundToInt()} metres"
+        else -> "${distance(meters, Units.METRIC).trimEnd('0').trimEnd('.', ',')} ${if (meters.roundToInt() == 1_000) "kilometre" else "kilometres"}"
     }
 
     /** Estimate from body weight and distance, the usual rule of thumb for running and walking. */

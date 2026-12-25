@@ -53,12 +53,14 @@ class StepRepository @Inject internal constructor(private val dao: StepDao) {
         }
     }
 
-    /** Steps for each hour of [date], 24 numbers. */
-    fun hours(date: LocalDate): Flow<List<Long>> =
-        dao.hours(date.startMillis(), date.plusDays(1).startMillis()).map { rows ->
+    /** Steps for each hour of a day, 24 numbers. Days without any are missing. */
+    fun hours(from: LocalDate, until: LocalDate): Flow<Map<LocalDate, List<Long>>> =
+        dao.hours(from.startMillis(), until.plusDays(1).startMillis()).map { rows ->
             val zone = ZoneId.systemDefault()
-            val byHour = rows.groupBy { Instant.ofEpochMilli(it.hour.startMillis).atZone(zone).hour }
-            List(24) { hour -> byHour[hour].orEmpty().sumOf { it.hour.steps } }
+            rows.groupBy { it.hour.startMillis.toDate() }.mapValues { (_, day) ->
+                val byHour = day.groupBy { Instant.ofEpochMilli(it.hour.startMillis).atZone(zone).hour }
+                List(24) { hour -> byHour[hour].orEmpty().sumOf { it.hour.steps } }
+            }
         }
 
     private fun LocalDate.startMillis() = atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()

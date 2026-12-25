@@ -32,9 +32,9 @@ import app.meel.core.model.Format
 import app.meel.core.model.Lap
 import kotlin.math.sin
 
-/** The one surface of the app: grey, thin edge, 16 dp corners. */
+/** The one surface of the app: soft grey fade, thin edge, 16 dp corners. */
 @Composable
-fun Modifier.card(): Modifier = clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)
+fun Modifier.card(): Modifier = clip(MaterialTheme.shapes.large).background(Fades.surface)
     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
 
 @Composable

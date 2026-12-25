@@ -1,5 +1,6 @@
 package app.meel.core.map
 
+import android.util.Log
 import app.meel.core.model.MapLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,8 +59,10 @@ object GoogleTiles {
             sessions[id] = session
             Result.success(session)
         } catch (e: IOException) {
+            warn("session", e)
             Result.failure(e)
         } catch (e: JSONException) {
+            warn("session", e)
             Result.failure(e)
         }
     }
@@ -71,11 +74,18 @@ object GoogleTiles {
                 "$HOST/tile/v1/viewport?session=${session.token}&key=${session.key}&zoom=${zoom.toInt()}" +
                     "&north=${area.latitudeNorth}&south=${area.latitudeSouth}&east=${area.longitudeEast}&west=${area.longitudeWest}",
             ).optString("copyright").takeIf { it.isNotEmpty() }
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            warn("copyright", e)
             null
-        } catch (_: JSONException) {
+        } catch (e: JSONException) {
+            warn("copyright", e)
             null
         }
+    }
+
+    /** The type only: a message can hold the address, and with it the key. */
+    private fun warn(what: String, e: Exception) {
+        Log.w("GoogleTiles", "Request for $what failed: ${e.javaClass.simpleName}")
     }
 
     private fun call(address: String, body: String? = null): JSONObject {

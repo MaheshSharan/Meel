@@ -31,6 +31,24 @@ private object LapsMapsAndStepDays : Migration(1, 2) {
     }
 }
 
+/** 0.2 to 0.3. The target distance moves into the plan, which also holds a target time, intervals and a route. */
+private object PlansRoutesAndHeart : Migration(2, 3) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        listOf(
+            "ALTER TABLE profile ADD COLUMN heartSensor TEXT",
+            "ALTER TABLE profile ADD COLUMN heartSensorName TEXT",
+            "ALTER TABLE activity ADD COLUMN averageHeart INTEGER",
+            "ALTER TABLE activity ADD COLUMN maxHeart INTEGER",
+            "ALTER TABLE live_session ADD COLUMN plan TEXT",
+            "UPDATE live_session SET plan = '{\"targetM\":' || targetM || '}' WHERE targetM IS NOT NULL",
+            "ALTER TABLE live_session DROP COLUMN targetM",
+            "CREATE TABLE IF NOT EXISTS heart_sample (sessionId INTEGER NOT NULL, atMillis INTEGER NOT NULL, bpm INTEGER NOT NULL, " +
+                "PRIMARY KEY(sessionId, atMillis), FOREIGN KEY(sessionId) REFERENCES live_session(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+            "CREATE TABLE IF NOT EXISTS saved_route (id INTEGER NOT NULL, name TEXT NOT NULL, distanceM REAL NOT NULL, points BLOB NOT NULL, PRIMARY KEY(id))",
+        ).forEach { connection.execSQL(it) }
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataModule {
@@ -43,7 +61,7 @@ internal object DataModule {
         val key = databaseKey.loadOrCreate(databaseExists = file.exists())
         return Room.databaseBuilder(context, MeelDatabase::class.java, file.absolutePath)
             .setDriver(SQLCipherDriver(rawKey(key), null, null))
-            .addMigrations(LapsMapsAndStepDays)
+            .addMigrations(LapsMapsAndStepDays, PlansRoutesAndHeart)
             .build()
     }
 
@@ -58,6 +76,9 @@ internal object DataModule {
 
     @Provides
     fun steps(database: MeelDatabase): StepDao = database.steps()
+
+    @Provides
+    fun routes(database: MeelDatabase): RouteDao = database.routes()
 
     /** SQLCipher's x'hex' form uses the key as is. The key is already random, so slow key stretching adds nothing. */
     @OptIn(ExperimentalStdlibApi::class)
