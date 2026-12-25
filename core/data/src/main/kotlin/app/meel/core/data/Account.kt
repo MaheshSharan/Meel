@@ -39,7 +39,7 @@ class Account @Inject internal constructor(private val dao: ProfileDao, private 
     suspend fun signUp(name: String, password: String) {
         val hash = passwords.hash(password)
         dao.save(ProfileEntity(Profile(System.currentTimeMillis(), name.trim(), passwordHash = hash)))
-        renewCodes()
+        issueCodes()
     }
 
     suspend fun signUpWithGoogle(name: String, email: String) =
@@ -71,12 +71,15 @@ class Account @Inject internal constructor(private val dao: ProfileDao, private 
         if (result == LoginResult.Success) {
             val hash = passwords.hash(new)
             update { it.copy(passwordHash = hash) }
-            if (!hasPassword) renewCodes()
+            if (!hasPassword) issueCodes()
         }
         return result
     }
 
-    suspend fun renewCodes() {
+    /** Asks for the password: whoever holds new codes can reset it later. */
+    suspend fun renewCodes(password: String): LoginResult = logIn(password).also { if (it == LoginResult.Success) issueCodes() }
+
+    private suspend fun issueCodes() {
         val codes = passwords.newRecoveryCodes()
         update { profile -> profile.copy(recoveryHashes = codes.joinToString(" ") { passwords.hashCode(it) }) }
         mutableFreshCodes.value = codes

@@ -14,6 +14,7 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 - With no signal and no saved map, the route is drawn on a plain background.
 - Gaps in a GPX file, such as a bus ride, no longer count as distance.
 - Recomputed activities keep their time zone and drop bests they no longer reach.
+- New recovery codes ask for your password.
 - Recording works on phones without Google Play services.
 
 ## [0.2.1] - 2026-12-24
