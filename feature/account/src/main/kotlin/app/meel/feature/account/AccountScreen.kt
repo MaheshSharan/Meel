@@ -133,7 +133,7 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.ZONES -> ZonesPage(model, onBack)
         AccountPage.BACKUP -> BackupPage(model, onBack) { onOpen(AccountPage.RESTORE) }
         AccountPage.RESTORE -> RestorePage(model, "Restore a backup", onBack)
-        AccountPage.ABOUT -> AboutPage(onBack)
+        AccountPage.ABOUT -> PrivacyPage(onBack)
     }
 }
 
@@ -309,24 +309,5 @@ private fun BackupPage(model: AccountViewModel, onBack: () -> Unit, onRestore: (
         message?.let { Text(it, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleSmall) }
         MeelButton("Save backup", { target.launch("meel-${LocalDate.now()}.meel") }, icon = R.drawable.ic_download_simple, isEnabled = password.text.length >= SHORTEST_PASSWORD, isBusy = isBusy)
         MeelButton("Restore from a file", onRestore, Modifier.padding(top = 12.dp), ButtonKind.SECONDARY, R.drawable.ic_upload_simple, isEnabled = !isBusy)
-    }
-}
-
-@Composable
-private fun AboutPage(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-    Page("Privacy and credits", onBack = onBack) {
-        Note("Meel $version")
-        SectionTitle("What stays here")
-        Note("Everything. Your account, routes, steps and settings are in an encrypted database on this phone. Meel has no server, no ads and no tracking.")
-        SectionTitle("What goes out")
-        Note("Map pictures come from OpenFreeMap, satellite pictures from EOX and ground heights from Mapterhorn. Their servers can see which area you look at and your internet address, never your name or your activities. Steps while Meel is closed are counted by Google Play services on this phone.\n\nIf you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.")
-        SectionTitle("Health data")
-        Note("A heart rate sensor is used only after you pick one, and only while you record or look at its page. Readings stay on this phone. Backups keep the average and the highest, not every reading.\n\nMeel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
-        SectionTitle("Limits")
-        Note("Someone with your unlocked phone can open Meel unless app lock is on. A rooted phone can be read by other apps with root access.")
-        SectionTitle("Thanks to")
-        Note("Maps: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors, drawn by MapLibre.\nHeights: © Mapterhorn and its open data sources.\nSatellite: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0, contains modified Copernicus Sentinel data 2016.\nEncryption: SQLCipher, © ZETETIC LLC. Argon2kt, © Daniel Hugenroth.\nIcons: Phosphor, MIT. Type: Mona Sans, © GitHub, SIL Open Font License.")
     }
 }
