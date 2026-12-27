@@ -29,10 +29,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,8 +52,6 @@ import app.meel.core.design.Page
 import app.meel.core.design.Panda
 import app.meel.core.design.PandaPose
 import app.meel.core.design.R
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 internal const val SHORTEST_PASSWORD = 8
 
@@ -85,11 +81,6 @@ private val introPages = listOf(
 private fun Intro(onSignUp: () -> Unit, onRestore: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val pager = rememberPagerState { introPages.size }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(pager.settledPage) {
-        delay(5_000)
-        if (pager.currentPage < introPages.lastIndex) scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-    }
     Column(Modifier.fillMaxSize().background(colors.background)) {
         HorizontalPager(pager, Modifier.weight(1f)) { index ->
             val page = introPages[index]
