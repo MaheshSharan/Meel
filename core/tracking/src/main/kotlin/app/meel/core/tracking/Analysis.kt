@@ -18,6 +18,11 @@ class ClimbMeter(private val thresholdM: Double) {
         base = null
     }
 
+    /** The heights to come are measured from a level [byM] higher, which is no climb. */
+    fun shift(byM: Double) {
+        base = base?.plus(byM)
+    }
+
     fun add(altitudeM: Double) {
         val from = base
         if (from == null || altitudeM < from) {
@@ -42,7 +47,7 @@ object Analysis {
     private const val LEAST_ROUTE_M = 25.0
 
     /** Goes up when the maths improves, so older recordings are computed again. */
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** Recomputes a run from its raw log with full smoothing. The last event must be the finish. */
     fun finish(type: ActivityType, hasAutoPause: Boolean, events: List<RunEvent>, rawFixes: List<Fix>): FinishedRun {

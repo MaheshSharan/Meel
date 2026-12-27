@@ -67,6 +67,9 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
     private var distanceM = 0.0
     private var speedMps = 0.0
 
+    /** Sea level minus ellipsoid height, in metres. Null until a fix has carried both. */
+    private var seaLevelOffsetM: Double? = null
+
     // Step counter readings of the last seconds, oldest first.
     private val counters = ArrayDeque<Pair<Long, Long>>()
 
@@ -117,11 +120,31 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         speedMps += (speed - speedMps) * (1 - exp(-dt / PACE_WINDOW_MILLIS))
         previous = fix
         lastAtMillis = fix.atMillis
-        val altitude = fix.mslAltitudeM ?: fix.altitudeM
+        val altitude = heightOf(fix)
         altitude?.let(climb::add)
         points += TrackPoint(
             fix.atMillis, fix.latitude, fix.longitude, altitude?.toFloat(), distanceM, movingMillis, speed.toFloat(),
         )
+    }
+
+    /**
+     * The height above sea level where the phone can tell it, else above the ellipsoid. The two lie up to about 100 m
+     * apart and not every fix has the first, so one track must not switch between them.
+     */
+    private fun heightOf(fix: Fix): Double? {
+        val ellipsoid = fix.altitudeM
+        val seaLevel = fix.mslAltitudeM
+        if (ellipsoid != null && seaLevel != null) {
+            // What came before the first sea-level height is moved down or up to it.
+            if (seaLevelOffsetM == null) shiftHeights(seaLevel - ellipsoid)
+            seaLevelOffsetM = seaLevel - ellipsoid
+        }
+        return seaLevel ?: ellipsoid?.plus(seaLevelOffsetM ?: 0.0)
+    }
+
+    private fun shiftHeights(byM: Double) {
+        climb.shift(byM)
+        points.replaceAll { point -> point.copy(altitudeM = point.altitudeM?.plus(byM.toFloat())) }
     }
 
     /** GPS drifts by many metres indoors. No steps means that drift is not a route. */

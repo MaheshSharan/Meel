@@ -66,6 +66,18 @@ class RunEngineTest {
     }
 
     @Test
+    fun `heights keep one level when only some fixes know the sea level`() {
+        // Flat ground 900 m above the sea, where the ellipsoid lies 90 m higher than the sea.
+        val flat = fixes(300).mapIndexed { i, fix -> fix.copy(altitudeM = 810.0, mslAltitudeM = 900.0.takeIf { i >= 100 && i % 3 != 0 }) }
+        val events = listOf(RunEvent(0, true, null), RunEvent(300_000, false, null))
+        val live = RunEngine.replay(ActivityType.RUN, false, events, flat).snapshot(300_000)
+        for (run in listOf(live, Analysis.finish(ActivityType.RUN, false, events, flat).snapshot)) {
+            assertEquals(0.0, run.climbM, 0.0)
+            assertTrue(run.points.all { it.altitudeM == 900f })
+        }
+    }
+
+    @Test
     fun `manual pause and missing gps still give the right time`() {
         val events = listOf(RunEvent(0, true, null), RunEvent(60_000, false, null), RunEvent(100_000, true, null))
         val engine = RunEngine.replay(ActivityType.RUN, true, events, emptyList())
