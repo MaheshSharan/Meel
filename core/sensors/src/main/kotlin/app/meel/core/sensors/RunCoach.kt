@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
 internal class RunCoach(context: Context, private val voice: Voice) {
     private val vibrator = context.getSystemService(Vibrator::class.java)
     private var splits = 0
+    private var isAutoPaused = false
     private var isDistanceReached = false
     private var isTimeReached = false
     private var stage: Pair<IntervalPhase, Int>? = null
@@ -25,6 +26,7 @@ internal class RunCoach(context: Context, private val voice: Voice) {
     /** Remembers what was already told before the app was closed. */
     fun begin(now: RunSnapshot, units: Units, plan: Plan) {
         splits = (now.distanceM / units.splitM).toInt()
+        isAutoPaused = now.isAutoPaused && now.distanceM > 0
         isDistanceReached = plan.targetM?.let { now.distanceM >= it } == true
         isTimeReached = plan.targetMillis?.let { now.movingMillis >= it } == true
         stage = null
@@ -41,6 +43,11 @@ internal class RunCoach(context: Context, private val voice: Voice) {
             splits = finished
             cues += splitCue(now, live.units)
         }
+        // A pause by hand is announced where it happens, and ends any automatic one.
+        // Waiting at the start line is not a pause, so it gets no "Resumed" either.
+        val isStillNow = !live.isPaused && now.isAutoPaused && now.distanceM > 0
+        if (isStillNow != isAutoPaused && !live.isPaused) cues += if (isStillNow) "Auto paused" else "Resumed"
+        isAutoPaused = isStillNow
         live.plan.targetM?.let {
             if (!isDistanceReached && now.distanceM >= it) cues += "Target reached. Well done!".also { isDistanceReached = true }
         }

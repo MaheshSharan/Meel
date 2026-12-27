@@ -285,10 +285,13 @@ class RecordingService : LifecycleService() {
         val counter = event.stepCounter
         if (!isRunning && from != null && counter != null) stepsBefore += (counter - from).coerceAtLeast(0)
         stepsFrom = counter.takeIf { isRunning }
-        journal.append(current.id, event)
+        // Before the write suspends, so no tick in between takes this for an automatic resume.
         mutableState.value = state.value?.copy(isPaused = !isRunning)
+        journal.append(current.id, event)
         publish()
         notification.show(state.value)
+        // The start has its own greeting.
+        if (at != current.id && profile?.hasVoice == true) voice.say(if (isRunning) "Resumed" else "Paused")
     }
 
     private suspend fun flush(sessionId: Long) {
