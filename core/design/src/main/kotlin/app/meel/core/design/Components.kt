@@ -4,6 +4,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -144,6 +149,8 @@ fun RoundIcon(
     ) { Icon(painterResource(icon), null, Modifier.size((size * 0.46f).dp), tint) }
 }
 
+private val MAX_PAGE_WIDTH = 640.dp
+
 /** A page with a back arrow, a large title and scrolling content. [bottom] stays in reach above the keyboard. */
 @Composable
 fun Page(
@@ -154,25 +161,32 @@ fun Page(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
-            if (onBack != null) {
-                RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                Text(
-                    title,
-                    Modifier.semantics { heading() }.padding(top = if (onBack == null) 24.dp else 0.dp, bottom = 20.dp),
-                    style = MaterialTheme.typography.headlineLarge,
-                )
-                content()
-                Spacer(Modifier.height(24.dp).then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier))
-            }
-            if (bottom != null) {
-                Column(
-                    Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                    Arrangement.spacedBy(10.dp),
-                    content = bottom,
-                )
+        // Clear of a camera cutout in landscape, and no wider than comfortable to read on a tablet.
+        Box(
+            modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+            Alignment.TopCenter,
+        ) {
+            Column(Modifier.widthIn(max = MAX_PAGE_WIDTH).fillMaxSize().statusBarsPadding().imePadding()) {
+                if (onBack != null) {
+                    RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                    Text(
+                        title,
+                        Modifier.semantics { heading() }.padding(top = if (onBack == null) 24.dp else 0.dp, bottom = 20.dp),
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    content()
+                    Spacer(Modifier.height(24.dp).then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier))
+                }
+                if (bottom != null) {
+                    Column(
+                        Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                        Arrangement.spacedBy(10.dp),
+                        content = bottom,
+                    )
+                }
             }
         }
     }
