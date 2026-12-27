@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -90,16 +91,19 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
     val layer = rememberGraphicsLayer()
     val state by model.state.collectAsStateWithLifecycle()
     var look by rememberSaveable { mutableStateOf(Look.BLACK) }
+    var isRendering by remember { mutableStateOf(false) }
     Page("Share", onBack = onBack, bottom = {
         MeelButton("Share picture", {
+            isRendering = true
             scope.launch {
                 val bitmap = layer.toImageBitmap().asAndroidBitmap()
                 val file = withContext(Dispatchers.IO) {
                     sharedFile(context, "meel.png").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
                 }
                 context.share(file, "image/png")
+                isRendering = false
             }
-        }, icon = R.drawable.ic_share_network, isEnabled = state != null)
+        }, icon = R.drawable.ic_share_network, isEnabled = state != null, isBusy = isRendering)
     }) {
         state?.let {
             Card(it, look, Modifier.clip(MaterialTheme.shapes.large).drawWithContent {
@@ -107,7 +111,8 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
                 drawLayer(layer)
             })
         }
-        Choice(Look.entries.map { it to it.label }, look, { look = it }, Modifier.padding(vertical = 16.dp))
+        Text("Look", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+        Choice(Look.entries.map { it to it.label }, look, { look = it }, Modifier.padding(bottom = 16.dp))
         Note("Your privacy zones are cut from the route.")
     }
 }
@@ -120,7 +125,7 @@ private fun Card(state: ShareState, look: Look, modifier: Modifier) {
     Column(modifier.fillMaxWidth().aspectRatio(4 / 5f).background(look.ground).padding(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Meel", Modifier.weight(1f), look.ink, style = type.headlineMedium)
-            Text(Format.day(activity.date, activity.date.plusDays(30)), color = look.ink, style = type.titleSmall)
+            Text(Format.date(activity.date), color = look.ink, style = type.titleSmall)
         }
         if (state.route.size > 1) {
             Route(state.route, look, Modifier.weight(1f).fillMaxWidth().padding(vertical = 20.dp))
