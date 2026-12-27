@@ -62,6 +62,9 @@ private object SharpSatelliteKey : Migration(4, 5) {
     }
 }
 
+/** Every step from the first version to the current one. */
+internal val MIGRATIONS = arrayOf(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey)
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataModule {
@@ -74,7 +77,7 @@ internal object DataModule {
         val key = databaseKey.loadOrCreate(databaseExists = file.exists())
         return Room.databaseBuilder(context, MeelDatabase::class.java, file.absolutePath)
             .setDriver(SQLCipherDriver(rawKey(key), null, null))
-            .addMigrations(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey)
+            .addMigrations(*MIGRATIONS)
             .build()
     }
 
