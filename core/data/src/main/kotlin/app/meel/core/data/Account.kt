@@ -26,20 +26,26 @@ sealed interface LoginResult {
 @Singleton
 class Account @Inject internal constructor(private val dao: ProfileDao, private val passwords: Passwords) {
     private val writes = Mutex()
+    /** Held while codes are made or confirmed, so they cannot be replaced halfway. */
+    private val issuing = Mutex()
     private val mutableFreshCodes = MutableStateFlow<List<String>?>(null)
 
     val profile: Flow<Profile?> = dao.observe().map { it?.profile }
     val zones: Flow<List<PrivacyZone>> = dao.zones().map { rows -> rows.map { it.zone } }
 
-    /** Recovery codes to show once. Only their hashes are stored. */
+    /** Recovery codes to show. Only their hashes are stored, so they are lost with the process. */
     val freshCodes: StateFlow<List<String>?> = mutableFreshCodes.asStateFlow()
 
     suspend fun current(): Profile? = dao.get()?.profile
 
     suspend fun signUp(name: String, password: String) {
         val hash = passwords.hash(password)
-        dao.save(ProfileEntity(Profile(System.currentTimeMillis(), name.trim(), passwordHash = hash)))
-        issueCodes()
+        register(Profile(System.currentTimeMillis(), name.trim(), passwordHash = hash))
+    }
+
+    /** Saves a new account together with its recovery codes, so there is never one without the other. */
+    internal suspend fun register(profile: Profile) = issuing.withLock {
+        issueCodes { codes -> dao.save(ProfileEntity(profile.withCodes(codes))) }
     }
 
     suspend fun signUpWithGoogle(name: String, email: String) =
@@ -70,24 +76,42 @@ class Account @Inject internal constructor(private val dao: ProfileDao, private 
         val result = if (hasPassword) logIn(old) else LoginResult.Success
         if (result == LoginResult.Success) {
             val hash = passwords.hash(new)
-            update { it.copy(passwordHash = hash) }
-            if (!hasPassword) issueCodes()
+            if (hasPassword) {
+                update { it.copy(passwordHash = hash) }
+            } else {
+                // The first password comes with its recovery codes, in one write.
+                issuing.withLock { issueCodes { codes -> update { it.copy(passwordHash = hash).withCodes(codes) } } }
+            }
         }
         return result
     }
 
     /** Asks for the password: whoever holds new codes can reset it later. */
-    suspend fun renewCodes(password: String): LoginResult = logIn(password).also { if (it == LoginResult.Success) issueCodes() }
+    suspend fun renewCodes(password: String): LoginResult = logIn(password).also { if (it == LoginResult.Success) replaceCodes() }
 
-    private suspend fun issueCodes() {
+    /** Makes new codes when the unconfirmed ones can no longer be shown, because the process ended. */
+    suspend fun reissueCodes() = issuing.withLock {
+        if (mutableFreshCodes.value == null && current()?.hasUnconfirmedCodes == true) {
+            issueCodes { codes -> update { it.withCodes(codes) } }
+        }
+    }
+
+    suspend fun codesSaved() = issuing.withLock {
+        update { it.copy(hasUnconfirmedCodes = false) }
+        mutableFreshCodes.value = null
+    }
+
+    private suspend fun replaceCodes() = issuing.withLock { issueCodes { codes -> update { it.withCodes(codes) } } }
+
+    /** [store] comes first, so only codes that are saved are ever shown. */
+    private suspend fun issueCodes(store: suspend (List<String>) -> Unit) {
         val codes = passwords.newRecoveryCodes()
-        update { profile -> profile.copy(recoveryHashes = codes.joinToString(" ") { passwords.hashCode(it) }) }
+        store(codes)
         mutableFreshCodes.value = codes
     }
 
-    fun codesSaved() {
-        mutableFreshCodes.value = null
-    }
+    private fun Profile.withCodes(codes: List<String>) =
+        copy(recoveryHashes = codes.joinToString(" ") { passwords.hashCode(it) }, hasUnconfirmedCodes = true)
 
     suspend fun update(change: (Profile) -> Profile) = writes.withLock {
         dao.get()?.let { dao.save(ProfileEntity(change(it.profile))) } ?: Unit

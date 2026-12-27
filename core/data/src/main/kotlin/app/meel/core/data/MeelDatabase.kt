@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.Flow
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
         HeartSampleEntity::class, SavedRouteEntity::class,
     ],
-    version = 5,
+    version = 6,
 )
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
@@ -130,7 +130,8 @@ internal interface ProfileDao {
     @Query("SELECT * FROM profile LIMIT 1")
     suspend fun get(): ProfileEntity?
 
-    @Upsert
+    /** Replacing does what an upsert would, as nothing refers to this row, and also works in tests off-device. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(profile: ProfileEntity)
 
     @Query("SELECT * FROM privacy_zone ORDER BY id")

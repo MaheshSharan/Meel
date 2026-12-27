@@ -198,10 +198,11 @@ private fun summary(backup: OpenedBackup, hasAppLock: Boolean): String {
     return "$made $holds\n\nEverything on this phone is replaced.$lock"
 }
 
-/** Shown once. Only hashes are kept, so nobody can show them again. */
+/** Shown until confirmed. Only hashes are kept, so after the app has ended new codes take their place. */
 @Composable
 fun CodesScreen(model: AccountViewModel = hiltViewModel()) {
     val codes by model.codes.collectAsStateWithLifecycle()
+    LaunchedEffect(codes == null) { if (codes == null) model.reissueCodes() }
     val shown = codes ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
     Page("Save your recovery codes", bottom = {
@@ -212,7 +213,7 @@ fun CodesScreen(model: AccountViewModel = hiltViewModel()) {
             context.startActivity(android.content.Intent.createChooser(send, null))
         }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_share_network)
     }) {
-        Note("If you forget your password, one of these lets you in. Each works once. There is no server, so nobody else can reset it for you.")
+        Note("If you forget your password, one of these lets you in. Each works once, and only the ones shown here. There is no server, so nobody else can reset it for you.")
         Column(
             Modifier.padding(top = 24.dp).fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 20.dp),
             Arrangement.spacedBy(18.dp),

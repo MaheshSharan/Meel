@@ -68,6 +68,12 @@ class MigrationTest {
         kept(db)
     }
 
+    @Test
+    fun `from version 5`() = migrated(5) { db ->
+        assertEquals("Asha", db.profile().get()!!.profile.name)
+        assertEquals(PLAN, db.journal().unfinished()!!.plan)
+    }
+
     private suspend fun kept(db: MeelDatabase) {
         assertNull(db.profile().get()!!.profile.esriKey)
         assertEquals(PLAN, db.journal().unfinished()!!.plan)
@@ -97,6 +103,8 @@ class MigrationTest {
                 assertEquals("Morning" to 1000.0, activity.title to activity.distanceM)
                 assertArrayEquals(byteArrayOf(1, 2), database.activities().stream(ID)!!.points)
                 assertEquals(500L, database.steps().hours(0, Long.MAX_VALUE).first().single().hour.steps)
+                // Nobody from before is asked to confirm codes again.
+                assertEquals(false, database.profile().get()!!.profile.hasUnconfirmedCodes)
                 check(database)
             }
         } finally {

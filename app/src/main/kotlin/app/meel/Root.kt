@@ -107,7 +107,7 @@ class RootViewModel @Inject constructor(
         val gate = when {
             profile == null -> Gate.WELCOME
             !profile.isSignedIn || profile.hasAppLock && !unlocked -> Gate.LOGIN
-            codes != null -> Gate.CODES
+            codes != null || profile.hasUnconfirmedCodes -> Gate.CODES
             !profile.isSetUp -> Gate.SETUP
             else -> Gate.OPEN
         }

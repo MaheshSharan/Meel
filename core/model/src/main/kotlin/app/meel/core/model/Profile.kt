@@ -21,6 +21,8 @@ data class Profile(
     val passwordHash: String? = null,
     /** Hashes of unused recovery codes, separated by spaces. */
     val recoveryHashes: String = "",
+    /** Set until the person says the codes are saved. The codes themselves are never stored. */
+    val hasUnconfirmedCodes: Boolean = false,
     val isSignedIn: Boolean = true,
     val isSetUp: Boolean = false,
     val failedLogins: Int = 0,

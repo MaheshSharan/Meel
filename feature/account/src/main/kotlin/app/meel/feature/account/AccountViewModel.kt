@@ -97,7 +97,9 @@ class AccountViewModel @Inject constructor(
     /** The new codes show by themselves, see [codes]. */
     fun renewCodes(password: String) = work { show(account.renewCodes(password), "Wrong password") {} }
 
-    fun codesSaved() = account.codesSaved()
+    fun codesSaved() = viewModelScope.launch { account.codesSaved() }
+
+    fun reissueCodes() = viewModelScope.launch { account.reissueCodes() }
 
     fun update(change: (Profile) -> Profile) = viewModelScope.launch { account.update(change) }
 
