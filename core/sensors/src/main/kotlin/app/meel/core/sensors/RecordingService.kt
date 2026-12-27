@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import javax.inject.Inject
 
@@ -94,6 +96,12 @@ class RecordingService : LifecycleService() {
     private var lastStartId = 0
     private var profile: Profile? = null
     private var stepCounter: Long? = null
+
+    /** Keeps cues and the journal going when the screen is off and the phone would otherwise sleep. */
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "meel:recording")
+            .apply { setReferenceCounted(false) }
+    }
 
     /** When the recording was last running, also with no GPS. */
     private val alive by lazy { getSharedPreferences("recording", MODE_PRIVATE) }
@@ -284,17 +292,31 @@ class RecordingService : LifecycleService() {
     private fun CoroutineScope.keepTime(run: Run, sessionId: Long) {
         launch {
             var tick = 0
-            while (true) {
-                publish(run)
-                if (tick % 2 == 0) notification.show(state.value)
-                if (tick % 5 == 4) {
-                    flush(run, sessionId)
-                    alive.edit().putLong(KEY_ALIVE, run.clock.now()).putLong(KEY_STEPS, stepCounter ?: -1).apply()
+            try {
+                while (true) {
+                    publish(run)
+                    if (tick % 2 == 0) notification.show(state.value)
+                    if (tick % 5 == 0) holdWakeLock()
+                    if (tick % 5 == 4) {
+                        flush(run, sessionId)
+                        alive.edit().putLong(KEY_ALIVE, run.clock.now()).putLong(KEY_STEPS, stepCounter ?: -1).apply()
+                    }
+                    tick++
+                    delay(1.seconds)
                 }
-                tick++
-                delay(1.seconds)
+            } finally {
+                releaseWakeLock()
             }
         }
+    }
+
+    /** A pause records nothing, so the phone may sleep through a forgotten one. The timeout is renewed while running. */
+    private fun holdWakeLock() {
+        if (state.value?.isPaused == false) wakeLock.acquire(10.minutes.inWholeMilliseconds) else releaseWakeLock()
+    }
+
+    private fun releaseWakeLock() {
+        if (wakeLock.isHeld) wakeLock.release()
     }
 
     private fun publish(run: Run, fix: Fix? = null) {
@@ -344,6 +366,8 @@ class RecordingService : LifecycleService() {
         run.stepsFrom = counter.takeIf { isRunning }
         // Before the write suspends, so no tick in between takes this for an automatic resume.
         mutableState.value = state.value?.copy(isPaused = !isRunning)
+        // Before the write too, which a phone going back to sleep could hold up.
+        holdWakeLock()
         journal.append(current.id, event)
         publish(run)
         notification.show(state.value)
