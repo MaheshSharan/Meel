@@ -119,6 +119,7 @@ class AccountViewModel @Inject constructor(
     fun checkHealthConnect() = viewModelScope.launch { readsHealthConnect.value = healthConnect.isAllowed() }
 
     fun importSteps() = work {
+        stepsMessage.value = null
         steps.sync()
         if (!healthConnect.isAllowed()) {
             stepsMessage.value = "Health Connect was not allowed"

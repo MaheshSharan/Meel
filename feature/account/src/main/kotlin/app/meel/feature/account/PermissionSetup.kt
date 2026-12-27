@@ -5,8 +5,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.AppPermission
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
@@ -21,6 +23,7 @@ internal fun PermissionSetup(model: AccountViewModel, onDone: () -> Unit) {
     val states = AppPermission.asked.map { it to rememberPermission(it.names) }
     val missing = states.filterNot { (_, state) -> state.isGranted }.flatMap { (permission, _) -> permission.names }
     val allowAll = rememberPermissionRequest(missing)
+    val message by model.message.collectAsStateWithLifecycle()
     Page("Set up permissions", bottom = {
         if (missing.isEmpty()) {
             MeelButton("Start using Meel", onDone)
@@ -33,6 +36,7 @@ internal fun PermissionSetup(model: AccountViewModel, onDone: () -> Unit) {
         states.forEach { (permission, state) -> PermissionRow(permission, state) }
         SectionTitle("Optional")
         HealthConnectRow(model)
+        Problem(message)
         BatteryRow()
     }
 }
