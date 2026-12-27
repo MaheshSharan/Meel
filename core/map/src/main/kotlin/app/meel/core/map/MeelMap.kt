@@ -102,7 +102,7 @@ private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
         google != null -> listOfNotNull("Google Maps", suppliers).joinToString("\n")
         choice.look == MapLook.SATELLITE -> OpenStyle.SATELLITE_CREDIT
         choice.look == MapLook.TERRAIN -> OpenStyle.TERRAIN_CREDIT
-        else -> return
+        else -> OpenStyle.STREET_CREDIT
     }
     if (scene.isBare) {
         Text(text, modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 8.dp), style = small)

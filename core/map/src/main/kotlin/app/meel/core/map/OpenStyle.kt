@@ -49,7 +49,8 @@ private const val HILLS = "hills"
 /** The free maps that need no key. */
 internal object OpenStyle {
     const val SATELLITE_CREDIT = "Sentinel-2 cloudless 2016 by EOX (contains modified Copernicus Sentinel data 2016), © OpenStreetMap"
-    const val TERRAIN_CREDIT = "Heights © Mapterhorn, © OpenStreetMap"
+    const val STREET_CREDIT = BUILDINGS_CREDIT
+    const val TERRAIN_CREDIT = "Heights © Mapterhorn, © OpenStreetMap · $BUILDINGS_CREDIT"
 
     /** Satellite uses the dark style too, because its light names stay readable on a picture. */
     fun url(isDark: Boolean, look: MapLook) = if (isDark || look == MapLook.SATELLITE) DARK_STYLE else LIGHT_STYLE
@@ -83,6 +84,7 @@ internal object OpenStyle {
             return
         }
         if (isDark) style.lift()
+        style.addBuildings(isDark)
         if (look == MapLook.TERRAIN) style.addHills(isDark)
     }
 }
