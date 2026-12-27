@@ -15,6 +15,7 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 - Sharp satellite pictures with your own free ArcGIS key.
 - The running lap and how each lap compared, the voice saying when a run pauses, and a warning when location settings are weak.
 - An open source licenses screen, and Meel's own license, GPL 3.0.
+- In-app updates: Meel finds a new release, shows what changed and installs it over the app, keeping your data.
 
 ### Changed
 

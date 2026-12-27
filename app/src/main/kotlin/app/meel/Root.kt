@@ -219,4 +219,5 @@ private fun Main(model: RootViewModel) {
         }
     }
     UnfinishedPrompt(model, hasStarted) { nav.open(LiveKey) }
+    UpdatePrompt()
 }

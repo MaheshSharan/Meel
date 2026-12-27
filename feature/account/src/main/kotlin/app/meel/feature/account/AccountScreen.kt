@@ -49,7 +49,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT, LICENSES }
+enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, ZONES, BACKUP, RESTORE, UPDATES, ABOUT, LICENSES }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -122,6 +122,9 @@ private fun Settings(me: Profile, zones: Int, onOpen: (AccountPage) -> Unit) {
     Group("Your data") {
         Item("Backup and restore", "One encrypted file", R.drawable.ic_upload_simple, AccountPage.BACKUP)
     }
+    Group("App") {
+        Item("Updates", "New versions and their notes", R.drawable.ic_export, AccountPage.UPDATES)
+    }
 }
 
 private fun onOff(isOn: Boolean) = if (isOn) "on" else "off"
@@ -143,6 +146,7 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.ZONES -> ZonesPage(model, onBack)
         AccountPage.BACKUP -> BackupPage(model, onBack) { onOpen(AccountPage.RESTORE) }
         AccountPage.RESTORE -> RestorePage(model, "Restore a backup", onBack)
+        AccountPage.UPDATES -> UpdatesPage(onBack)
         AccountPage.ABOUT -> PrivacyPage(onBack) { onOpen(AccountPage.LICENSES) }
         AccountPage.LICENSES -> LicensesPage(onBack)
     }

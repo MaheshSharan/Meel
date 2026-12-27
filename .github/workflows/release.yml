@@ -38,6 +38,13 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew test lintDebug assembleRelease bundleRelease
+      # Phones only accept an update signed like the installed app, so another key must never ship.
+      - name: Check the signing certificate
+        run: |
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs app/build/outputs/apk/release/app-release.apk |
+            grep -q 'certificate SHA-256 digest: a8b231d243399bb4a0881c1ec515778cfdb858cf9f3878e64b3420825397e3df' ||
+            { echo "The APK is not signed with Meel's release key"; exit 1; }
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
