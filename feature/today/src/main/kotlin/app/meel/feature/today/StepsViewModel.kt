@@ -11,12 +11,14 @@ import app.meel.core.model.Goals
 import app.meel.core.model.Profile
 import app.meel.core.tracking.StepTrends
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -78,7 +80,7 @@ class StepsViewModel @Inject constructor(private val account: Account, private v
         combine(account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), daysBack.flatMapLatest { openDay(today.minusDays(it)) }) { me, days, open ->
             StepsState(me, today, days, open.date, open.hours, open.usual)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun openDay(date: LocalDate) = steps.hours(date.minusDays(USUAL_DAYS), date).map { hours ->
         OpenDay(date, hours[date].orEmpty(), StepTrends.usualDay(hours.filterKeys { it != date }.values))

@@ -3,11 +3,13 @@ package app.meel.core.data
 import app.meel.core.model.StepHour
 import app.meel.core.model.StepSample
 import app.meel.core.tracking.StepLedger
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
@@ -50,7 +52,7 @@ class StepRepository @Inject internal constructor(private val dao: StepDao) {
                 .mapValues { (_, day) -> StepLedger.stepsWithin(day, 0, Long.MAX_VALUE) }
             val other = others.associate { LocalDate.ofEpochDay(it.epochDay) to it.steps }
             (logged.keys + counted.keys + other.keys).associateWith { maxOf(logged[it] ?: 0, counted[it] ?: 0, other[it] ?: 0) }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     /** Steps for each hour of a day, 24 numbers. Days without any are missing. */
@@ -61,7 +63,7 @@ class StepRepository @Inject internal constructor(private val dao: StepDao) {
                 val byHour = day.groupBy { Instant.ofEpochMilli(it.hour.startMillis).atZone(zone).hour }
                 List(24) { hour -> byHour[hour].orEmpty().sumOf { it.hour.steps } }
             }
-        }
+        }.flowOn(Dispatchers.Default)
 
     private fun LocalDate.startMillis() = atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 

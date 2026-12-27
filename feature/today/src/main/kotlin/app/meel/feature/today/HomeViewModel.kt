@@ -13,11 +13,13 @@ import app.meel.core.model.weekStart
 import app.meel.core.sensors.StepSensor
 import app.meel.core.tracking.Streaks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import javax.inject.Inject
@@ -62,5 +64,5 @@ class HomeViewModel @Inject constructor(
                 lastRun = all.firstOrNull { it.type == ActivityType.RUN }, lastWalk = all.firstOrNull { it.type == ActivityType.WALK },
             )
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

@@ -10,11 +10,13 @@ import app.meel.core.model.Activity
 import app.meel.core.model.Profile
 import app.meel.core.tracking.Streaks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import java.time.YearMonth
@@ -40,5 +42,5 @@ class StreakViewModel @Inject constructor(account: Account, steps: StepRepositor
         combine(account.profile.filterNotNull(), activities.activities, steps.days(today.minusYears(HISTORY_YEARS), today)) { profile, all, days ->
             StreakState(profile, today, all, days)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

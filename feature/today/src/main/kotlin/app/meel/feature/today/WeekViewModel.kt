@@ -11,11 +11,13 @@ import app.meel.core.model.Goals
 import app.meel.core.model.Profile
 import app.meel.core.model.weekStart
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -47,7 +49,7 @@ class WeekViewModel @Inject constructor(private val account: Account, steps: Ste
         combine(account.profile.filterNotNull(), activities.activities, steps.days(today.minusYears(HISTORY_YEARS), today)) { profile, all, days ->
             WeekState(profile, today, all, days)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun changeGoal(by: Int) = viewModelScope.launch { account.update { Goals.changeWeekly(it, by) } }
 }
