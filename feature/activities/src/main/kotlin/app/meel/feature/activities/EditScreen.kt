@@ -68,9 +68,16 @@ class EditViewModel @AssistedInject constructor(@Assisted id: Long?, private val
         if (id != null && activity == null) null else EditState(activity, profile?.units ?: Units.METRIC)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun save(activity: Activity, onDone: () -> Unit) = viewModelScope.launch {
-        repository.save(activity)
-        onDone()
+    private var isSaving = false
+
+    /** Once only: the screen closes afterwards, and a second tap would add the activity again. */
+    fun save(activity: Activity, onDone: () -> Unit) {
+        if (isSaving) return
+        isSaving = true
+        viewModelScope.launch {
+            repository.save(activity)
+            onDone()
+        }
     }
 }
 
@@ -91,7 +98,8 @@ private fun Form(state: EditState, onBack: () -> Unit, onSave: (Activity) -> Uni
     val seconds = (old?.movingMillis ?: 0) / 1_000
     val title = rememberTextFieldState(old?.title.orEmpty())
     val note = rememberTextFieldState(old?.note.orEmpty())
-    val distance = rememberTextFieldState(old?.let { Format.distance(it.distanceM, units) }.orEmpty())
+    val shownDistance = old?.let { Format.distance(it.distanceM, units) }.orEmpty()
+    val distance = rememberTextFieldState(shownDistance)
     val hours = rememberTextFieldState(if (old == null) "0" else "${seconds / 3_600}")
     val minutes = rememberTextFieldState(if (old == null) "" else "${seconds / 60 % 60}")
     val rest = rememberTextFieldState(if (old == null) "0" else "${seconds % 60}")
@@ -122,12 +130,14 @@ private fun Form(state: EditState, onBack: () -> Unit, onSave: (Activity) -> Uni
                 // Two activities in the same minute still need different ids.
                 val began = old?.id ?: (LocalDate.ofEpochDay(day).atTime(start).atZone(zone).toInstant().toEpochMilli() + System.currentTimeMillis() % 60_000)
                 val base = old ?: Activity(began, type, "", endedAtMillis = began + millis!!, zoneId = zone.id, distanceM = meters!!, movingMillis = millis)
+                // The fields show rounded numbers, so untouched ones must not be read back.
+                val newDistance = if (!hasMeasures || distance.text.toString() == shownDistance) base.distanceM else meters!!
+                val newMillis = if (!hasMeasures || old != null && millis!! == old.movingMillis / 1_000 * 1_000) base.movingMillis else millis!!
                 onSave(
                     base.copy(
                         type = type, title = name.ifEmpty { ActivityRepository.defaultTitle(type, began) }, note = note.text.toString().trim().take(2_000),
-                        distanceM = if (hasMeasures) meters!! else base.distanceM,
-                        movingMillis = if (hasMeasures) millis!! else base.movingMillis,
-                        endedAtMillis = if (old == null) began + millis!! else base.endedAtMillis,
+                        distanceM = newDistance, movingMillis = newMillis,
+                        endedAtMillis = if (newMillis != base.movingMillis) began + newMillis else base.endedAtMillis,
                     ),
                 )
             })
