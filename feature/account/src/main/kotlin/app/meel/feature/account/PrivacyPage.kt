@@ -29,7 +29,8 @@ fun PrivacyPage(onBack: () -> Unit, onLicenses: (() -> Unit)? = null) {
                 "Their servers can see which area you look at and your internet address, never your name or your activities. " +
                 "Steps while Meel is closed are counted by Google Play services on this phone.\n\n" +
                 "If you add an ArcGIS key, satellite pictures come from Esri, which sees the key and the area you look at.\n\n" +
-                "If you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.",
+                "If you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.\n\n" +
+                "To look for a new version Meel asks GitHub, which sees your internet address. You can switch this off under Account, Updates.",
         )
         AboutCard("Health data", "A heart rate sensor is used only after you pick one, and only while you record or look at its page. Readings stay on this phone. Backups keep the average and the highest, not every reading.\n\nMeel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
         AboutCard("Limits", "Someone with your unlocked phone can open Meel unless app lock is on. A rooted phone can be read by other apps with root access.")

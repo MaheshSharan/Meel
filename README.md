@@ -11,6 +11,7 @@ Meel is a free, open source run, walk and step tracker for Android. No ads, no a
 - Weekly to yearly progress, goals, personal bests and training load
 - Local account with fingerprint lock, privacy zones, share pictures, GPX in and out, encrypted backup
 - Widget, quick settings tile, shortcuts, light and dark theme
+- Updates from GitHub releases with their notes, installed over the app. The automatic check can be switched off
 
 ## Build
 

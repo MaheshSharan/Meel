@@ -39,6 +39,7 @@ dependencies {
     implementation(project(":core:design"))
     implementation(project(":core:map"))
     implementation(project(":core:sensors"))
+    implementation(project(":core:update"))
     implementation(project(":feature:account"))
     implementation(project(":feature:activities"))
     implementation(project(":feature:progress"))

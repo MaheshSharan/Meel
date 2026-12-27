@@ -1,0 +1,55 @@
+package app.meel.feature.account
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meel.core.design.MeelButton
+import app.meel.core.design.MeelCard
+import app.meel.core.design.Note
+import app.meel.core.design.Page
+import app.meel.core.design.R
+import app.meel.core.design.SwitchRow
+import app.meel.core.sensors.RecordingService
+import app.meel.core.update.CheckResult
+import app.meel.core.update.Updater
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+@HiltViewModel
+internal class UpdatesViewModel @Inject constructor(val updater: Updater) : ViewModel()
+
+/** The installed version, and looking for a newer one. The offer itself is shown over the app. */
+@Composable
+internal fun UpdatesPage(onBack: () -> Unit, model: UpdatesViewModel = hiltViewModel()) {
+    val updater = model.updater
+    val state by updater.state.collectAsStateWithLifecycle()
+    val live by RecordingService.state.collectAsStateWithLifecycle()
+    val release = state.release
+    Page("Updates", onBack = onBack) {
+        MeelCard {
+            CardTitle("Meel ${updater.installedVersion}")
+            SwitchRow("Check automatically", "When Meel is opened", state.isAutomatic, updater::setAutomatic)
+        }
+        val message = when {
+            release != null && live != null -> "Meel ${release.version} is ready. Finish your activity to install it."
+            release != null -> "Meel ${release.version} is ready."
+            state.check == CheckResult.UP_TO_DATE -> "You have the newest version."
+            state.check == CheckResult.FAILED -> "Could not check. Try again when you are online."
+            else -> null
+        }
+        message?.let { Text(it, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall) }
+        MeelButton(
+            if (release == null) "Check for updates" else "See what is new", { if (release == null) updater.check() else updater.offer() },
+            Modifier.padding(top = 16.dp), icon = R.drawable.ic_export, isEnabled = release == null || live == null,
+            isBusy = state.check == CheckResult.CHECKING,
+        )
+        Note("Updates are installed over Meel and keep your data.", Modifier.padding(top = 16.dp))
+    }
+}

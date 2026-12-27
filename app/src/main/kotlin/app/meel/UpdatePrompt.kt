@@ -1,0 +1,116 @@
+package app.meel
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meel.core.design.Note
+import app.meel.core.design.ProgressTrack
+import app.meel.core.sensors.RecordingService
+import app.meel.core.update.InstallStep
+import app.meel.core.update.NoteBlock
+import app.meel.core.update.Updater
+import app.meel.core.update.noteBlocks
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+@HiltViewModel
+internal class UpdatePromptViewModel @Inject constructor(val updater: Updater) : ViewModel()
+
+/** Offers a new release with its notes. It waits while an activity is recorded, as installing closes Meel. */
+@Composable
+internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
+    val updater = model.updater
+    val state by updater.state.collectAsStateWithLifecycle()
+    val live by RecordingService.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        updater.checkOnOpen()
+        updater.onReturn()
+        onPauseOrDispose {}
+    }
+    val release = state.release ?: return
+    if (!state.isOffering || live != null) return
+    val step = state.step
+    val isBusy = step is InstallStep.Downloading || step == InstallStep.Installing
+    AlertDialog(
+        // A tap beside the dialog must not throw a download away.
+        onDismissRequest = { if (!isBusy) updater.dismiss() },
+        title = { Text("Meel ${release.version} is ready", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                Column(Modifier.weight(1f, fill = false).heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    noteBlocks(release.notes).forEach { NoteLine(it) }
+                }
+                StepStatus(step)
+            }
+        },
+        confirmButton = {
+            if (!isBusy) {
+                TextButton(onClick = updater::install) { Text(if (step is InstallStep.Failed) "Try again" else "Update") }
+            }
+        },
+        dismissButton = {
+            // Always there, so a missing answer from Android cannot trap the dialog.
+            TextButton(onClick = updater::dismiss) {
+                Text(
+                    when (step) {
+                        is InstallStep.Downloading -> "Cancel"
+                        InstallStep.Installing -> "Close"
+                        else -> "Later"
+                    },
+                )
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+    )
+}
+
+@Composable
+private fun NoteLine(block: NoteBlock) {
+    when (block.kind) {
+        NoteBlock.Kind.HEADING -> Text(
+            block.text, Modifier.semantics { heading() }.padding(top = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall,
+        )
+        NoteBlock.Kind.BULLET -> Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
+            Note("•")
+            Note(block.text)
+        }
+        NoteBlock.Kind.TEXT -> Note(block.text, Modifier.padding(bottom = 4.dp))
+    }
+}
+
+@Composable
+private fun StepStatus(step: InstallStep) {
+    val text = when (step) {
+        InstallStep.Offered -> "Your data stays as it is."
+        is InstallStep.Downloading -> "Downloading, ${(step.share * 100).toInt()}%"
+        InstallStep.NeedsPermission -> "Allow installs from Meel, then come back."
+        InstallStep.Installing -> "Installing. Meel closes when it is done."
+        is InstallStep.Failed -> step.reason
+    }
+    val color = if (step is InstallStep.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    if (step is InstallStep.Downloading) ProgressTrack(step.share, Modifier.padding(top = 12.dp))
+    // Percentages are not read out one by one.
+    val spoken = if (step is InstallStep.Downloading) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    Text(text, spoken.padding(top = 12.dp), color, style = MaterialTheme.typography.titleSmall)
+}
