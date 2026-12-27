@@ -58,12 +58,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -200,6 +202,7 @@ fun Field(
     isPassword: Boolean = false,
     isSingleLine: Boolean = true,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
+    autofill: ContentType? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
@@ -225,11 +228,12 @@ fun Field(
             val input = Modifier.weight(1f).padding(vertical = 14.dp).semantics {
                 contentDescription = label
                 if (error != null) error(error)
+                if (autofill != null) contentType = autofill
             }
             if (isPassword) {
                 BasicSecureTextField(
                     state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor,
-                    textObfuscationMode = if (isHidden) TextObfuscationMode.RevealLastTyped else TextObfuscationMode.Visible,
+                    textObfuscationMode = if (isHidden) TextObfuscationMode.System else TextObfuscationMode.Visible,
                 )
                 RoundIcon(
                     if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
