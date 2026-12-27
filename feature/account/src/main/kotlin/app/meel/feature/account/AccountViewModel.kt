@@ -8,9 +8,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.data.Backup
+import app.meel.core.data.BackupTasks
 import app.meel.core.data.LoginResult
 import app.meel.core.data.OpenedBackup
-import app.meel.core.data.RecordingInProgressException
 import app.meel.core.map.GoogleTiles
 import app.meel.core.model.MapLook
 import app.meel.core.model.MapSource
@@ -42,6 +42,7 @@ class AccountViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val account: Account,
     private val backup: Backup,
+    private val backupTasks: BackupTasks,
     private val location: LocationSource,
     private val healthConnect: HealthConnect,
     private val steps: StepTracker,
@@ -58,8 +59,8 @@ class AccountViewModel @Inject constructor(
     val isBusy = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
 
-    /** Something that worked, shown apart from the errors in [message]. */
-    val done = MutableStateFlow<String?>(null)
+    /** Saving or restoring a backup, which carries on without this screen. */
+    val backupWork = backupTasks.state
 
     fun signUp(name: String, password: String) = work { account.signUp(name, password) }
 
@@ -146,11 +147,12 @@ class AccountViewModel @Inject constructor(
 
     fun deleteZone(id: Long) = viewModelScope.launch { account.deleteZone(id) }
 
-    fun backUp(target: Uri, password: String) = work {
-        val sealed = backup.create(password)
-        withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(target, "wt")).use { it.write(sealed) } }
-        done.value = "Backup saved"
+    fun backUp(target: Uri, password: String) {
+        message.value = null
+        backupTasks.save(target, password)
     }
+
+    fun backupResultSeen() = backupTasks.resultSeen()
 
     /** The backup that was picked and read, until the person says whether to restore it. */
     val opened = MutableStateFlow<OpenedBackup?>(null)
@@ -168,14 +170,9 @@ class AccountViewModel @Inject constructor(
         }
     }
 
-    fun restore(chosen: OpenedBackup, onDone: () -> Unit) = work {
-        try {
-            backup.restore(chosen)
-            done.value = "Welcome back. Everything is restored."
-            onDone()
-        } catch (_: RecordingInProgressException) {
-            message.value = "Finish your activity first, then restore."
-        }
+    fun restore(chosen: OpenedBackup) {
+        message.value = null
+        backupTasks.restore(chosen)
     }
 
     fun dropBackup() {
@@ -195,7 +192,6 @@ class AccountViewModel @Inject constructor(
         if (isBusy.value) return
         isBusy.value = true
         message.value = null
-        done.value = null
         viewModelScope.launch {
             try {
                 block()

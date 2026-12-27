@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meel.core.data.BackupResult
 import app.meel.core.data.OpenedBackup
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.ConfirmDialog
@@ -153,21 +155,28 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val password = rememberTextFieldState()
+    val work by model.backupWork.collectAsStateWithLifecycle()
+    var isAsked by rememberSaveable { mutableStateOf(false) }
+    // The backup page says it worked, so this one only has to close.
+    LaunchedEffect(work.result) { if (isAsked && work.result == BackupResult.RESTORED) onBack() }
     val opened by model.opened.collectAsStateWithLifecycle()
     val hasAppLock = model.profile.collectAsStateWithLifecycle().value?.hasAppLock == true
     val picker = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.openBackup(it, password.text.toString()) }
     Page(title, onBack = onBack, bottom = {
-        MeelButton("Choose backup file", { picker.launch(arrayOf("*/*")) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
+        MeelButton("Choose backup file", { picker.launch(arrayOf("*/*")) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy || work.isRunning)
     }) {
         Panda(PandaPose.WAVE, Modifier.width(150.dp).align(Alignment.CenterHorizontally))
         Note("Enter the password you chose for the backup, then pick the file. You see what it holds before anything is replaced.", Modifier.padding(vertical = 20.dp))
         Field(password, "Backup password", isPassword = true, autofill = ContentType.Password)
-        Problem(message)
+        Problem(message ?: work.result?.takeIf { isAsked }?.problem)
     }
     opened?.let { backup ->
         ConfirmDialog(
             "Restore this backup?", summary(backup, hasAppLock), "Replace everything",
-            onConfirm = { model.restore(backup, onBack) }, onDismiss = model::dropBackup,
+            onConfirm = {
+                isAsked = true
+                model.restore(backup)
+            }, onDismiss = model::dropBackup,
         )
     }
 }
