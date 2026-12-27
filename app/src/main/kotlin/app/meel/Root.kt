@@ -252,7 +252,7 @@ private fun Main(model: RootViewModel) {
                         )
                     }
                     entry<LogKey> { LogScreen({ nav.open(ActivityKey(it)) }, { nav.open(EditKey(null)) }, ::openReady) }
-                    entry<ProgressKey> { ProgressScreen({ nav.open(ActivityKey(it)) }, { nav.open(StepsKey) }, { nav.open(HeatmapKey) }) }
+                    entry<ProgressKey> { ProgressScreen({ nav.open(ActivityKey(it)) }, { nav.open(HeatmapKey) }) }
                     entry<AccountKey> { AccountScreen({ nav.open(AccountPageKey(it)) }) }
                     entry<ReadyKey> { key ->
                         ReadyScreen(key.isWalk, nav::back, {
