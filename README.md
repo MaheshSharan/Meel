@@ -7,7 +7,8 @@ Meel is a free, open source run, walk and step tracker for Android. No ads, no a
 - Live recording with laps, splits, pace, climb, intervals, targets, voice coach and Bluetooth heart rate, safe through a locked screen or a killed app
 - Open street, satellite and terrain maps, offline areas, or Google Maps and sharp satellite with your own key
 - Saved routes, pace colours, heatmap and comparisons on the same route
-- Step history from the phone and Health Connect, goals, streaks, personal bests and training load
+- Step history from the phone and Health Connect, with screens for your day, week and streak
+- Weekly to yearly progress, goals, personal bests and training load
 - Local account with fingerprint lock, privacy zones, share pictures, GPX in and out, encrypted backup
 - Widget, quick settings tile, shortcuts, light and dark theme
 
