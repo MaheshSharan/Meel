@@ -486,7 +486,11 @@ class RecordingService : LifecycleService() {
         false
     }
 
-    private fun command(command: ServiceCommand): PendingIntent = PendingIntent.getForegroundService(
+    /**
+     * A plain start, which tapping a notification allows. After a foreground start Android closes the app when the
+     * service cannot go to the foreground, as when the location permission was taken back since the notification.
+     */
+    private fun command(command: ServiceCommand): PendingIntent = PendingIntent.getService(
         this, 0, Intent(this, RecordingService::class.java).setAction(command.action), PendingIntent.FLAG_IMMUTABLE,
     )
 
