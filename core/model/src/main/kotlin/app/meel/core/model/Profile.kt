@@ -40,6 +40,8 @@ data class Profile(
     val mapLook: MapLook = MapLook.STANDARD,
     /** The person's own key for Google's map tiles. */
     val googleMapsKey: String? = null,
+    /** The person's own ArcGIS key for sharp satellite pictures. */
+    val esriKey: String? = null,
     /** Bluetooth address of the heart rate sensor. Null, the default, keeps Bluetooth unused. */
     val heartSensor: String? = null,
     val heartSensorName: String? = null,

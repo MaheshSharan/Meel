@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.Flow
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
         HeartSampleEntity::class, SavedRouteEntity::class,
     ],
-    version = 4,
+    version = 5,
 )
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao

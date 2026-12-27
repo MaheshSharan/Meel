@@ -155,6 +155,8 @@ class RootViewModel @Inject constructor(
 
     fun setLook(look: MapLook) = viewModelScope.launch { account.update { it.copy(mapLook = look) } }
 
+    fun setEsriKey(key: String?) = viewModelScope.launch { account.update { it.copy(esriKey = key) } }
+
     fun unlocked() {
         isUnlocked.value = true
     }
@@ -174,8 +176,9 @@ class RootViewModel @Inject constructor(
 fun Root(model: RootViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val me = state.profile
-    val map = remember(me?.mapSource, me?.mapLook, me?.googleMapsKey) {
-        if (me == null) MapChoice() else MapChoice(me.mapSource, me.mapLook, me.googleMapsKey, onLook = { model.setLook(it) })
+    val map = remember(me?.mapSource, me?.mapLook, me?.googleMapsKey, me?.esriKey) {
+        if (me == null) MapChoice()
+        else MapChoice(me.mapSource, me.mapLook, me.googleMapsKey, { model.setLook(it) }, me.esriKey, { model.setEsriKey(it) })
     }
     MeelTheme(me?.theme ?: ThemeMode.SYSTEM) {
         SystemBars()

@@ -49,7 +49,10 @@ internal class MapScene(val view: MapView) {
     var layers by mutableStateOf<MapLayers?>(null)
     var google by mutableStateOf<GoogleTiles.Session?>(null)
 
-    /** Google's own words when it refused the key. */
+    /** The satellite picture on the open map. */
+    var imagery by mutableStateOf(FREE_IMAGERY)
+
+    /** Google's or Esri's own words when the key was refused. */
     var problem by mutableStateOf<String?>(null)
 
     /** No signal and no saved copy of the style, so only the route is drawn. */
@@ -129,14 +132,19 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
     val ground = colors.surfaceContainer.toArgb()
     val scale = LocalDensity.current.density
     val map = scene.map
-    LaunchedEffect(map, isDark, choice.source, choice.look, choice.googleKey, scene.isBare) {
+    LaunchedEffect(map, isDark, choice.source, choice.look, choice.googleKey, choice.esriKey, scene.isBare) {
         if (map == null) return@LaunchedEffect
         val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE && !scene.isBare }
         val answer = key?.let { GoogleTiles.open(it, choice.look, isDark) }
         val session = answer?.getOrNull()
         scene.google = session
-        // Without Google's answer the open map still works.
-        scene.problem = answer?.exceptionOrNull()?.message
+        val sharpKey = choice.esriKey?.takeIf { session == null && choice.look == MapLook.SATELLITE && !scene.isBare }
+        val sharp = sharpKey?.let { EsriImagery.open(it) }
+        val imagery = sharp?.getOrNull() ?: FREE_IMAGERY
+        scene.imagery = imagery
+        // Without Google's or Esri's answer the free map still works.
+        // No signal is not worth a message here, a refused key is.
+        scene.problem = answer?.exceptionOrNull()?.message ?: (sharp?.exceptionOrNull() as? EsriRefusal)?.message
         scene.layers = null
         map.uiSettings.isAttributionEnabled = session == null
         val builder = when {
@@ -146,7 +154,7 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
         }
         val isBare = scene.isBare
         map.setStyle(builder) { style ->
-            if (session == null && !isBare) OpenStyle.dress(style, isDark, choice.look)
+            if (session == null && !isBare) OpenStyle.dress(style, isDark, choice.look, imagery)
             val isWhite = isDark || choice.look == MapLook.SATELLITE && !isBare
             val ink = Ink(
                 line = if (isWhite) Color.WHITE else 0xFF14161C.toInt(), edge = if (isWhite) 0xFF2B64C4.toInt() else Color.WHITE,

@@ -17,6 +17,10 @@ class MapChoice(
     val googleKey: String? = null,
     /** Null hides the map type button. */
     val onLook: ((MapLook) -> Unit)? = null,
+    /** The person's own ArcGIS key for sharp satellite pictures on the open map. */
+    val esriKey: String? = null,
+    /** Saves or, with null, removes that key. Null hides the choice. */
+    val onEsriKey: ((String?) -> Unit)? = null,
 )
 
 val LocalMapChoice = compositionLocalOf { MapChoice() }
