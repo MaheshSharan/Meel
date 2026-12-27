@@ -3,6 +3,7 @@ package app.meel.feature.activities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -148,8 +149,8 @@ private fun NoneOfKind(isRun: Boolean, onStart: (isWalk: Boolean) -> Unit) {
 
 @Composable
 private fun MonthHeader(month: YearMonth, activities: List<Activity>, units: Units) {
-    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp, start = 4.dp, end = 4.dp).semantics(mergeDescendants = true) { heading() }) {
-        Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp, start = 4.dp, end = 4.dp).semantics(mergeDescendants = true) { heading() }) {
+        Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
         val count = "${activities.size} ${if (activities.size == 1) "activity" else "activities"}"
         val distance = "${Format.distance(activities.sumOf { it.distanceM }, units, 1)} ${Format.distanceUnit(units)}"
         Note("$count · $distance · ${Format.hoursMinutes(activities.sumOf { it.movingMillis })}")
