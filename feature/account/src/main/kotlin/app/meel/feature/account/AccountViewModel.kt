@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.data.Backup
 import app.meel.core.data.LoginResult
+import app.meel.core.data.OpenedBackup
 import app.meel.core.map.GoogleTiles
 import app.meel.core.model.MapLook
 import app.meel.core.model.MapSource
@@ -150,12 +151,13 @@ class AccountViewModel @Inject constructor(
         done.value = "Backup saved"
     }
 
-    fun restore(source: Uri, password: String, onDone: () -> Unit) = work {
+    /** The backup that was picked and read, until the person says whether to restore it. */
+    val opened = MutableStateFlow<OpenedBackup?>(null)
+
+    fun openBackup(source: Uri, password: String) = work {
         val sealed = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(source)).use { it.readBytes() } }
         try {
-            backup.restore(sealed, password)
-            done.value = "Welcome back. Everything is restored."
-            onDone()
+            opened.value = backup.open(sealed, password)
         } catch (_: WrongPasswordException) {
             Log.w(TAG, "Backup did not open")
             message.value = "Wrong password, or the file is damaged"
@@ -163,6 +165,16 @@ class AccountViewModel @Inject constructor(
             Log.w(TAG, "Not a backup: ${e.javaClass.simpleName}")
             message.value = "This is not a Meel backup"
         }
+    }
+
+    fun restore(chosen: OpenedBackup, onDone: () -> Unit) = work {
+        backup.restore(chosen)
+        done.value = "Welcome back. Everything is restored."
+        onDone()
+    }
+
+    fun dropBackup() {
+        opened.value = null
     }
 
     private fun show(result: LoginResult, wrong: String, onDone: () -> Unit) {

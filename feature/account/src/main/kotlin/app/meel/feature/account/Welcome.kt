@@ -44,7 +44,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meel.core.data.OpenedBackup
 import app.meel.core.design.ButtonKind
+import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.Field
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
@@ -52,6 +54,9 @@ import app.meel.core.design.Page
 import app.meel.core.design.Panda
 import app.meel.core.design.PandaPose
 import app.meel.core.design.R
+import app.meel.core.model.Format
+import java.time.Instant
+import java.time.ZoneId
 
 internal const val SHORTEST_PASSWORD = 8
 
@@ -148,15 +153,33 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val password = rememberTextFieldState()
-    val picker = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.restore(it, password.text.toString(), onBack) }
+    val opened by model.opened.collectAsStateWithLifecycle()
+    val hasAppLock = model.profile.collectAsStateWithLifecycle().value?.hasAppLock == true
+    val picker = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.openBackup(it, password.text.toString()) }
     Page(title, onBack = onBack, bottom = {
         MeelButton("Choose backup file", { picker.launch(arrayOf("*/*")) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
     }) {
         Panda(PandaPose.WAVE, Modifier.width(150.dp).align(Alignment.CenterHorizontally))
-        Note("Enter the password you chose for the backup, then pick the file. It replaces what is on this phone.", Modifier.padding(vertical = 20.dp))
+        Note("Enter the password you chose for the backup, then pick the file. You see what it holds before anything is replaced.", Modifier.padding(vertical = 20.dp))
         Field(password, "Backup password", isPassword = true, autofill = ContentType.Password)
         Problem(message)
     }
+    opened?.let { backup ->
+        ConfirmDialog(
+            "Restore this backup?", summary(backup, hasAppLock), "Replace everything",
+            onConfirm = { model.restore(backup, onBack) }, onDismiss = model::dropBackup,
+        )
+    }
+}
+
+private fun summary(backup: OpenedBackup, hasAppLock: Boolean): String {
+    fun count(number: Int, one: String, many: String) = "${Format.count(number.toLong())} ${if (number == 1) one else many}"
+    val made = backup.createdAtMillis?.let { "Made on ${Format.date(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate())}." }
+        ?: "Its date was not saved."
+    val holds = "It holds ${count(backup.activities, "activity", "activities")}, ${count(backup.routes, "saved route", "saved routes")}, " +
+        "${count(backup.stepDays, "day", "days")} of steps and ${count(backup.zones, "privacy zone", "privacy zones")}."
+    val lock = " App lock will be off afterwards.".takeIf { hasAppLock || backup.hasAppLock }.orEmpty()
+    return "$made $holds\n\nEverything on this phone is replaced.$lock"
 }
 
 /** Shown once. Only hashes are kept, so nobody can show them again. */
