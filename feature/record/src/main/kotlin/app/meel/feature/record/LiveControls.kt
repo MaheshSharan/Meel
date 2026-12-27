@@ -3,9 +3,11 @@ package app.meel.feature.record
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +37,7 @@ import app.meel.core.design.Fades
 import app.meel.core.design.MeelButton
 import app.meel.core.design.R
 import app.meel.core.design.card
+import app.meel.core.design.holdable
 import app.meel.core.design.pressable
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
@@ -52,9 +55,14 @@ internal fun Controls(live: LiveRun, actions: LiveActions, modifier: Modifier = 
     }
     Column(modifier) {
         if (live.isPaused || live.isSaving) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MeelButton("Finish", { act { RecordingService.finish(context) } }, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_stop_fill, isBusy = live.isSaving)
-                MeelButton("Resume", { act { RecordingService.resume(context) } }, Modifier.weight(1f), icon = R.drawable.ic_play_fill, isEnabled = !live.isSaving)
+            // The longer label can wrap, and both buttons then grow together.
+            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+                // A second tap on Pause lands here, so finishing takes a hold.
+                MeelButton(
+                    "Hold to finish", { act { RecordingService.finish(context) } }, Modifier.weight(1f).fillMaxHeight(), ButtonKind.SECONDARY, R.drawable.ic_stop_fill,
+                    isBusy = live.isSaving, holdLabel = "Finish",
+                )
+                MeelButton("Resume", { act { RecordingService.resume(context) } }, Modifier.weight(1f).fillMaxHeight(), icon = R.drawable.ic_play_fill, isEnabled = !live.isSaving)
             }
         } else {
             MeelButton("Pause", { act { RecordingService.pause(context) } }, icon = R.drawable.ic_pause_fill)
@@ -89,14 +97,10 @@ internal fun TouchLock(onUnlock: () -> Unit) {
             },
         )
         Row(
-            Modifier.navigationBarsPadding().padding(bottom = 72.dp).card().combinedClickable(
-                onClick = {},
-                onLongClickLabel = "Unlock",
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onUnlock()
-                },
-            ).padding(horizontal = 28.dp, vertical = 18.dp),
+            Modifier.navigationBarsPadding().padding(bottom = 72.dp).holdable("Unlock") {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onUnlock()
+            }.card().padding(horizontal = 28.dp, vertical = 18.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_lock_open), null, Modifier.size(22.dp))

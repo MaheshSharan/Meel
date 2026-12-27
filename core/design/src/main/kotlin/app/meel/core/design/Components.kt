@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -93,6 +94,8 @@ fun MeelButton(
     @DrawableRes icon: Int? = null,
     isEnabled: Boolean = true,
     isBusy: Boolean = false,
+    /** When set, [onClick] needs a long press, and this names it for screen readers. */
+    holdLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val (fill, content) = when (kind) {
@@ -104,7 +107,7 @@ fun MeelButton(
     Row(
         modifier
             .fillMaxWidth()
-            .pressable(isActive, onClick)
+            .then(if (holdLabel == null) Modifier.pressable(isActive, onClick) else Modifier.holdable(holdLabel, isActive, onClick))
             .clip(MaterialTheme.shapes.large)
             .background(if (isEnabled) fill else SolidColor(colors.surfaceContainerHigh))
             .heightIn(min = 56.dp)
@@ -132,6 +135,17 @@ fun Modifier.pressable(isEnabled: Boolean = true, onClick: () -> Unit): Modifier
     val isPressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if (isPressed) 0.975f else 1f, label = "press")
     return scale(scale).clickable(interactions, null, isEnabled, role = Role.Button, onClick = onClick)
+}
+
+/** Acts on a long press only, for what a stray tap must not do. A tap does nothing. */
+@Composable
+fun Modifier.holdable(label: String, isEnabled: Boolean = true, onHold: () -> Unit): Modifier {
+    val interactions = remember { MutableInteractionSource() }
+    val isPressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (isPressed) 0.975f else 1f, label = "hold")
+    return scale(scale).combinedClickable(
+        interactions, null, isEnabled, role = Role.Button, onLongClickLabel = label, onLongClick = onHold, onClick = {},
+    )
 }
 
 @Composable
