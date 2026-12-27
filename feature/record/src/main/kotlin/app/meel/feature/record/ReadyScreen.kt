@@ -5,7 +5,9 @@ import android.content.Intent
 import android.location.LocationManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -39,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,9 +74,11 @@ import app.meel.core.model.ActivityType
 import app.meel.core.model.Position
 import app.meel.core.sensors.RecordingService
 import kotlinx.coroutines.delay
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private const val GOOD_ACCURACY_M = 12f
+private const val COUNTDOWN_MILLIS = 3_000L
 private const val SHEET_SHARE = 0.68f
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
@@ -84,13 +89,19 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
     val here by model.here.collectAsStateWithLifecycle()
     val way by model.way.collectAsStateWithLifecycle()
     var type by rememberSaveable { mutableStateOf(if (startsAsWalk) ActivityType.WALK else ActivityType.RUN) }
-    var isCounting by rememberSaveable { mutableStateOf(false) }
+    // When the countdown ends, in time since boot. Zero while there is none.
+    var beginsAt by rememberSaveable { mutableLongStateOf(0L) }
     var isLocationOn by remember { mutableStateOf(true) }
     var isSavingPower by remember { mutableStateOf(false) }
     var isOnlyRough by remember { mutableStateOf(false) }
     val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
         model.onPermission(it)
         isOnlyRough = !it && context.has(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+    // The service starts with the countdown, so locking the phone during it does not stop the start.
+    fun countDown() {
+        beginsAt = SystemClock.elapsedRealtime() + COUNTDOWN_MILLIS
+        RecordingService.start(context, type, model.draft.value.toPlan(model.units.value), beginsAt)
     }
     // Asked on the first start. Recording works without them, only steps and the lock screen card need them.
     val extras = rememberPermission(
@@ -99,7 +110,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         },
         opensSettings = false,
-    ) { isCounting = true }
+    ) { countDown() }
 
     LifecycleResumeEffect(Unit) {
         isLocationOn = context.getSystemService(LocationManager::class.java).isLocationEnabled
@@ -119,14 +130,20 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
             }
             else -> {
                 if (isSavingPower) PowerWarning()
-                StartForm(model, here?.accuracyM, type, { type = it }) { if (extras.isGranted) isCounting = true else extras.ask() }
+                StartForm(model, here?.accuracyM, type, { type = it }) { if (extras.isGranted) countDown() else extras.ask() }
             }
         }
     }
-    if (isCounting) {
-        Countdown(type) {
-            isCounting = false
-            RecordingService.start(context, type, model.draft.value.toPlan(model.units.value))
+    if (beginsAt > 0) {
+        BackHandler {
+            // Once the countdown is over there is nothing to call off, and the live screen is about to open.
+            if (SystemClock.elapsedRealtime() < beginsAt) {
+                RecordingService.cancelStart(context)
+                beginsAt = 0
+            }
+        }
+        Countdown(type, beginsAt, onSkip = { RecordingService.startNow(context) }) {
+            beginsAt = 0
             onStarted()
         }
     }
@@ -218,17 +235,22 @@ private fun GpsLine(accuracyM: Float?, modifier: Modifier) {
 
 /** Three seconds to put the phone away. A tap skips the wait. */
 @Composable
-private fun Countdown(type: ActivityType, onDone: () -> Unit) {
-    var left by remember { mutableStateOf(3) }
-    LaunchedEffect(Unit) {
-        while (left > 0) {
-            delay(1_000)
-            left--
+private fun Countdown(type: ActivityType, endsAtElapsed: Long, onSkip: () -> Unit, onDone: () -> Unit) {
+    fun millisLeft() = endsAtElapsed - SystemClock.elapsedRealtime()
+    var left by remember { mutableIntStateOf(ceil(millisLeft() / 1_000.0).toInt()) }
+    var isSkipped by remember { mutableStateOf(false) }
+    LaunchedEffect(isSkipped) {
+        while (!isSkipped && millisLeft() > 0) {
+            left = ceil(millisLeft() / 1_000.0).toInt()
+            delay((millisLeft() - 1) % 1_000 + 1)
         }
         onDone()
     }
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pressable { left = 0 },
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pressable {
+            onSkip()
+            isSkipped = true
+        },
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
         Panda(if (type == ActivityType.RUN) PandaPose.RUN else PandaPose.WALK, Modifier.width(240.dp).glow())

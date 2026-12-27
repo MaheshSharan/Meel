@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import javax.inject.Inject
@@ -75,6 +76,10 @@ class RecordingService : LifecycleService() {
     private class Run {
         var job: Job? = null
         val whenRestored = CompletableDeferred<Unit>()
+        /** Completed once the countdown before a start is over. */
+        val countedDown = CompletableDeferred<Unit>()
+        /** When the countdown ends, in time since boot. Zero for a run that had none. */
+        var beginsAtElapsed = 0L
         val pending = mutableListOf<Fix>()
         val pendingHeart = mutableListOf<HeartSample>()
         var session: JournalSession? = null
@@ -116,7 +121,12 @@ class RecordingService : LifecycleService() {
             else -> RunPhase.NONE
         }
         when (stepFor(command, phase)) {
-            ServiceStep.IGNORE -> return START_STICKY
+            ServiceStep.IGNORE -> {
+                if (phase != RunPhase.NONE) return START_STICKY
+                // Nothing was counting down, so this intent must not leave a service behind.
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
             ServiceStep.END -> {
                 // Saving or deleting what was recorded needs no location, so it works without the permission.
                 if (phase == RunPhase.NONE) enterForeground()
@@ -134,6 +144,7 @@ class RecordingService : LifecycleService() {
                     return START_NOT_STICKY
                 }
                 val next = Run()
+                if (command == ServiceCommand.START) next.beginsAtElapsed = intent?.getLongExtra(EXTRA_AT, 0) ?: 0
                 run = next
                 next.job = lifecycleScope.launch {
                     ending?.join()
@@ -144,6 +155,8 @@ class RecordingService : LifecycleService() {
         }
         val current = run ?: return START_STICKY
         when (command) {
+            ServiceCommand.GO -> current.countedDown.complete(Unit)
+            ServiceCommand.CANCEL -> callOff(current, intent?.getLongExtra(EXTRA_AT, 0) ?: 0)
             ServiceCommand.PAUSE -> lifecycleScope.launch { current.whenRestored.await(); setRunning(current, false) }
             ServiceCommand.RESUME -> lifecycleScope.launch { current.whenRestored.await(); setRunning(current, true) }
             ServiceCommand.LAP -> {
@@ -160,9 +173,39 @@ class RecordingService : LifecycleService() {
         super.onDestroy()
     }
 
+    /**
+     * Takes back a start that was called off during its countdown. It goes by the time of that tap, because on a busy
+     * phone it can arrive after the run has begun. Only what this start wrote is deleted.
+     */
+    private fun callOff(starting: Run, tappedElapsed: Long) {
+        if (tappedElapsed >= starting.beginsAtElapsed) return
+        starting.job?.cancel()
+        lifecycleScope.launch {
+            starting.job?.join()
+            starting.session?.let { journal.discard(it.id) }
+            // A new start may have come meanwhile.
+            if (run !== starting) return@launch
+            releaseWakeLock()
+            // A save that is still going stops the service itself, if its run counts as the latest again.
+            if (ending?.isActive == true) run = ended else leave()
+        }
+    }
+
+    /** The service is up from the tap on Start, because Android may refuse to start it once the phone is locked. */
+    private suspend fun countDown(run: Run) {
+        val left = run.beginsAtElapsed - SystemClock.elapsedRealtime()
+        if (left > 0) {
+            // A phone locked at once may sleep, which would hold the countdown up.
+            wakeLock.acquire(left + 1.minutes.inWholeMilliseconds)
+            withTimeoutOrNull(left) { run.countedDown.await() }
+        }
+        run.countedDown.complete(Unit)
+    }
+
     private suspend fun record(run: Run, intent: Intent?) = coroutineScope {
-        val me = account.current()
         val isNew = intent?.action == ServiceCommand.START.action
+        if (isNew) countDown(run)
+        val me = account.current()
         var unfinished = journal.unfinished()
         if (unfinished == null && !isNew || me == null) {
             leave()
@@ -476,11 +519,20 @@ class RecordingService : LifecycleService() {
             mutableFinished.value = null
         }
 
-        /** Call from a visible screen: Android allows location services to start only from there. */
-        fun start(context: Context, type: ActivityType, plan: Plan) = send(context, ServiceCommand.START) {
+        /**
+         * Call from a visible screen: Android allows location services to start only from there. The activity begins
+         * at [beginsAtElapsed], in time since boot.
+         */
+        fun start(context: Context, type: ActivityType, plan: Plan, beginsAtElapsed: Long) = send(context, ServiceCommand.START) {
+            putExtra(EXTRA_AT, beginsAtElapsed)
             putExtra(EXTRA_WALK, type == ActivityType.WALK)
             putExtra(EXTRA_PLAN, plan.toJson())
         }
+
+        /** Begins now instead of at the end of the countdown. */
+        fun startNow(context: Context) = send(context, ServiceCommand.GO)
+
+        fun cancelStart(context: Context) = SystemClock.elapsedRealtime().let { at -> send(context, ServiceCommand.CANCEL) { putExtra(EXTRA_AT, at) } }
 
         fun pause(context: Context) = send(context, ServiceCommand.PAUSE)
 
