@@ -4,6 +4,7 @@ plugins {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     api(project(":core:model"))
     implementation(project(":core:design"))
     implementation(libs.androidx.lifecycle.runtime.compose)

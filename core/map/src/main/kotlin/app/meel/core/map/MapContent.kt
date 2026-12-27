@@ -8,6 +8,7 @@ import app.meel.core.model.MapSource
 import app.meel.core.model.Position
 import app.meel.core.model.TrackPoint
 import app.meel.core.model.Units
+import kotlin.math.ceil
 
 /** Which map to draw. Set once for the whole app. */
 @Immutable
@@ -46,10 +47,12 @@ data class MapContent(
 const val PACE_STEPS = 5
 private const val PACE_WINDOW = 7
 
-/** A label at every whole kilometre or mile. Long routes get one every 2, 5 or 10, so they stay readable. */
+private const val MOST_MARKS = 12
+
+/** A label at every whole kilometre or mile. Long routes get fewer, evenly spaced, so they stay readable and few. */
 fun distanceMarks(points: List<TrackPoint>, units: Units): List<MapMark> {
     val total = (points.lastOrNull()?.distanceM ?: return emptyList()) / units.splitM
-    val step = listOf(1, 2, 5, 10, 20).firstOrNull { total / it <= 12 } ?: 50
+    val step = listOf(1, 2, 5, 10, 20).firstOrNull { total / it <= MOST_MARKS } ?: (50 * ceil(total / (50 * MOST_MARKS)).toInt().coerceAtLeast(1))
     val marks = mutableListOf<MapMark>()
     var next = step
     for (point in points) {

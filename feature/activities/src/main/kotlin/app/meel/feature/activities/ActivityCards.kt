@@ -42,6 +42,9 @@ import kotlin.math.roundToInt
 
 private const val MATCHES_SHOWN = 5
 
+/** The page draws every row at once, so a list without end has to stop somewhere. */
+private const val LAPS_SHOWN = 200
+
 /** Meelo's comment: a best, a finished distance, or an honest word when nobody moved. */
 @Composable
 internal fun Praise(state: ActivityState, isFresh: Boolean) {
@@ -79,10 +82,11 @@ internal fun Laps(laps: List<Lap>) = MeelCard {
     CardTitle("Laps")
     // Newest first, so the lap before this one is the next in the list.
     val newestFirst = laps.asReversed()
-    newestFirst.forEachIndexed { i, lap ->
+    newestFirst.take(LAPS_SHOWN).forEachIndexed { i, lap ->
         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LapRow(lap, newestFirst.getOrNull(i + 1))
     }
+    if (laps.size > LAPS_SHOWN) Note("The latest $LAPS_SHOWN of ${Format.count(laps.size.toLong())} laps are shown.", Modifier.padding(top = 8.dp))
 }
 
 /** This time against the other times on the same way. */

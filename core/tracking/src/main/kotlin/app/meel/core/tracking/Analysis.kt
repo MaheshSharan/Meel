@@ -1,5 +1,6 @@
 package app.meel.core.tracking
 
+import kotlin.math.ceil
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Fix
 import app.meel.core.model.RunEvent
@@ -33,6 +34,9 @@ class FinishedRun(val snapshot: RunSnapshot, val steps: Long?)
 object Analysis {
     /** Distances with a personal best, in metres. */
     val BEST_DISTANCES = listOf(400, 1_000, 1_609, 3_000, 5_000, 10_000, 21_097, 42_195)
+
+    /** More split rows than this would be too many to draw, or to read. */
+    private const val MOST_SPLITS = 200
 
     /** Shorter than this is GPS noise, not a route. */
     private const val LEAST_ROUTE_M = 25.0
@@ -68,6 +72,9 @@ object Analysis {
             fix.copy(stepCounter = this[ahead].stepCounter ?: fix.stepCounter)
         }
     }
+
+    /** What one split covers: one [unitM], or several on a way so long that there would be too many rows. */
+    fun splitLength(distanceM: Double, unitM: Double) = unitM * ceil(distanceM / unitM / MOST_SPLITS).coerceAtLeast(1.0)
 
     fun splits(points: List<TrackPoint>, splitM: Double): List<Split> {
         val result = mutableListOf<Split>()
