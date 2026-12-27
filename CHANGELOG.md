@@ -2,6 +2,37 @@
 
 All notable changes to Meel. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Screens for This week and for your streak, with a calendar and milestones.
+- Charts you can touch or slide across to read any hour or day.
+- One permissions step at setup, and a Permissions page under Account.
+- Building shapes on the open maps, where OpenStreetMap has few.
+- Sharp satellite pictures with your own free ArcGIS key.
+- The running lap and how each lap compared, the voice saying when a run pauses, and a warning when location settings are weak.
+- An open source licenses screen, and Meel's own license, GPL 3.0.
+
+### Changed
+
+- New design for Home, Steps, Activity, activity details, Progress and Account.
+- Run and Walk are the only two ways to start from Home.
+- Each tab keeps its place when you switch between them.
+- Laps are listed newest first, without fractions of a second.
+- Run numbers are grouped into summary, steps and effort.
+- Route lines sit under street names and grow as you zoom in.
+
+### Fixed
+
+- Saving a backup asks for the password twice.
+- Editing an activity no longer rounds values you did not change, and saving twice no longer adds it twice.
+- Opening Goals no longer changes the saved weight.
+- The Health Connect privacy page opens without signing in.
+- Intro pages no longer advance on their own.
+
 ## [0.2.2] - 2026-12-25
 
 ### Added
