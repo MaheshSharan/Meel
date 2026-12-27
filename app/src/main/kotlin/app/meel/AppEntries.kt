@@ -35,6 +35,8 @@ internal fun appEntries(nav: TabNavigation, openReady: (isWalk: Boolean) -> Unit
     entry<ReadyKey> { key ->
         ReadyScreen(key.isWalk, nav::back, {
             onStarted()
+            // It may sit on another tab's stack, which going home does not clear.
+            nav.remove(key)
             nav.goHome()
             nav.open(LiveKey)
         })
