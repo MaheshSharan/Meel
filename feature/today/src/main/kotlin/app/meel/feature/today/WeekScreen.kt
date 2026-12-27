@@ -35,9 +35,11 @@ internal fun WeekPage(state: WeekState, onBack: () -> Unit, onOpen: (Long) -> Un
         )
         Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp)) {
             WeekGoal(state, days, back, onGoal)
-            WeekChart(state, days, back)
-            WeekNumbers(state, days, back)
-            if (back == 0 && days.all { it.activities.isEmpty() }) {
+            val isQuiet = days.all { it.activities.isEmpty() }
+            if (!isQuiet) {
+                WeekChart(state, days, back)
+                WeekNumbers(state, days, back)
+            } else if (back == 0) {
                 EmptyState(PandaPose.WALK, "No outings yet this week", "A short walk already counts.", action = "Start a walk", onAction = { onStart(true) })
             }
             DayByDay(state, days, onOpen)

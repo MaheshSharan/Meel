@@ -80,7 +80,7 @@ internal fun WeekNumbers(state: WeekState, days: List<WeekDay>, back: Int) {
             { MetricCard(R.drawable.ic_path, "${activities.size}", "Activities", Modifier.weight(1f)) },
             { MetricCard(R.drawable.ic_timer, Format.hoursMinutes(activities.sumOf { it.movingMillis }), "Moving time", Modifier.weight(1f)) },
             { MetricCard(R.drawable.ic_footprints, Format.count(days.sumOf { it.steps }), "Steps", Modifier.weight(1f)) },
-            { MetricCard(R.drawable.ic_trend_up, signed, "Against the week before", Modifier.weight(1f), Format.distanceUnit(units)) },
+            { MetricCard(R.drawable.ic_trend_up, signed, "Vs week before", Modifier.weight(1f), Format.distanceUnit(units)) },
         ),
     )
 }

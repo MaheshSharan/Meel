@@ -34,7 +34,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-/** A month. A filled circle is the step goal, a figure under the number is a run or walk. */
+/** A month. A filled circle is the step goal, a figure is a run or walk, and a faint fill marks a day that counts without the goal. */
 @Composable
 internal fun StreakCalendar(state: StreakState, month: YearMonth, picked: LocalDate, onPick: (LocalDate) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
@@ -81,7 +81,13 @@ private fun DayCell(state: StreakState, day: LocalDate, isPicked: Boolean, modif
         Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 44.dp).size(44.dp).clip(CircleShape).background(if (isGoal) colors.tertiary else Color.Transparent)
+            Modifier.widthIn(max = 44.dp).size(44.dp).clip(CircleShape).background(
+                when {
+                    isGoal -> colors.tertiary
+                    hasActivity -> colors.tertiary.copy(alpha = 0.22f)
+                    else -> Color.Transparent
+                },
+            )
                 .border(2.dp, if (isPicked) colors.onSurface else Color.Transparent, CircleShape),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
