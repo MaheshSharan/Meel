@@ -15,8 +15,9 @@ internal val components = listOf(
     Component("Phosphor icons", "MIT", listOf(R.raw.license_phosphor)),
     Component("Mona Sans", "SIL Open Font License 1.1, © GitHub", listOf(R.raw.license_mona_sans)),
     Component(
+        "Apache 2.0 libraries",
         "AndroidX and Jetpack Compose, Kotlin and kotlinx, Dagger and Hilt, Guava, Gson, OkHttp, Okio, Timber, javax and Jakarta Inject, JSpecify, JSR-305, Error Prone and J2ObjC annotations",
-        "Apache License 2.0", listOf(R.raw.license_apache_2),
+        listOf(R.raw.license_apache_2),
     ),
     Component("Google Play services and Google ID", "Not open source. Android Software Development Kit License: developer.android.com/studio/terms"),
 )
