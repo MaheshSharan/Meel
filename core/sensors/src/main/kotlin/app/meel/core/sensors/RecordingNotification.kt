@@ -20,11 +20,11 @@ import java.time.Duration
 
 private const val CHANNEL = "recording"
 
-internal enum class NotificationAction(val command: String, @StringRes val label: Int) {
-    PAUSE(RecordingService.ACTION_PAUSE, R.string.recording_pause),
-    RESUME(RecordingService.ACTION_RESUME, R.string.recording_resume),
-    LAP(RecordingService.ACTION_LAP, R.string.recording_lap),
-    FINISH(RecordingService.ACTION_FINISH, R.string.recording_finish),
+internal enum class NotificationAction(val command: ServiceCommand, @StringRes val label: Int) {
+    PAUSE(ServiceCommand.PAUSE, R.string.recording_pause),
+    RESUME(ServiceCommand.RESUME, R.string.recording_resume),
+    LAP(ServiceCommand.LAP, R.string.recording_lap),
+    FINISH(ServiceCommand.FINISH, R.string.recording_finish),
 }
 
 /** Finishing takes a pause first, so a stray tap cannot end a run. While it is read back or saved there is nothing to press. */
@@ -35,7 +35,7 @@ internal fun actionsFor(live: LiveRun?): List<NotificationAction> = when {
 }
 
 /** The card on the lock screen and in the shade. Android 17 shows its three numbers large, older versions as text. */
-internal class RecordingNotification(private val context: Context, private val command: (String) -> PendingIntent) {
+internal class RecordingNotification(private val context: Context, private val command: (ServiceCommand) -> PendingIntent) {
     private val manager = NotificationManagerCompat.from(context)
 
     fun ongoing(live: LiveRun?): Notification {
@@ -68,7 +68,7 @@ internal class RecordingNotification(private val context: Context, private val c
             .setContentTitle(context.getString(R.string.recording_interrupted))
             .setContentText(context.getString(R.string.recording_tap_to_resume))
             // Without the permission a resume from here would be refused again. The app asks for it first.
-            .setContentIntent(if (canLocate) command(RecordingService.ACTION_RESUME) else openApp())
+            .setContentIntent(if (canLocate) command(ServiceCommand.RESUME) else openApp())
             .setAutoCancel(true)
             .build(),
     )

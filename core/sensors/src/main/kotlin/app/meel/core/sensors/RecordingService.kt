@@ -67,23 +67,29 @@ class RecordingService : LifecycleService() {
     private val voice by lazy { Voice(this) }
     private val coach by lazy { RunCoach(this, voice) }
     private val notification by lazy { RecordingNotification(this, ::command) }
-    private val pending = mutableListOf<Fix>()
-    private val pendingHeart = mutableListOf<HeartSample>()
-    private val whenRestored = CompletableDeferred<Unit>()
-    private var recording: Job? = null
+    /** One run's own state, so that nothing carries over to the next run of the same service instance. */
+    private class Run {
+        var job: Job? = null
+        val whenRestored = CompletableDeferred<Unit>()
+        val pending = mutableListOf<Fix>()
+        val pendingHeart = mutableListOf<HeartSample>()
+        var session: JournalSession? = null
+        var engine: RunEngine? = null
+        var stepsBefore = 0L
+        var stepsFrom: Long? = null
+        var intervals: IntervalClock? = null
+        var guide: RouteGuide? = null
+    }
+
+    /** The latest run, null before the first. */
+    private var run: Run? = null
     private var ending: Job? = null
-    /** The [recording] that [ending] belongs to, null for one from before a kill. */
-    private var ended: Job? = null
+    /** The [run] that [ending] belongs to, null for one from before a kill. */
+    private var ended: Run? = null
     /** Android ignores a stop with this id when a newer command is already on its way. */
     private var lastStartId = 0
-    private var session: JournalSession? = null
-    private var engine: RunEngine? = null
     private var profile: Profile? = null
     private var stepCounter: Long? = null
-    private var stepsBefore = 0L
-    private var stepsFrom: Long? = null
-    private var intervals: IntervalClock? = null
-    private var guide: RouteGuide? = null
 
     /** When the recording was last running, also with no GPS. */
     private val alive by lazy { getSharedPreferences("recording", MODE_PRIVATE) }
@@ -91,34 +97,48 @@ class RecordingService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         lastStartId = startId
-        val isEnding = intent?.action == ACTION_FINISH || intent?.action == ACTION_DISCARD
-        // After a kill any command can arrive first, so each one makes sure the recording is up again.
-        if (recording == null) {
-            // Approximate location is enough for Android to allow the service, but not to measure a route.
-            val isForeground = enterForeground() && canLocate()
-            // Saving or deleting what was recorded needs no location, so it works without the permission.
-            if (!isEnding) {
-                if (!isForeground) {
+        val command = ServiceCommand.of(intent?.action)
+        val phase = when {
+            ending?.isActive == true && ended === run -> RunPhase.ENDING
+            run?.job?.isActive == true -> RunPhase.RECORDING
+            else -> RunPhase.NONE
+        }
+        when (stepFor(command, phase)) {
+            ServiceStep.IGNORE -> return START_STICKY
+            ServiceStep.END -> {
+                // Saving or deleting what was recorded needs no location, so it works without the permission.
+                if (phase == RunPhase.NONE) enterForeground()
+                finish(isKept = command == ServiceCommand.FINISH)
+                return START_STICKY
+            }
+            ServiceStep.BEGIN -> {
+                // Approximate location is enough for Android to allow the service, but not to measure a route.
+                if (!(enterForeground() && canLocate())) {
+                    if (command == ServiceCommand.START) notification.tellNotStarted() else notification.askToResume(canLocate())
+                    // A save that is still going keeps the service, and stops it when done.
+                    if (ending?.isActive == true) return START_STICKY
                     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                    if (intent?.action == ACTION_START) notification.tellNotStarted() else notification.askToResume(canLocate())
                     stopSelf(lastStartId)
                     return START_NOT_STICKY
                 }
-                recording = lifecycleScope.launch {
+                val next = Run()
+                run = next
+                next.job = lifecycleScope.launch {
                     ending?.join()
-                    record(intent)
+                    record(next, intent)
                 }
             }
+            ServiceStep.FORWARD -> Unit
         }
-        when (intent?.action) {
-            ACTION_PAUSE -> lifecycleScope.launch { whenRestored.await(); setRunning(false) }
-            ACTION_RESUME -> lifecycleScope.launch { whenRestored.await(); setRunning(true) }
-            ACTION_LAP -> {
-                val at = intent.getLongExtra(EXTRA_AT, System.currentTimeMillis())
-                lifecycleScope.launch { whenRestored.await(); addLap(at, isSpoken = true) }
+        val current = run ?: return START_STICKY
+        when (command) {
+            ServiceCommand.PAUSE -> lifecycleScope.launch { current.whenRestored.await(); setRunning(current, false) }
+            ServiceCommand.RESUME -> lifecycleScope.launch { current.whenRestored.await(); setRunning(current, true) }
+            ServiceCommand.LAP -> {
+                val at = intent?.getLongExtra(EXTRA_AT, System.currentTimeMillis()) ?: System.currentTimeMillis()
+                lifecycleScope.launch { current.whenRestored.await(); addLap(current, at, isSpoken = true) }
             }
-            ACTION_FINISH -> finish(isKept = true)
-            ACTION_DISCARD -> finish(isKept = false)
+            else -> Unit
         }
         return START_STICKY
     }
@@ -128,9 +148,9 @@ class RecordingService : LifecycleService() {
         super.onDestroy()
     }
 
-    private suspend fun record(intent: Intent?) = coroutineScope {
+    private suspend fun record(run: Run, intent: Intent?) = coroutineScope {
         val me = account.current()
-        val isNew = intent?.action == ACTION_START
+        val isNew = intent?.action == ServiceCommand.START.action
         var unfinished = journal.unfinished()
         if (unfinished == null && !isNew || me == null) {
             leave()
@@ -151,32 +171,32 @@ class RecordingService : LifecycleService() {
                 hasAutoPause = usesAutoPause(me, plan),
             ).also { journal.start(it) }
         }
-        session = current
-        restore(current, me, isNew)
+        run.session = current
+        restore(run, current, me, isNew)
         if (isNew) {
             if (me.hasVoice) voice.say("Let's go")
-            setRunning(true, at = current.id)
+            setRunning(run, true, at = current.id)
         }
-        whenRestored.complete(Unit)
+        run.whenRestored.complete(Unit)
         launch { account.profile.collect { if (it != null) profile = it } }
         followSteps()
-        followHeart()
-        keepTime(current.id)
+        followHeart(run)
+        keepTime(run, current.id)
         location.positions.collect { position ->
             val fix = position.toFix(stepCounter)
             if (state.value?.isPaused == false) {
-                engine?.add(fix)
-                pending += fix
+                run.engine?.add(fix)
+                run.pending += fix
                 // Walking to a shop during a pause is not leaving the route.
-                guide?.update(Position(fix.latitude, fix.longitude), fix.accuracyM)
+                run.guide?.update(Position(fix.latitude, fix.longitude), fix.accuracyM)
             }
-            publish(fix)
+            publish(run, fix)
         }
     }
 
     private fun aliveSteps() = alive.getLong(KEY_STEPS, -1).takeIf { it >= 0 }
 
-    private suspend fun restore(current: JournalSession, me: Profile, isNew: Boolean) {
+    private suspend fun restore(run: Run, current: JournalSession, me: Profile, isNew: Boolean) {
         var events = if (isNew) emptyList() else journal.begunEvents(current.id)
         val fixes = journal.fixes(current.id)
         if (!isNew) {
@@ -188,16 +208,16 @@ class RecordingService : LifecycleService() {
             }
         }
         val restored = RunEngine.replay(current.type, current.hasAutoPause, events, fixes)
-        engine = restored
+        run.engine = restored
         val now = restored.snapshot(System.currentTimeMillis())
-        intervals = current.plan.intervals?.let(::IntervalClock)?.apply { now.points.forEach { advance(it.movingMillis, it.distanceM) } }
+        run.intervals = current.plan.intervals?.let(::IntervalClock)?.apply { now.points.forEach { advance(it.movingMillis, it.distanceM) } }
         coach.begin(now, me.units, current.plan)
         val way = current.plan.routeId?.let { routes.way(it) }.orEmpty()
-        guide = way.takeIf { it.isNotEmpty() }?.let(::RouteGuide)
+        run.guide = way.takeIf { it.isNotEmpty() }?.let(::RouteGuide)
         events.zipWithNext { from, to ->
-            if (from.isRunning && from.stepCounter != null && to.stepCounter != null) stepsBefore += to.stepCounter!! - from.stepCounter!!
+            if (from.isRunning && from.stepCounter != null && to.stepCounter != null) run.stepsBefore += to.stepCounter!! - from.stepCounter!!
         }
-        stepsFrom = events.lastOrNull()?.takeIf { it.isRunning }?.stepCounter
+        run.stepsFrom = events.lastOrNull()?.takeIf { it.isRunning }?.stepCounter
         mutableState.value = LiveRun(
             current.type, current.plan, me.units, isPaused = events.lastOrNull()?.isRunning == false, laps = journal.laps(current.id), route = way,
         )
@@ -217,7 +237,7 @@ class RecordingService : LifecycleService() {
     }
 
     /** Only when the person has picked a sensor. A lost or refused connection never disturbs the recording. */
-    private fun CoroutineScope.followHeart() {
+    private fun CoroutineScope.followHeart(run: Run) {
         launch {
             account.profile.map { it?.heartSensor }.distinctUntilChanged().collectLatest { address ->
                 mutableState.value = state.value?.copy(heart = null)
@@ -225,7 +245,7 @@ class RecordingService : LifecycleService() {
                 heartSensor.readings(address).collect { bpm ->
                     val live = state.value ?: return@collect
                     mutableState.value = live.copy(heart = bpm)
-                    if (bpm != null && !live.isPaused) pendingHeart += HeartSample(System.currentTimeMillis(), bpm)
+                    if (bpm != null && !live.isPaused) run.pendingHeart += HeartSample(System.currentTimeMillis(), bpm)
                 }
             }
         }
@@ -234,14 +254,14 @@ class RecordingService : LifecycleService() {
     /** Standing still is part of a rest between intervals, so the clock must not stop there. */
     private fun usesAutoPause(me: Profile, plan: Plan) = me.hasAutoPause && plan.intervals == null
 
-    private fun CoroutineScope.keepTime(sessionId: Long) {
+    private fun CoroutineScope.keepTime(run: Run, sessionId: Long) {
         launch {
             var tick = 0
             while (true) {
-                publish()
+                publish(run)
                 if (tick % 2 == 0) notification.show(state.value)
                 if (tick % 5 == 4) {
-                    flush(sessionId)
+                    flush(run, sessionId)
                     alive.edit().putLong(KEY_ALIVE, System.currentTimeMillis()).putLong(KEY_STEPS, stepCounter ?: -1).apply()
                 }
                 tick++
@@ -250,26 +270,28 @@ class RecordingService : LifecycleService() {
         }
     }
 
-    private fun publish(fix: Fix? = null) {
-        val now = engine?.snapshot(System.currentTimeMillis()) ?: return
+    private fun publish(run: Run, fix: Fix? = null) {
+        val now = run.engine?.snapshot(System.currentTimeMillis()) ?: return
         val live = state.value ?: return
         val counter = stepCounter
-        val from = stepsFrom
+        val from = run.stepsFrom
         val current = if (counter != null && from != null && !live.isPaused) (counter - from).coerceAtLeast(0) else 0
         mutableState.value = live.copy(
             snapshot = now, snapshotAt = SystemClock.elapsedRealtime(), here = fix ?: live.here, accuracyM = fix?.accuracyM ?: live.accuracyM,
-            steps = if (counter == null) null else stepsBefore + current,
-            stage = intervals?.advance(now.movingMillis, now.distanceM), routeState = guide?.state,
+            steps = if (counter == null) null else run.stepsBefore + current,
+            stage = run.intervals?.advance(now.movingMillis, now.distanceM), routeState = run.guide?.state,
         )
         val me = profile ?: return
         val isNewSplit = coach.follow(state.value ?: return, me.hasVoice)
-        if (isNewSplit && me.hasAutoLap) lifecycleScope.launch { addLap(System.currentTimeMillis(), isSpoken = false) }
+        if (isNewSplit && me.hasAutoLap) lifecycleScope.launch { addLap(run, System.currentTimeMillis(), isSpoken = false) }
     }
 
-    private suspend fun addLap(atMillis: Long, isSpoken: Boolean) {
-        val current = session ?: return
+    private suspend fun addLap(run: Run, atMillis: Long, isSpoken: Boolean) {
+        // A tap for a run that has been replaced since.
+        if (run !== this.run) return
+        val current = run.session ?: return
         val live = state.value ?: return
-        val now = engine?.snapshot(atMillis) ?: return
+        val now = run.engine?.snapshot(atMillis) ?: return
         if (live.isPaused || live.isSaving) return
         val last = live.laps.lastOrNull()
         val lap = Lap((last?.number ?: 0) + 1, now.movingMillis, now.movingMillis - (last?.totalMillis ?: 0), now.distanceM)
@@ -280,55 +302,59 @@ class RecordingService : LifecycleService() {
         if (profile?.hasVoice == true) voice.say("Lap ${lap.number}, ${Format.spokenDuration(lap.lapMillis)}")
     }
 
-    private suspend fun setRunning(isRunning: Boolean, at: Long = System.currentTimeMillis()) {
-        val current = session ?: return
+    private suspend fun setRunning(run: Run, isRunning: Boolean, at: Long = System.currentTimeMillis()) {
+        if (run !== this.run) return
+        val current = run.session ?: return
         val live = state.value ?: return
         // A button tapped just before the save began must not add to the log.
         if (live.isSaving || live.isPaused == !isRunning && at != current.id) return
         val event = RunEvent(at, isRunning, stepCounter ?: stepSensor.read())
-        engine?.apply(event)
-        val from = stepsFrom
+        run.engine?.apply(event)
+        val from = run.stepsFrom
         val counter = event.stepCounter
-        if (!isRunning && from != null && counter != null) stepsBefore += (counter - from).coerceAtLeast(0)
-        stepsFrom = counter.takeIf { isRunning }
+        if (!isRunning && from != null && counter != null) run.stepsBefore += (counter - from).coerceAtLeast(0)
+        run.stepsFrom = counter.takeIf { isRunning }
         // Before the write suspends, so no tick in between takes this for an automatic resume.
         mutableState.value = state.value?.copy(isPaused = !isRunning)
         journal.append(current.id, event)
-        publish()
+        publish(run)
         notification.show(state.value)
         // The start has its own greeting.
         if (at != current.id && profile?.hasVoice == true) voice.say(if (isRunning) "Resumed" else "Paused")
     }
 
-    private suspend fun flush(sessionId: Long) {
-        val fixes = pending.toList()
+    private suspend fun flush(run: Run, sessionId: Long) {
+        val fixes = run.pending.toList()
         if (fixes.isNotEmpty()) journal.append(sessionId, fixes)
-        pending.subList(0, fixes.size).clear()
-        val beats = pendingHeart.toList()
+        run.pending.subList(0, fixes.size).clear()
+        val beats = run.pendingHeart.toList()
         if (beats.isNotEmpty()) journal.appendHeart(sessionId, beats)
-        pendingHeart.subList(0, beats.size).clear()
+        run.pendingHeart.subList(0, beats.size).clear()
     }
 
     private fun finish(isKept: Boolean) {
-        if (ending?.isActive == true && recording === ended) return // a second tap
         val wasLive = state.value != null
         mutableState.value = state.value?.copy(isSaving = true)
         if (wasLive) notification.show(state.value) // takes the buttons away at once
-        val own = recording
+        // A run that is over keeps nothing to save here; the journal says what is left.
+        val own = run?.takeIf { it.job?.isActive == true }
+        run = own
         ended = own
+        val before = ending
         ending = lifecycleScope.launch {
             withContext(NonCancellable) {
-                own?.cancelAndJoin()
-                val current = session ?: journal.unfinished()
+                own?.job?.cancelAndJoin()
+                before?.join()
+                val current = own?.session ?: journal.unfinished()
                 if (current != null && isKept) {
-                    flush(current.id)
+                    own?.let { flush(it, current.id) }
                     val id = save(current, wasLive)
-                    if (recording === own) mutableFinished.value = id
+                    if (run === own) mutableFinished.value = id
                 } else if (current != null) {
                     journal.discard(current.id)
                 }
-                // A new recording may have been started while an interrupted one was being saved.
-                if (recording === own) leave()
+                // A new recording may have been started while this one was being saved.
+                if (run === own) leave()
             }
         }
     }
@@ -365,20 +391,14 @@ class RecordingService : LifecycleService() {
         false
     }
 
-    private fun command(action: String): PendingIntent = PendingIntent.getForegroundService(
-        this, 0, Intent(this, RecordingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+    private fun command(command: ServiceCommand): PendingIntent = PendingIntent.getForegroundService(
+        this, 0, Intent(this, RecordingService::class.java).setAction(command.action), PendingIntent.FLAG_IMMUTABLE,
     )
 
     private fun canLocate() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     companion object {
         private const val TAG = "RecordingService"
-        private const val ACTION_START = "app.meel.START"
-        internal const val ACTION_PAUSE = "app.meel.PAUSE"
-        internal const val ACTION_RESUME = "app.meel.RESUME"
-        internal const val ACTION_LAP = "app.meel.LAP"
-        internal const val ACTION_FINISH = "app.meel.FINISH"
-        private const val ACTION_DISCARD = "app.meel.DISCARD"
         /** Names the screen MainActivity should show. */
         const val EXTRA_OPEN = "open"
         const val OPEN_LIVE = "live"
@@ -402,28 +422,28 @@ class RecordingService : LifecycleService() {
         }
 
         /** Call from a visible screen: Android allows location services to start only from there. */
-        fun start(context: Context, type: ActivityType, plan: Plan) = send(context, ACTION_START) {
+        fun start(context: Context, type: ActivityType, plan: Plan) = send(context, ServiceCommand.START) {
             putExtra(EXTRA_WALK, type == ActivityType.WALK)
             putExtra(EXTRA_PLAN, plan.toJson())
         }
 
-        fun pause(context: Context) = send(context, ACTION_PAUSE)
+        fun pause(context: Context) = send(context, ServiceCommand.PAUSE)
 
-        fun resume(context: Context) = send(context, ACTION_RESUME)
+        fun resume(context: Context) = send(context, ServiceCommand.RESUME)
 
         /** Takes the time of the tap, not of its arrival here. */
-        fun lap(context: Context) = System.currentTimeMillis().let { at -> send(context, ACTION_LAP) { putExtra(EXTRA_AT, at) } }
+        fun lap(context: Context) = System.currentTimeMillis().let { at -> send(context, ServiceCommand.LAP) { putExtra(EXTRA_AT, at) } }
 
-        fun finish(context: Context) = send(context, ACTION_FINISH)
+        fun finish(context: Context) = send(context, ServiceCommand.FINISH)
 
-        fun discard(context: Context) = send(context, ACTION_DISCARD)
+        fun discard(context: Context) = send(context, ServiceCommand.DISCARD)
 
         /**
          * Only called from a visible screen, where a plain start is allowed. After startForegroundService Android
          * closes the app when the service cannot go to the foreground, for example without the location permission.
          */
-        private fun send(context: Context, action: String, extras: Intent.() -> Unit = {}) {
-            context.startService(Intent(context, RecordingService::class.java).setAction(action).apply(extras))
+        private fun send(context: Context, command: ServiceCommand, extras: Intent.() -> Unit = {}) {
+            context.startService(Intent(context, RecordingService::class.java).setAction(command.action).apply(extras))
         }
     }
 }
