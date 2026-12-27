@@ -208,6 +208,7 @@ private fun Main(model: RootViewModel) {
             onBack = nav::back,
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            predictivePopTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
         )
         if (hasBar) {
             LiveBar { nav.open(LiveKey) }

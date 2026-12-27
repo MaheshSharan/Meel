@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.RemoteException
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
@@ -22,6 +23,14 @@ class HealthConnect @Inject constructor(@ApplicationContext private val context:
     private val client by lazy { HealthConnectClient.getOrCreate(context) }
 
     suspend fun isAllowed(): Boolean = isAvailable && STEPS in client.permissionController.getGrantedPermissions()
+
+    /** The history permission only exists on newer versions of Health Connect. Read this only when [isAvailable]. */
+    val permissions: Set<String>
+        get() {
+            val history = client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)
+            return if (history != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) setOf(STEPS)
+            else setOf(STEPS, HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
+        }
 
     /** Without the history permission Android returns the last 30 days only. */
     suspend fun days(from: LocalDate, until: LocalDate): Map<LocalDate, Long> {
@@ -52,6 +61,5 @@ class HealthConnect @Inject constructor(@ApplicationContext private val context:
 
     companion object {
         private val STEPS = HealthPermission.getReadPermission(StepsRecord::class)
-        val permissions = setOf(STEPS, HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
     }
 }

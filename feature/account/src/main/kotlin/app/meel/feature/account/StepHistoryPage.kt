@@ -2,6 +2,8 @@ package app.meel.feature.account
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,13 +16,12 @@ import app.meel.core.design.MeelCard
 import app.meel.core.design.Note
 import app.meel.core.design.Page
 import app.meel.core.design.R
-import app.meel.core.sensors.HealthConnect
 
 @Composable
 internal fun StepHistoryPage(model: AccountViewModel, onBack: () -> Unit) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val done by model.done.collectAsStateWithLifecycle()
+    val result by model.stepsMessage.collectAsStateWithLifecycle()
     val isAllowed by model.readsHealthConnect.collectAsStateWithLifecycle()
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { model.importSteps() }
     LaunchedEffect(Unit) { model.checkHealthConnect() }
@@ -38,9 +39,9 @@ internal fun StepHistoryPage(model: AccountViewModel, onBack: () -> Unit) {
                 Modifier.padding(bottom = 16.dp),
             )
             Problem(message)
-            Done(done)
+            result?.let { Text(it, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleSmall) }
             MeelButton(
-                if (isAllowed) "Import again" else "Connect and import", { if (isAllowed) model.importSteps() else ask.launch(HealthConnect.permissions) },
+                if (isAllowed) "Import again" else "Connect and import", { if (isAllowed) model.importSteps() else ask.launch(model.healthPermissions) },
                 icon = R.drawable.ic_heartbeat, isBusy = isBusy,
             )
         }

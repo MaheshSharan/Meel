@@ -49,7 +49,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT, LICENSES }
+enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT, LICENSES }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -114,8 +114,9 @@ private fun Settings(me: Profile, zones: Int, onOpen: (AccountPage) -> Unit) {
         Item("Step history", "Health Connect", R.drawable.ic_heartbeat, AccountPage.STEPS)
     }
     Group("Privacy and security") {
+        Item("Permissions", "What Meel may access", R.drawable.ic_shield_check, AccountPage.PERMISSIONS)
         Item("Password and app lock", "App lock ${onOff(me.hasAppLock)}", R.drawable.ic_lock, AccountPage.SECURITY)
-        Item("Privacy zones", if (zones == 0) "None yet" else "$zones ${if (zones == 1) "zone" else "zones"}", R.drawable.ic_shield_check, AccountPage.ZONES)
+        Item("Privacy zones", if (zones == 0) "None yet" else "$zones ${if (zones == 1) "zone" else "zones"}", R.drawable.ic_map_pin, AccountPage.ZONES)
         Item("Privacy and credits", "What stays on this phone", R.drawable.ic_eye, AccountPage.ABOUT)
     }
     Group("Your data") {
@@ -136,12 +137,13 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.OFFLINE -> OfflinePage(onBack)
         AccountPage.HEART -> HeartPage(onBack)
         AccountPage.STEPS -> StepHistoryPage(model, onBack)
+        AccountPage.PERMISSIONS -> PermissionsPage(model, onBack, onOpen)
         AccountPage.SECURITY -> SecurityPage(model, onBack, onOpen)
         AccountPage.CODES -> NewCodesPage(model, onBack)
         AccountPage.ZONES -> ZonesPage(model, onBack)
         AccountPage.BACKUP -> BackupPage(model, onBack) { onOpen(AccountPage.RESTORE) }
         AccountPage.RESTORE -> RestorePage(model, "Restore a backup", onBack)
-        AccountPage.ABOUT -> AboutPage(onBack) { onOpen(AccountPage.LICENSES) }
+        AccountPage.ABOUT -> PrivacyPage(onBack) { onOpen(AccountPage.LICENSES) }
         AccountPage.LICENSES -> LicensesPage(onBack)
     }
 }
