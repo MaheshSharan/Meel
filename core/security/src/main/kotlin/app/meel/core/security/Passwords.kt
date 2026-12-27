@@ -4,18 +4,19 @@ import com.lambdapioneer.argon2kt.Argon2Kt
 import com.lambdapioneer.argon2kt.Argon2Mode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.security.GeneralSecurityException
+import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
 class WrongPasswordException : Exception()
 
-/** Password hashing, recovery codes and the sealed backup format. All slow work leaves the main thread. */
+/** A sealed file in a layout this version does not know yet. */
+class NewerFormatException : Exception()
+
+/** Password hashing, recovery codes and the keys of sealed backups. All slow work leaves the main thread. */
 @Singleton
 class Passwords @Inject constructor() {
     private val argon2 by lazy { Argon2Kt() }
@@ -39,33 +40,32 @@ class Passwords @Inject constructor() {
         return MessageDigest.getInstance("SHA-256").digest(plain.encodeToByteArray()).joinToString("") { "%02x".format(it) }
     }
 
-    suspend fun seal(content: ByteArray, password: String): ByteArray = withContext(Dispatchers.Default) {
+    /** What is written to the result is sealed with [password] into [output], see [SealedFile]. Close it when done. */
+    suspend fun seal(output: OutputStream, password: String): OutputStream = withContext(Dispatchers.Default) {
         val salt = bytes(SALT_BYTES)
-        val iv = bytes(IV_BYTES)
-        val sealed = cipher(Cipher.ENCRYPT_MODE, password, salt, iv).doFinal(content)
-        MAGIC + salt + iv + sealed
+        SealedFile.write(output, salt, key(password, salt))
     }
 
-    /** Throws [WrongPasswordException] for a wrong password or a damaged file; they cannot be told apart. */
-    suspend fun open(file: ByteArray, password: String): ByteArray = withContext(Dispatchers.Default) {
-        val head = MAGIC.size + SALT_BYTES + IV_BYTES
-        require(file.size > head && file.copyOf(MAGIC.size).contentEquals(MAGIC)) { "Not a Meel backup" }
-        val salt = file.copyOfRange(MAGIC.size, MAGIC.size + SALT_BYTES)
-        val iv = file.copyOfRange(MAGIC.size + SALT_BYTES, head)
-        try {
-            cipher(Cipher.DECRYPT_MODE, password, salt, iv).doFinal(file, head, file.size - head)
-        } catch (e: GeneralSecurityException) {
-            throw WrongPasswordException().initCause(e)
+    /**
+     * Reads sealed files with [password], keeping the key so a second reading costs nothing. Reading throws
+     * [WrongPasswordException] for a wrong password or a damaged file; they cannot be told apart.
+     */
+    fun unsealer(password: String): (InputStream) -> InputStream {
+        var last: Pair<ByteArray, ByteArray>? = null
+        return { input ->
+            SealedFile.read(input) { salt ->
+                last?.takeIf { it.first.contentEquals(salt) }?.second ?: key(password, salt).also { last = salt to it }
+            }
         }
     }
 
-    private fun cipher(mode: Int, password: String, salt: ByteArray, iv: ByteArray): Cipher {
-        val key = SecretKeySpec(derive(password, salt).rawHashAsByteArray(), "AES")
-        return Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(mode, key, GCMParameterSpec(128, iv))
-            updateAAD(MAGIC)
-        }
-    }
+    /** True when [head], the start of a file, marks a sealed one. */
+    fun isSealed(head: ByteArray) = SealedFile.kind(head) != null
+
+    /** True for a file that has to fit in memory to be read. */
+    fun isOneBlock(head: ByteArray) = SealedFile.kind(head) == SealedFile.Kind.ONE_BLOCK
+
+    private fun key(password: String, salt: ByteArray) = derive(password, salt).rawHashAsByteArray()
 
     /** Argon2id, 3 passes over 64 MB. */
     private fun derive(password: String, salt: ByteArray) =
@@ -75,8 +75,5 @@ class Passwords @Inject constructor() {
 
     private companion object {
         const val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-        const val SALT_BYTES = 16
-        const val IV_BYTES = 12
-        val MAGIC = "MEEL1".encodeToByteArray()
     }
 }

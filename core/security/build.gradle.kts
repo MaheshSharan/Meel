@@ -6,4 +6,5 @@ plugins {
 dependencies {
     implementation(libs.argon2)
     implementation(libs.coroutines.android)
+    testImplementation(libs.junit)
 }

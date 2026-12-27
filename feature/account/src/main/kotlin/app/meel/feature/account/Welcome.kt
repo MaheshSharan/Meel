@@ -176,7 +176,7 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
             onConfirm = {
                 isAsked = true
                 model.restore(backup)
-            }, onDismiss = model::dropBackup,
+            }, onDismiss = model::dropBackup, onDeny = model::discardBackup,
         )
     }
 }

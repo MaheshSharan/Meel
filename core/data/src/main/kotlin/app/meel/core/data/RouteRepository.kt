@@ -24,6 +24,9 @@ internal interface RouteDao {
     @Query("SELECT * FROM saved_route ORDER BY id DESC")
     fun all(): Flow<List<SavedRouteEntity>>
 
+    @Query("SELECT id FROM saved_route ORDER BY id DESC")
+    suspend fun ids(): List<Long>
+
     @Query("SELECT * FROM saved_route WHERE id = :id")
     suspend fun get(id: Long): SavedRouteEntity?
 

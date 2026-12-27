@@ -13,13 +13,16 @@ class FillFileTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private fun fill(file: File, content: () -> String, write: (ByteArray) -> Unit = file::writeBytes) =
-        fillFile(file.readBytes(), { content().encodeToByteArray() }, write, { file.delete() })
+    private fun fill(file: File, content: () -> String, write: (File) -> Unit = { it.copyTo(file, overwrite = true) }) {
+        val previous = file.takeIf { it.length() > 0 }?.copyTo(folder.newFile(), overwrite = true)
+        fillFile(previous, { folder.newFile().apply { writeText(content()) } }, write, { file.delete() })
+    }
 
     /** Stops halfway the first time, like a full disk. */
-    private fun failingOnce(file: File): (ByteArray) -> Unit {
+    private fun failingOnce(file: File): (File) -> Unit {
         var hasFailed = false
-        return { bytes ->
+        return { made ->
+            val bytes = made.readBytes()
             if (!hasFailed) {
                 hasFailed = true
                 file.writeBytes(bytes.copyOf(bytes.size / 2))

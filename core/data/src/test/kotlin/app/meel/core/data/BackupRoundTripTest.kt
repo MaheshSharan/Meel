@@ -16,8 +16,11 @@ import app.meel.core.model.StepHour
 import app.meel.core.model.StepSample
 import app.meel.core.model.TrackPoint
 import app.meel.core.security.Passwords
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,7 +54,7 @@ class BackupRoundTripTest {
     @Test
     fun `everything comes back on another phone`() = runBlocking {
         fill(phone)
-        backup(other).restore(readBackup(backup(phone).pack()))
+        backup(other).restore(opened(phone))
 
         assertEquals("Asha", other.profile().get()?.profile?.name)
         assertEquals(listOf("Home"), other.profile().zones().first().map { it.zone.name })
@@ -64,12 +67,45 @@ class BackupRoundTripTest {
     }
 
     @Test
+    fun `a file that fails partway through restoring leaves the phone as it was`() = runBlocking {
+        fill(phone)
+        val bytes = packed(phone)
+        fill(other)
+        other.profile().save(PrivacyZoneEntity(PrivacyZone(3, "Work", 1.0, 1.0, 100)))
+        var readings = 0
+        // Sound when it is shown, cut short by the time it is restored.
+        val file = scanBackup { (if (readings++ == 0) bytes else bytes.copyOf(bytes.size - 40)).inputStream() }
+
+        assertThrows(IOException::class.java) { runBlocking { backup(other).restore(file) } }
+
+        assertEquals(listOf("Home", "Work"), other.profile().zones().first().map { it.zone.name })
+        assertEquals(activity, repository(other).activity(activity.id).first())
+    }
+
+    @Test
+    fun `a backup from an earlier version restores`() = runBlocking {
+        val document = """
+            {"version":2,"profile":{"createdAtMillis":1,"name":"Asha"},"zones":[],"stepHours":[{"startMillis":$midnight,"steps":500}],
+            "activities":[{"activity":{"id":5,"type":"RUN","title":"Old run","endedAtMillis":9,"zoneId":"UTC","distanceM":1.0,"movingMillis":4}}],
+            "routes":[{"id":5,"name":"Loop","distanceM":1.0,"points":"AAAAAAAAAAA="}]}
+        """
+        val bytes = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(document.encodeToByteArray()) } }.toByteArray()
+        val records = recordsOfDocument(bytes.inputStream())
+
+        backup(other).restore(scanBackup { records.inputStream() })
+
+        assertEquals("Old run", repository(other).activity(5).first()?.title)
+        assertEquals(listOf("Loop"), RouteRepository(other.routes()).routes.first().map { it.name })
+        assertEquals(500L, StepRepository(other.steps()).days(LocalDate.now(), LocalDate.now()).first()[LocalDate.now()])
+    }
+
+    @Test
     fun `steps older than the screens look back are kept`() = runBlocking {
         fill(phone)
         val old = LocalDate.now().minusYears(8)
         StepRepository(phone.steps()).raise(mapOf(old to 1_234L))
 
-        backup(other).restore(readBackup(backup(phone).pack()))
+        backup(other).restore(opened(phone))
 
         assertEquals(1_234L, StepRepository(other.steps()).days(old, old).first()[old])
     }
@@ -87,7 +123,7 @@ class BackupRoundTripTest {
         other.steps().save(StepSampleEntity(StepSample(midnight + 1, 1, 0)))
         other.steps().save(StepSampleEntity(StepSample(midnight + 2, 1, 9_000)))
 
-        backup(other).restore(readBackup(backup(phone).pack()))
+        backup(other).restore(opened(phone))
 
         assertTrue(other.journal().outdated(Int.MAX_VALUE).isEmpty())
         assertTrue(other.journal().events(old).isEmpty())
@@ -99,7 +135,7 @@ class BackupRoundTripTest {
     @Test
     fun `an unsaved activity stops the restore and nothing is touched`() = runBlocking {
         fill(phone)
-        val file = readBackup(backup(phone).pack())
+        val file = opened(phone)
         other.journal().start(LiveSessionEntity(9, ActivityType.RUN, Plan().toJson()))
         other.journal().append(LiveEventEntity(9, RunEvent(9, true, null)))
 
@@ -107,6 +143,13 @@ class BackupRoundTripTest {
 
         assertEquals(1, other.journal().events(9).size)
         assertEquals(null, other.profile().get())
+    }
+
+    private suspend fun packed(database: MeelDatabase) = ByteArrayOutputStream().also { backup(database).pack(it) }.toByteArray()
+
+    private suspend fun opened(database: MeelDatabase): OpenedBackup {
+        val bytes = packed(database)
+        return scanBackup { bytes.inputStream() }
     }
 
     private suspend fun fill(database: MeelDatabase) {

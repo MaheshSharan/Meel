@@ -7,7 +7,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
-import app.meel.core.data.Backup
 import app.meel.core.data.BackupTasks
 import app.meel.core.data.BackupTooLargeException
 import app.meel.core.data.LoginResult
@@ -25,13 +24,11 @@ import app.meel.core.sensors.StepTracker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
@@ -43,7 +40,6 @@ private const val TAG = "AccountViewModel"
 class AccountViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val account: Account,
-    private val backup: Backup,
     private val backupTasks: BackupTasks,
     private val location: LocationSource,
     private val healthConnect: HealthConnect,
@@ -161,7 +157,7 @@ class AccountViewModel @Inject constructor(
 
     fun openBackup(source: Uri, password: String) = work {
         try {
-            opened.value = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(source)).use { backup.open(it, password) } }
+            opened.value = backupTasks.open(source, password)
         } catch (_: WrongPasswordException) {
             Log.w(TAG, "Backup did not open")
             message.value = "Wrong password, or the file is damaged"
@@ -180,9 +176,12 @@ class AccountViewModel @Inject constructor(
         backupTasks.restore(chosen)
     }
 
+    /** Closes the question. The dialog does this before either answer. */
     fun dropBackup() {
         opened.value = null
     }
+
+    fun discardBackup() = backupTasks.discard()
 
     private fun show(result: LoginResult, wrong: String, onDone: () -> Unit) {
         message.value = when (result) {
