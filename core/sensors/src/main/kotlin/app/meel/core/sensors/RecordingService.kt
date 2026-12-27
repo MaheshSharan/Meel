@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.lifecycle.LifecycleService
@@ -28,6 +29,7 @@ import app.meel.core.model.Profile
 import app.meel.core.model.RunEvent
 import app.meel.core.tracking.IntervalClock
 import app.meel.core.tracking.RouteGuide
+import app.meel.core.tracking.RunClock
 import app.meel.core.tracking.RunEngine
 import app.meel.core.tracking.RunSnapshot
 import app.meel.core.tracking.interruption
@@ -74,6 +76,8 @@ class RecordingService : LifecycleService() {
         val pending = mutableListOf<Fix>()
         val pendingHeart = mutableListOf<HeartSample>()
         var session: JournalSession? = null
+        /** Set before [session]. */
+        lateinit var clock: RunClock
         var engine: RunEngine? = null
         var stepsBefore = 0L
         var stepsFrom: Long? = null
@@ -135,7 +139,7 @@ class RecordingService : LifecycleService() {
             ServiceCommand.PAUSE -> lifecycleScope.launch { current.whenRestored.await(); setRunning(current, false) }
             ServiceCommand.RESUME -> lifecycleScope.launch { current.whenRestored.await(); setRunning(current, true) }
             ServiceCommand.LAP -> {
-                val at = intent?.getLongExtra(EXTRA_AT, System.currentTimeMillis()) ?: System.currentTimeMillis()
+                val at = intent?.getLongExtra(EXTRA_AT, SystemClock.elapsedRealtime()) ?: SystemClock.elapsedRealtime()
                 lifecycleScope.launch { current.whenRestored.await(); addLap(current, at, isSpoken = true) }
             }
             else -> Unit
@@ -158,19 +162,24 @@ class RecordingService : LifecycleService() {
         }
         // Start means a new activity. An interrupted one from before is saved, never carried on.
         while (isNew && unfinished != null) {
-            save(unfinished, isLive = false)
+            save(unfinished, clock = null)
             unfinished = journal.unfinished()
         }
         profile = me
+        var clock = unfinished?.let { clockFor(it) }
         val current = unfinished ?: run {
             val plan = intent?.getStringExtra(EXTRA_PLAN)?.let(Plan::fromJson) ?: Plan()
+            val new = RunClock.resume(null, System.currentTimeMillis(), SystemClock.elapsedRealtime())
+            clock = new
             JournalSession(
-                id = System.currentTimeMillis(),
+                id = new.now(),
                 type = if (intent?.getBooleanExtra(EXTRA_WALK, false) == true) ActivityType.WALK else ActivityType.RUN,
                 plan = plan,
                 hasAutoPause = usesAutoPause(me, plan),
             ).also { journal.start(it) }
         }
+        run.clock = checkNotNull(clock)
+        keep(run.clock, current.id)
         run.session = current
         restore(run, current, me, isNew)
         if (isNew) {
@@ -183,7 +192,7 @@ class RecordingService : LifecycleService() {
         followHeart(run)
         keepTime(run, current.id)
         location.positions.collect { position ->
-            val fix = position.toFix(stepCounter)
+            val fix = position.toFix(run.clock, stepCounter)
             if (state.value?.isPaused == false) {
                 run.engine?.add(fix)
                 run.pending += fix
@@ -194,13 +203,31 @@ class RecordingService : LifecycleService() {
         }
     }
 
+    /** The clock of a run from before a kill. */
+    private suspend fun clockFor(session: JournalSession): RunClock {
+        val isSameBoot = alive.getInt(KEY_BOOT, -1) == bootCount() && alive.getLong(KEY_CLOCK_RUN, -1) == session.id
+        val saved = if (isSameBoot) alive.getLong(KEY_CLOCK, 0) else null
+        val lastKnown = if (saved != null) 0 else {
+            val logged = listOfNotNull(journal.events(session.id).lastOrNull()?.atMillis, journal.fixes(session.id).lastOrNull()?.atMillis)
+            maxOf(alive.getLong(KEY_ALIVE, 0), logged.maxOrNull() ?: session.id)
+        }
+        return RunClock.resume(saved, System.currentTimeMillis(), SystemClock.elapsedRealtime(), lastKnown)
+    }
+
+    private fun keep(clock: RunClock, sessionId: Long) =
+        alive.edit().putLong(KEY_CLOCK, clock.offsetMillis).putLong(KEY_CLOCK_RUN, sessionId).putInt(KEY_BOOT, bootCount()).apply()
+
+    private fun bootCount() = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, 0)
+
+    private fun RunClock.now() = at(SystemClock.elapsedRealtime())
+
     private fun aliveSteps() = alive.getLong(KEY_STEPS, -1).takeIf { it >= 0 }
 
     private suspend fun restore(run: Run, current: JournalSession, me: Profile, isNew: Boolean) {
         var events = if (isNew) emptyList() else journal.begunEvents(current.id)
         val fixes = journal.fixes(current.id)
         if (!isNew) {
-            val gap = interruption(events, fixes, alive.getLong(KEY_ALIVE, 0), aliveSteps(), System.currentTimeMillis(), stepSensor.read())
+            val gap = interruption(events, fixes, alive.getLong(KEY_ALIVE, 0), aliveSteps(), run.clock.now(), stepSensor.read())
             if (gap.isNotEmpty()) {
                 // Cancelling between the two would leave the run paused.
                 withContext(NonCancellable) { gap.forEach { journal.append(current.id, it) } }
@@ -209,7 +236,7 @@ class RecordingService : LifecycleService() {
         }
         val restored = RunEngine.replay(current.type, current.hasAutoPause, events, fixes)
         run.engine = restored
-        val now = restored.snapshot(System.currentTimeMillis())
+        val now = restored.snapshot(run.clock.now())
         run.intervals = current.plan.intervals?.let(::IntervalClock)?.apply { now.points.forEach { advance(it.movingMillis, it.distanceM) } }
         coach.begin(now, me.units, current.plan)
         val way = current.plan.routeId?.let { routes.way(it) }.orEmpty()
@@ -245,7 +272,7 @@ class RecordingService : LifecycleService() {
                 heartSensor.readings(address).collect { bpm ->
                     val live = state.value ?: return@collect
                     mutableState.value = live.copy(heart = bpm)
-                    if (bpm != null && !live.isPaused) run.pendingHeart += HeartSample(System.currentTimeMillis(), bpm)
+                    if (bpm != null && !live.isPaused) run.pendingHeart += HeartSample(run.clock.now(), bpm)
                 }
             }
         }
@@ -262,7 +289,7 @@ class RecordingService : LifecycleService() {
                 if (tick % 2 == 0) notification.show(state.value)
                 if (tick % 5 == 4) {
                     flush(run, sessionId)
-                    alive.edit().putLong(KEY_ALIVE, System.currentTimeMillis()).putLong(KEY_STEPS, stepCounter ?: -1).apply()
+                    alive.edit().putLong(KEY_ALIVE, run.clock.now()).putLong(KEY_STEPS, stepCounter ?: -1).apply()
                 }
                 tick++
                 delay(1.seconds)
@@ -271,7 +298,7 @@ class RecordingService : LifecycleService() {
     }
 
     private fun publish(run: Run, fix: Fix? = null) {
-        val now = run.engine?.snapshot(System.currentTimeMillis()) ?: return
+        val now = run.engine?.snapshot(run.clock.now()) ?: return
         val live = state.value ?: return
         val counter = stepCounter
         val from = run.stepsFrom
@@ -283,15 +310,16 @@ class RecordingService : LifecycleService() {
         )
         val me = profile ?: return
         val isNewSplit = coach.follow(state.value ?: return, me.hasVoice)
-        if (isNewSplit && me.hasAutoLap) lifecycleScope.launch { addLap(run, System.currentTimeMillis(), isSpoken = false) }
+        if (isNewSplit && me.hasAutoLap) lifecycleScope.launch { addLap(run, SystemClock.elapsedRealtime(), isSpoken = false) }
     }
 
-    private suspend fun addLap(run: Run, atMillis: Long, isSpoken: Boolean) {
+    /** [tappedElapsed] is the time since boot of the tap. */
+    private suspend fun addLap(run: Run, tappedElapsed: Long, isSpoken: Boolean) {
         // A tap for a run that has been replaced since.
         if (run !== this.run) return
         val current = run.session ?: return
         val live = state.value ?: return
-        val now = run.engine?.snapshot(atMillis) ?: return
+        val now = run.engine?.snapshot(run.clock.at(tappedElapsed)) ?: return
         if (live.isPaused || live.isSaving) return
         val last = live.laps.lastOrNull()
         val lap = Lap((last?.number ?: 0) + 1, now.movingMillis, now.movingMillis - (last?.totalMillis ?: 0), now.distanceM)
@@ -302,7 +330,7 @@ class RecordingService : LifecycleService() {
         if (profile?.hasVoice == true) voice.say("Lap ${lap.number}, ${Format.spokenDuration(lap.lapMillis)}")
     }
 
-    private suspend fun setRunning(run: Run, isRunning: Boolean, at: Long = System.currentTimeMillis()) {
+    private suspend fun setRunning(run: Run, isRunning: Boolean, at: Long = run.clock.now()) {
         if (run !== this.run) return
         val current = run.session ?: return
         val live = state.value ?: return
@@ -348,7 +376,7 @@ class RecordingService : LifecycleService() {
                 val current = own?.session ?: journal.unfinished()
                 if (current != null && isKept) {
                     own?.let { flush(it, current.id) }
-                    val id = save(current, wasLive)
+                    val id = save(current, own?.clock?.takeIf { wasLive })
                     if (run === own) mutableFinished.value = id
                 } else if (current != null) {
                     journal.discard(current.id)
@@ -359,12 +387,12 @@ class RecordingService : LifecycleService() {
         }
     }
 
-    /** A recording found again after a crash or reboot, so not [isLive], ended when it was last known to run. */
-    private suspend fun save(current: JournalSession, isLive: Boolean): Long {
+    /** A recording found again after a crash or reboot has no [clock] running and ended when it was last known to run. */
+    private suspend fun save(current: JournalSession, clock: RunClock?): Long {
         val events = journal.begunEvents(current.id)
         if (events.last().isRunning) {
-            val end = if (isLive) {
-                RunEvent(System.currentTimeMillis(), false, stepCounter ?: stepSensor.read())
+            val end = if (clock != null) {
+                RunEvent(clock.now(), false, stepCounter ?: stepSensor.read())
             } else {
                 stopPoint(events, journal.fixes(current.id), alive.getLong(KEY_ALIVE, 0), aliveSteps())
             }
@@ -406,6 +434,9 @@ class RecordingService : LifecycleService() {
         private const val EXTRA_PLAN = "plan"
         private const val EXTRA_AT = "at"
         private const val KEY_ALIVE = "alive"
+        private const val KEY_CLOCK = "clock"
+        private const val KEY_CLOCK_RUN = "clockRun"
+        private const val KEY_BOOT = "boot"
         private const val KEY_STEPS = "steps"
 
         private val mutableState = MutableStateFlow<LiveRun?>(null)
@@ -432,7 +463,7 @@ class RecordingService : LifecycleService() {
         fun resume(context: Context) = send(context, ServiceCommand.RESUME)
 
         /** Takes the time of the tap, not of its arrival here. */
-        fun lap(context: Context) = System.currentTimeMillis().let { at -> send(context, ServiceCommand.LAP) { putExtra(EXTRA_AT, at) } }
+        fun lap(context: Context) = SystemClock.elapsedRealtime().let { at -> send(context, ServiceCommand.LAP) { putExtra(EXTRA_AT, at) } }
 
         fun finish(context: Context) = send(context, ServiceCommand.FINISH)
 

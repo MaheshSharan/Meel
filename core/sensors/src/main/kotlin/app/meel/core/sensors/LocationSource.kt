@@ -6,10 +6,10 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import androidx.core.location.LocationListenerCompat
 import app.meel.core.model.Fix
+import app.meel.core.tracking.RunClock
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.location.LocationCallback
@@ -70,9 +70,9 @@ class LocationSource @Inject constructor(@ApplicationContext private val context
     }
 }
 
-internal fun Location.toFix(stepCounter: Long?) = Fix(
-    // Satellite time and phone time can differ, so the age of the fix is taken off the phone clock.
-    atMillis = System.currentTimeMillis() - (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000,
+internal fun Location.toFix(clock: RunClock, stepCounter: Long?) = Fix(
+    // Satellite time and phone time can differ, so the fix is placed by its time since boot.
+    atMillis = clock.at(elapsedRealtimeNanos / 1_000_000),
     elapsedNanos = elapsedRealtimeNanos,
     latitude = latitude,
     longitude = longitude,
