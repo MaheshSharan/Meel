@@ -26,7 +26,11 @@ import app.meel.core.model.Units
 
 /** One run or walk in a list. */
 @Composable
-fun ActivityRow(activity: Activity, units: Units, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun ActivityRow(
+    activity: Activity, units: Units, onOpen: () -> Unit, modifier: Modifier = Modifier,
+    /** When it was, said as the list around it needs. */
+    moment: String = Format.day(activity.date),
+) {
     val colors = MaterialTheme.colorScheme
     val isRun = activity.type == ActivityType.RUN
     Row(
@@ -38,7 +42,7 @@ fun ActivityRow(activity: Activity, units: Units, onOpen: () -> Unit, modifier: 
         }
         Column(Modifier.weight(1f)) {
             Text(activity.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Note("${Format.day(activity.date)} · ${Format.duration(activity.movingMillis)}")
+            Note("$moment · ${Format.duration(activity.movingMillis)}")
         }
         Column(horizontalAlignment = Alignment.End) {
             Text("${Format.distance(activity.distanceM, units)} ${Format.distanceUnit(units)}", style = MaterialTheme.typography.titleMedium)

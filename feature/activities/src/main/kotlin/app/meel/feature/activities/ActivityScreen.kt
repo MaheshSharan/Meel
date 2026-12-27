@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +75,9 @@ fun ActivityScreen(
     val state by model.state.collectAsStateWithLifecycle()
     val matches by model.matches.collectAsStateWithLifecycle()
     var isDeleting by remember { mutableStateOf(false) }
+    val isMissing by model.isMissing.collectAsStateWithLifecycle()
+    // Also how the screen closes after a delete.
+    LaunchedEffect(isMissing) { if (isMissing) onBack() }
     val actions = ActivityActions(
         onBack, onEdit, onShare, onMap, onOpen, onDelete = { isDeleting = true },
         onRate = { model.rate(it) }, onKeepRoute = { model.toggleRoute() }, onExport = { model.exportGpx(context) },
@@ -80,7 +85,7 @@ fun ActivityScreen(
     ActivityPage(state, matches, isFresh, actions)
     if (isDeleting) {
         val rest = if (state?.isRouteSaved == true) " The route you saved from it stays in your routes." else ""
-        ConfirmDialog("Delete this activity?", "Its route, time and laps will be gone for good.$rest", "Delete", { model.delete(onBack) }, { isDeleting = false })
+        ConfirmDialog("Delete this activity?", "Its route, time and laps will be gone for good.$rest", "Delete", { model.delete() }, { isDeleting = false })
     }
 }
 
@@ -88,14 +93,16 @@ fun ActivityScreen(
 internal fun ActivityPage(state: ActivityState?, matches: List<Activity>, isFresh: Boolean, actions: ActivityActions) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (state != null) {
+            if (state == null) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center))
+            } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     if (state.hasMap) MapHeader(state, actions.onMap) else Spacer(Modifier.statusBarsPadding().height(72.dp))
-                    Details(state, matches, isFresh, actions)
+                    Body(state, matches, isFresh, actions)
                     if (!isFresh) Spacer(Modifier.navigationBarsPadding())
                 }
             }
-            TopBar(isFresh, actions)
+            TopBar(isFresh, state != null, actions)
         }
         if (isFresh && state != null) {
             Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
@@ -107,12 +114,13 @@ internal fun ActivityPage(state: ActivityState?, matches: List<Activity>, isFres
 }
 
 @Composable
-private fun TopBar(isFresh: Boolean, actions: ActivityActions) {
+private fun TopBar(isFresh: Boolean, isLoaded: Boolean, actions: ActivityActions) {
     val fill = MaterialTheme.colorScheme.surfaceContainerLow
     // Keeps the buttons and the clock of the phone readable over whatever scrolls below.
     Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         RoundIcon(if (isFresh) R.drawable.ic_x else R.drawable.ic_arrow_left, if (isFresh) "Close" else "Back", actions.onBack, fill = fill)
         Spacer(Modifier.weight(1f))
+        if (!isLoaded) return@Row
         RoundIcon(R.drawable.ic_share_network, "Share", actions.onShare, fill = fill)
         RoundIcon(R.drawable.ic_pencil_simple, "Edit", actions.onEdit, fill = fill)
         RoundIcon(R.drawable.ic_trash, "Delete", actions.onDelete, fill = fill)
@@ -134,16 +142,17 @@ private fun MapHeader(state: ActivityState, onMap: () -> Unit) {
 }
 
 @Composable
-private fun Details(state: ActivityState, matches: List<Activity>, isFresh: Boolean, actions: ActivityActions) {
+private fun Body(state: ActivityState, matches: List<Activity>, isFresh: Boolean, actions: ActivityActions) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
         Title(state.activity)
         Praise(state, isFresh)
-        Facts(state)
+        Headline(state)
+        Details(state)
         if (matches.isNotEmpty()) SameWay(state, matches, actions.onOpen)
         if (state.trace.laps.isNotEmpty()) Laps(state.trace.laps)
         Effort(state.activity.effort, actions.onRate)
         if (state.splits.isNotEmpty()) Splits(state)
-        Charts(state)
+        TraceCharts(state)
         if (state.hasMap) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MeelButton(if (state.isRouteSaved) "Forget route" else "Save route", actions.onKeepRoute, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_bookmark_simple)

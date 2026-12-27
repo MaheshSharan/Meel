@@ -83,7 +83,7 @@ internal fun HeatmapPage(state: HeatmapState, onBack: () -> Unit, onType: (Activ
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).fillMaxWidth().card().padding(14.dp), Arrangement.spacedBy(10.dp),
         ) {
             Choice(listOf(null to "All", ActivityType.RUN to "Runs", ActivityType.WALK to "Walks"), state.type, onType)
-            Note(content?.let { "${it.heat.size} recorded ways. Only you can see this." } ?: "Reading your routes")
+            Note(content?.let { "${it.heat.size} recorded ${if (it.heat.size == 1) "way" else "ways"}. Only you can see this." } ?: "Reading your routes")
         }
     }
 }

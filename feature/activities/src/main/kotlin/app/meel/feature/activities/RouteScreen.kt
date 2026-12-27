@@ -22,14 +22,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.meel.core.design.AreaChart
+import app.meel.core.design.Line
+import app.meel.core.design.LineGraph
+import app.meel.core.design.Scale
 import app.meel.core.design.Fades
 import app.meel.core.design.Metric
 import app.meel.core.design.R
@@ -71,7 +75,7 @@ private fun Summary(state: ActivityState, modifier: Modifier) {
         Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(activity.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(activity.title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (state.map.paces.isNotEmpty()) PaceLegend()
         }
         Row {
@@ -79,6 +83,13 @@ private fun Summary(state: ActivityState, modifier: Modifier) {
             Metric(Format.duration(activity.movingMillis), "Time", Modifier.weight(1f), style = style)
             Metric(Format.pace(activity.movingMillis, activity.distanceM, units), "Avg pace", Modifier.weight(1f), Format.paceUnit(units), style)
         }
-        if (state.trace.heights.size > 2) AreaChart(state.trace.heights, "Height over the activity", color = colors.onSurfaceVariant, height = 56.dp)
+        Profile(state.trace.heights, colors.onSurfaceVariant)
     }
+}
+
+/** The shape of the height along the way, without numbers. */
+@Composable
+private fun Profile(heights: List<Float>, color: Color) {
+    if (heights.size <= 2) return
+    LineGraph(listOf(Line("Height", heights, color, isFilled = true)), heights.size, Scale(heights.min(), heights.max()) { "" }, "Height over the activity", height = 56.dp)
 }
