@@ -63,12 +63,13 @@ fun BarGraph(
     val top = niceTop(maxOf(values.max(), goal?.value ?: 0.0))
     val isEmpty = values.all { it <= 0 } && goal == null
     val sides = if (hasAxis && !isEmpty) listOf(0.0, top / 2, top).map(axis) else emptyList()
+    val side = sideWidth(style, sides)
     val hasBubble = onSelect != null
     val hasLabels = labels.any { it.isNotEmpty() }
     val chosen = selected?.takeIf { it in values.indices }
-    val touch = Modifier.chartTouch(description, values.size, chosen, onSelect, tip) { x, width -> barAt(x, width, values.size) }
+    val touch = Modifier.chartTouch(description, values.size, chosen, onSelect, tip) { x, width -> barAt(x, width - side, values.size) }
     Canvas(modifier.fillMaxWidth().height(height + chartExtra(hasBubble, hasLabels)).then(touch)) {
-        val plot = plot(style, sides, hasBubble, hasLabels)
+        val plot = plot(side, hasBubble, hasLabels)
         val slot = plot.width / values.size
         val x = { i: Int -> slot * i + slot / 2 }
         grid(style, plot, sides)

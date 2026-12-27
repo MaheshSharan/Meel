@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -48,10 +49,15 @@ internal class Plot(val width: Float, val top: Float, val bottom: Float) {
     val height get() = bottom - top
 }
 
+/** Width taken by the values at the right. Drawing and touch must agree on it. */
+@Composable
+internal fun sideWidth(style: ChartStyle, values: List<String>): Float {
+    val widest = values.maxOfOrNull { style.measurer.measure(it, style.label).size.width } ?: return 0f
+    return widest + with(LocalDensity.current) { AXIS_GAP.toPx() }
+}
+
 /** Room for the bubble above, the labels below and the values at the right. */
-internal fun DrawScope.plot(style: ChartStyle, values: List<String>, hasBubble: Boolean, hasLabels: Boolean): Plot {
-    val widest = values.maxOfOrNull { style.measurer.measure(it, style.label).size.width }
-    val side = if (widest == null) 0f else widest + AXIS_GAP.toPx()
+internal fun DrawScope.plot(side: Float, hasBubble: Boolean, hasLabels: Boolean): Plot {
     return Plot(size.width - side, if (hasBubble) BUBBLE.toPx() else 0f, size.height - if (hasLabels) LABELS.toPx() else 0f)
 }
 

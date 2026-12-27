@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,12 +57,14 @@ fun LineGraph(
     val style = chartStyle()
     val growth = grow(count)
     val sides = scale.sides()
+    val side = sideWidth(style, sides)
+    // Room for the dot on the first and last point.
+    val edge = with(LocalDensity.current) { 5.dp.toPx() }
     val hasBubble = onSelect != null
     val chosen = selected?.takeIf { it in 0 until count }
-    val touch = Modifier.chartTouch(description, count, chosen, onSelect, tip) { x, width -> pointAt(x, width, count) }
+    val touch = Modifier.chartTouch(description, count, chosen, onSelect, tip) { x, width -> pointAt(x, width - side, count, edge) }
     Canvas(modifier.fillMaxWidth().height(height + chartExtra(hasBubble, labels.isNotEmpty())).then(touch)) {
-        val plot = plot(style, sides, hasBubble, labels.isNotEmpty())
-        val edge = 5.dp.toPx()
+        val plot = plot(side, hasBubble, labels.isNotEmpty())
         val x = { i: Int -> edge + (plot.width - 2 * edge) * i / (count - 1) }
         val y = { value: Float -> plot.bottom - plot.height * scale.share(value) * growth.value }
         grid(style, plot, sides)

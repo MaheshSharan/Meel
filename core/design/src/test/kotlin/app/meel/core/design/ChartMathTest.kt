@@ -15,6 +15,17 @@ class ChartMathTest {
     }
 
     @Test
+    fun `a touch next to a side axis picks what is drawn there`() {
+        // 330 wide with a 30 wide axis leaves 300 for 31 bars or points.
+        val width = 330f - 30f
+        assertEquals(30, barAt(300f / 31 * 30.5f, width, 31))
+        assertEquals(30, barAt(320f, width, 31))
+        assertEquals(30, pointAt(295f, width, 31, edge = 5f))
+        assertEquals(15, pointAt(150f, width, 31, edge = 5f))
+        assertEquals(0, pointAt(5f, width, 31, edge = 5f))
+    }
+
+    @Test
     fun `labels and bubbles stay inside the chart`() {
         assertEquals(0f, clampStart(5f, 40f, 300f))
         assertEquals(260f, clampStart(299f, 40f, 300f))
