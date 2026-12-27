@@ -37,7 +37,7 @@ class BackupRoundTripTest {
     private val midnight = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     private val activity = Activity(
         id = midnight, type = ActivityType.RUN, title = "Loop", note = "Windy", effort = 6, endedAtMillis = midnight + 60_000,
-        zoneId = "Asia/Kolkata", distanceM = 200.0, movingMillis = 55_000, hasRoute = true,
+        zoneId = "Asia/Kolkata", distanceM = 200.0, movingMillis = 55_000, hasRoute = true, hasEnteredMeasures = true,
     )
     private val points = listOf(
         TrackPoint(midnight, 12.0, 77.0, 900f, 0.0, 0, 0f),

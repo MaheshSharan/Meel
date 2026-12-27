@@ -41,7 +41,7 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
             activity.copy(
                 type = old.type, title = old.title, note = old.note, effort = old.effort, zoneId = old.zoneId, steps = old.steps,
                 averageHeart = old.averageHeart, maxHeart = old.maxHeart,
-            )
+            ).keepingEntered(old)
         }
         save(merged, points)
         return old == null
@@ -75,12 +75,15 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
     }
 
     /** Turns a finished recording into an activity. The raw log stays, so a better engine can redo it later. */
-    suspend fun saveRecording(sessionId: Long, type: ActivityType, hasAutoPause: Boolean): Long = withContext(Dispatchers.Default) {
+    suspend fun saveRecording(sessionId: Long, type: ActivityType): Long = withContext(Dispatchers.Default) {
         val old = dao.observe(sessionId).first()?.activity
         val events = journal.events(sessionId).map { it.event }
-        val run = Analysis.finish(type, hasAutoPause, events, journal.fixes(sessionId).map { it.fix })
+        val run = Analysis.finish(type, journal.hasAutoPause(sessionId) == true, events, journal.fixes(sessionId).map { it.fix })
         val hasRoute = run.snapshot.points.size > 1
         val heart = HeartRate.during(events, heart(sessionId))
+        // Terrain heights fetched before stay, and need no network a second time.
+        val terrain = if (hasRoute && old?.climbSource == ClimbSource.TERRAIN) points(sessionId) else emptyList()
+        val points = if (terrain.isEmpty()) run.snapshot.points else run.snapshot.points.withHeightsOf(terrain)
         val activity = Activity(
             id = sessionId,
             type = old?.type ?: type,
@@ -91,26 +94,30 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
             zoneId = old?.zoneId ?: ZoneId.systemDefault().id,
             distanceM = run.snapshot.distanceM,
             movingMillis = run.snapshot.movingMillis,
-            climbM = run.snapshot.climbM.takeIf { hasRoute },
-            climbSource = if (hasRoute) ClimbSource.GPS else ClimbSource.NONE,
+            climbM = if (terrain.isEmpty()) run.snapshot.climbM.takeIf { hasRoute }
+            else Analysis.climb(points.mapNotNull { it.altitudeM?.toDouble() }),
+            climbSource = when {
+                !hasRoute -> ClimbSource.NONE
+                terrain.isEmpty() -> ClimbSource.GPS
+                else -> ClimbSource.TERRAIN
+            },
             steps = run.steps,
             hasRoute = hasRoute,
             averageHeart = HeartRate.average(heart),
             maxHeart = heart.maxOfOrNull { it.bpm },
-        )
+        ).let { if (old == null) it else it.keepingEntered(old) }
         if (!hasRoute) {
             dao.deleteStream(sessionId)
             dao.deleteEfforts(sessionId)
         }
-        save(activity, run.snapshot.points)
+        save(activity, points)
         journal.finish(sessionId, Analysis.VERSION)
         sessionId
     }
 
-    /** Computes recordings from an older engine again. Titles, notes and ratings stay. */
+    /** Computes recordings from an older engine again. What the person wrote or typed stays. */
     suspend fun refreshRecordings() = journal.outdated(Analysis.VERSION).forEach { session ->
-        // The first engine always ran with auto-pause on.
-        if (dao.observe(session.id).first() != null) saveRecording(session.id, session.type, hasAutoPause = session.engineVersion == 0)
+        if (dao.observe(session.id).first() != null) saveRecording(session.id, session.type)
         else journal.finish(session.id, Analysis.VERSION)
     }
 
@@ -153,6 +160,25 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
             }
             return "$part ${if (type == ActivityType.RUN) "run" else "walk"}"
         }
+    }
+}
+
+private fun Activity.keepingEntered(old: Activity) = if (!old.hasEnteredMeasures) this else {
+    copy(distanceM = old.distanceM, movingMillis = old.movingMillis, endedAtMillis = old.endedAtMillis, hasEnteredMeasures = true)
+}
+
+/** These points with the heights of [from], read off by time. Both are in time order. */
+internal fun List<TrackPoint>.withHeightsOf(from: List<TrackPoint>): List<TrackPoint> {
+    var next = 0
+    return map { point ->
+        while (next < from.size && from[next].atMillis < point.atMillis) next++
+        val after = from.getOrNull(next) ?: from.last()
+        val before = from.getOrNull(next - 1) ?: after
+        val span = after.atMillis - before.atMillis
+        val share = if (span <= 0) 1f else ((point.atMillis - before.atMillis).toFloat() / span).coerceIn(0f, 1f)
+        val low = before.altitudeM
+        val high = after.altitudeM
+        point.copy(altitudeM = if (low != null && high != null) low + (high - low) * share else point.altitudeM)
     }
 }
 

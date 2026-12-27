@@ -138,15 +138,19 @@ class RecordingService : LifecycleService() {
         }
         // Start means a new activity. An interrupted one from before is saved, never carried on.
         while (isNew && unfinished != null) {
-            save(unfinished, me, isLive = false)
+            save(unfinished, isLive = false)
             unfinished = journal.unfinished()
         }
         profile = me
-        val current = unfinished ?: JournalSession(
-            id = System.currentTimeMillis(),
-            type = if (intent?.getBooleanExtra(EXTRA_WALK, false) == true) ActivityType.WALK else ActivityType.RUN,
-            plan = intent?.getStringExtra(EXTRA_PLAN)?.let(Plan::fromJson) ?: Plan(),
-        ).also { journal.start(it) }
+        val current = unfinished ?: run {
+            val plan = intent?.getStringExtra(EXTRA_PLAN)?.let(Plan::fromJson) ?: Plan()
+            JournalSession(
+                id = System.currentTimeMillis(),
+                type = if (intent?.getBooleanExtra(EXTRA_WALK, false) == true) ActivityType.WALK else ActivityType.RUN,
+                plan = plan,
+                hasAutoPause = usesAutoPause(me, plan),
+            ).also { journal.start(it) }
+        }
         session = current
         restore(current, me, isNew)
         if (isNew) {
@@ -183,7 +187,7 @@ class RecordingService : LifecycleService() {
                 events = events + gap
             }
         }
-        val restored = RunEngine.replay(current.type, usesAutoPause(me, current.plan), events, fixes)
+        val restored = RunEngine.replay(current.type, current.hasAutoPause, events, fixes)
         engine = restored
         val now = restored.snapshot(System.currentTimeMillis())
         intervals = current.plan.intervals?.let(::IntervalClock)?.apply { now.points.forEach { advance(it.movingMillis, it.distanceM) } }
@@ -228,7 +232,7 @@ class RecordingService : LifecycleService() {
     }
 
     /** Standing still is part of a rest between intervals, so the clock must not stop there. */
-    private fun usesAutoPause(me: Profile?, plan: Plan) = me?.hasAutoPause != false && plan.intervals == null
+    private fun usesAutoPause(me: Profile, plan: Plan) = me.hasAutoPause && plan.intervals == null
 
     private fun CoroutineScope.keepTime(sessionId: Long) {
         launch {
@@ -318,7 +322,7 @@ class RecordingService : LifecycleService() {
                 val current = session ?: journal.unfinished()
                 if (current != null && isKept) {
                     flush(current.id)
-                    val id = save(current, account.current(), wasLive)
+                    val id = save(current, wasLive)
                     if (recording === own) mutableFinished.value = id
                 } else if (current != null) {
                     journal.discard(current.id)
@@ -330,7 +334,7 @@ class RecordingService : LifecycleService() {
     }
 
     /** A recording found again after a crash or reboot, so not [isLive], ended when it was last known to run. */
-    private suspend fun save(current: JournalSession, me: Profile?, isLive: Boolean): Long {
+    private suspend fun save(current: JournalSession, isLive: Boolean): Long {
         val events = journal.begunEvents(current.id)
         if (events.last().isRunning) {
             val end = if (isLive) {
@@ -340,7 +344,7 @@ class RecordingService : LifecycleService() {
             }
             end?.let { journal.append(current.id, it) }
         }
-        return activities.saveRecording(current.id, current.type, usesAutoPause(me, current.plan))
+        return activities.saveRecording(current.id, current.type)
     }
 
     private fun leave() {

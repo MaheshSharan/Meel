@@ -74,10 +74,35 @@ class MigrationTest {
         assertEquals(PLAN, db.journal().unfinished()!!.plan)
     }
 
+    @Test
+    fun `from version 6`() = migrated(6) { db ->
+        assertEquals(PLAN, db.journal().unfinished()!!.plan)
+    }
+
+    @Test
+    fun `an update marks what computing again must keep`() {
+        fun session(id: Int, engine: Int, plan: String, isFinished: Int) =
+            "INSERT INTO live_session (id, type, isFinished, engineVersion, plan) VALUES ($id, 'RUN', $isFinished, $engine, $plan)"
+        fun routeless(id: Int, distanceM: Int) =
+            "INSERT INTO activity (id, type, title, note, endedAtMillis, zoneId, distanceM, movingMillis, climbSource, hasRoute) " +
+                "VALUES ($id, 'RUN', 't', '', 9, 'UTC', $distanceM, 1, 'NONE', 0)"
+        val intervals = "'{\"intervals\":{\"repeats\":1,\"workMillis\":1,\"restMillis\":1}}'"
+        val extra = listOf(
+            "UPDATE profile SET hasAutoPause = 1",
+            session(10, 0, "NULL", 1), session(11, 2, "NULL", 1), session(12, 2, intervals, 1),
+            routeless(10, 3000), routeless(11, 0), routeless(13, 3000),
+        )
+        migrated(6, extra) { db ->
+            assertEquals(listOf(true, true, false), listOf(10L, 11L, 12L).map { db.journal().hasAutoPause(it) })
+            // Entered by hand only when recorded here, without a route and yet with a distance.
+            assertEquals(listOf(true, false, false, false), listOf(10L, 11L, 13L, ID).map { db.activities().observe(it).first()!!.activity.hasEnteredMeasures })
+        }
+    }
+
     private suspend fun kept(db: MeelDatabase) {
         assertNull(db.profile().get()!!.profile.esriKey)
         assertEquals(PLAN, db.journal().unfinished()!!.plan)
-        assertEquals(150, db.activities().all().first().single().activity.maxHeart)
+        assertEquals(150, db.activities().observe(ID).first()!!.activity.maxHeart)
         assertEquals("Loop", db.routes().get(ID)!!.name)
         assertEquals(1, db.journal().heart(ID).size)
     }
@@ -85,9 +110,12 @@ class MigrationTest {
     private suspend fun stepDays(db: MeelDatabase) = db.steps().days(0, Long.MAX_VALUE).first().map { it.epochDay }.sorted()
 
     /** Fills a database of [version], opens it, checks what every version had, then runs [check]. */
-    private fun migrated(version: Int, check: suspend (MeelDatabase) -> Unit) {
+    private fun migrated(version: Int, extra: List<String> = emptyList(), check: suspend (MeelDatabase) -> Unit) {
         val file = File(folder.root, "meel.db")
-        BundledSQLiteDriver().open(file.path).use { create(it, version) }
+        BundledSQLiteDriver().open(file.path).use { db ->
+            create(db, version)
+            extra.forEach(db::execSQL)
+        }
         val context = object : ContextWrapper(null) {
             override fun getApplicationContext() = this
             override fun getDatabasePath(name: String) = File(name)
@@ -99,7 +127,7 @@ class MigrationTest {
         try {
             runBlocking {
                 assertEquals(listOf("Home"), database.profile().zones().first().map { it.zone.name })
-                val activity = database.activities().all().first().single().activity
+                val activity = database.activities().observe(ID).first()!!.activity
                 assertEquals("Morning" to 1000.0, activity.title to activity.distanceM)
                 assertArrayEquals(byteArrayOf(1, 2), database.activities().stream(ID)!!.points)
                 assertEquals(500L, database.steps().hours(0, Long.MAX_VALUE).first().single().hour.steps)
@@ -130,7 +158,16 @@ class MigrationTest {
     /** Only what [version] had a place for. */
     private fun fill(db: SQLiteConnection, version: Int) {
         // Columns added without a default have to be filled along with the rest.
-        val (added, values) = if (version >= 2) ", hasAutoLap, mapSource, mapLook" to ", 0, 'OPEN', 'STANDARD'" else "" to ""
+        var added = ""
+        var values = ""
+        if (version >= 2) {
+            added += ", hasAutoLap, mapSource, mapLook"
+            values += ", 0, 'OPEN', 'STANDARD'"
+        }
+        if (version >= 6) {
+            added += ", hasUnconfirmedCodes"
+            values += ", 0"
+        }
         db.execSQL(
             "INSERT INTO profile (createdAtMillis, name, recoveryHashes, isSignedIn, isSetUp, failedLogins, lockedUntilMillis, " +
                 "hasAppLock, units, stepGoal, weeklyGoalM, theme, hasVoice, hasAutoPause, keepsScreenOn$added) " +

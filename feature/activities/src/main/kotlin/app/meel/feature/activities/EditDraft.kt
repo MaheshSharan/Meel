@@ -73,6 +73,8 @@ internal class EditDraft(
             type = type, title = title.text.toString().trim().take(80).ifEmpty { ActivityRepository.defaultTitle(type, began) },
             note = note.text.toString().trim().take(2_000), distanceM = newDistance, movingMillis = newMillis,
             endedAtMillis = if (newMillis != base.movingMillis) began + newMillis else base.endedAtMillis,
+            hasEnteredMeasures = base.hasEnteredMeasures ||
+                hasMeasures && (old == null || newDistance != old.distanceM || newMillis != old.movingMillis),
         )
     }
 }

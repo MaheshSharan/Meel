@@ -68,8 +68,25 @@ private object UnconfirmedCodes : Migration(5, 6) {
     }
 }
 
+/**
+ * Marks what computing a recording again must keep. What was chosen before is not known, so it is read off what is:
+ * a distance without a route was typed in, the first engine always paused by itself, and later ones followed the
+ * setting, except between intervals.
+ */
+private object EnteredMeasuresAndAutoPause : Migration(6, 7) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        listOf(
+            "ALTER TABLE activity ADD COLUMN hasEnteredMeasures INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE live_session ADD COLUMN hasAutoPause INTEGER NOT NULL DEFAULT 0",
+            "UPDATE activity SET hasEnteredMeasures = 1 WHERE hasRoute = 0 AND distanceM > 0 AND id IN (SELECT id FROM live_session)",
+            "UPDATE live_session SET hasAutoPause = CASE WHEN isFinished AND engineVersion = 0 THEN 1 " +
+                "WHEN plan LIKE '%\"intervals\":{%' THEN 0 ELSE COALESCE((SELECT hasAutoPause FROM profile LIMIT 1), 0) END",
+        ).forEach { connection.execSQL(it) }
+    }
+}
+
 /** Every step from the first version to the current one. */
-internal val MIGRATIONS = arrayOf(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes)
+internal val MIGRATIONS = arrayOf(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause)
 
 @Module
 @InstallIn(SingletonComponent::class)

@@ -30,6 +30,8 @@ data class Activity(
     /** Beats per minute, when a heart rate sensor was worn. */
     val averageHeart: Int? = null,
     val maxHeart: Int? = null,
+    /** The person typed the distance or time, so computing the recording again must leave them. */
+    val hasEnteredMeasures: Boolean = false,
 ) {
     val startedAtMillis get() = id
     val date: LocalDate get() = Instant.ofEpochMilli(id).atZone(ZoneId.of(zoneId)).toLocalDate()

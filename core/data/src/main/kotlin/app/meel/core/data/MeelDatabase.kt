@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.Flow
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
         HeartSampleEntity::class, SavedRouteEntity::class,
     ],
-    version = 6,
+    version = 7,
 )
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
@@ -75,6 +75,8 @@ internal data class LiveSessionEntity(
     val isFinished: Boolean = false,
     /** Engine that computed the saved activity, see [app.meel.core.tracking.Analysis.VERSION]. */
     val engineVersion: Int = 0,
+    /** Decided at the start and kept, so a later change of the setting does not rewrite this recording. */
+    val hasAutoPause: Boolean = false,
 )
 
 /** Written during the run and kept with the activity, which has the same id. */
@@ -220,6 +222,9 @@ internal interface JournalDao {
 
     @Query("SELECT * FROM live_session WHERE NOT isFinished ORDER BY id DESC LIMIT 1")
     suspend fun unfinished(): LiveSessionEntity?
+
+    @Query("SELECT hasAutoPause FROM live_session WHERE id = :id")
+    suspend fun hasAutoPause(id: Long): Boolean?
 
     @Query("UPDATE live_session SET isFinished = 1, engineVersion = :engineVersion WHERE id = :id")
     suspend fun finish(id: Long, engineVersion: Int)
