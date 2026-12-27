@@ -43,11 +43,11 @@ private val Dark = darkColorScheme(
     secondary = Color(0xFF3D94FF), onSecondary = Color.White,
     secondaryContainer = Color(0xFF14263D), onSecondaryContainer = Color(0xFFBBD9FF),
     tertiary = Color(0xFF3EC17A), onTertiary = Color.Black,
-    background = Color(0xFF090A0C), onBackground = Color.White,
-    surface = Color(0xFF090A0C), onSurface = Color.White, onSurfaceVariant = Color(0xFFA3A8B2),
-    surfaceContainerLowest = Color(0xFF090A0C), surfaceContainerLow = Color(0xFF111317),
-    surfaceContainer = Color(0xFF16181D), surfaceContainerHigh = Color(0xFF22252C), surfaceContainerHighest = Color(0xFF323640),
-    outline = Color(0xFF7F8591), outlineVariant = Color(0xFF272B33),
+    background = Color(0xFF0A0B10), onBackground = Color.White,
+    surface = Color(0xFF0A0B10), onSurface = Color.White, onSurfaceVariant = Color(0xFFA4AAB8),
+    surfaceContainerLowest = Color(0xFF0A0B10), surfaceContainerLow = Color(0xFF12141B),
+    surfaceContainer = Color(0xFF181B24), surfaceContainerHigh = Color(0xFF242835), surfaceContainerHighest = Color(0xFF353A4A),
+    outline = Color(0xFF7F8697), outlineVariant = Color(0xFF2A2F3C),
     error = Color(0xFFFF6B7A), onError = Color.Black,
 )
 

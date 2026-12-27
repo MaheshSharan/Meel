@@ -32,9 +32,9 @@ import app.meel.core.model.Format
 import app.meel.core.model.Lap
 import kotlin.math.sin
 
-/** The one surface of the app: grey, thin edge, 16 dp corners. */
+/** The one surface of the app: soft grey fade, thin edge, 16 dp corners. */
 @Composable
-fun Modifier.card(): Modifier = clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)
+fun Modifier.card(): Modifier = clip(MaterialTheme.shapes.large).background(Fades.surface)
     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
 
 @Composable
@@ -67,7 +67,7 @@ fun MetricCard(@DrawableRes icon: Int, value: String, label: String, modifier: M
     }
 }
 
-/** Number, lap time, change against the lap before, clock. A minus means faster. */
+/** Number, lap time, change against the lap before, clock. */
 @Composable
 fun LapRow(lap: Lap, before: Lap?, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -75,17 +75,17 @@ fun LapRow(lap: Lap, before: Lap?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(lap.number.toString().padStart(2, '0'), Modifier.weight(0.6f), style = type.titleMedium)
         Column(Modifier.weight(1.5f)) {
-            Text("+${Format.duration(lap.lapMillis)}.${Format.hundredths(lap.lapMillis)}", color = colors.onSurfaceVariant, style = type.titleMedium)
+            Text("+${Format.duration(lap.lapMillis)}", color = colors.onSurfaceVariant, style = type.titleMedium)
             if (before != null) {
-                val change = lap.lapMillis - before.lapMillis
-                val size = kotlin.math.abs(change)
-                Text(
-                    "${if (change < 0) "−" else "+"}${Format.duration(size)}.${Format.hundredths(size)} ${if (change < 0) "faster" else "slower"}",
-                    color = if (change < 0) colors.tertiary else colors.error, style = type.labelMedium,
-                )
+                val color = when {
+                    lap.lapMillis / 1_000 < before.lapMillis / 1_000 -> colors.tertiary
+                    lap.lapMillis / 1_000 > before.lapMillis / 1_000 -> colors.error
+                    else -> colors.onSurfaceVariant
+                }
+                Text(Format.lapChange(lap.lapMillis, before.lapMillis), color = color, style = type.labelMedium)
             }
         }
-        Text("${Format.duration(lap.totalMillis)}.${Format.hundredths(lap.totalMillis)}", style = type.titleMedium)
+        Text(Format.duration(lap.totalMillis), style = type.titleMedium)
     }
 }
 

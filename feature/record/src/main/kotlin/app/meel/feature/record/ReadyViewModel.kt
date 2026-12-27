@@ -1,0 +1,89 @@
+package app.meel.feature.record
+
+import android.util.Log
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.meel.core.data.Account
+import app.meel.core.data.RouteRepository
+import app.meel.core.model.Intervals
+import app.meel.core.model.Plan
+import app.meel.core.model.Units
+import app.meel.core.sensors.LocationSource
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.Serializable
+import javax.inject.Inject
+
+enum class Goal { OPEN, DISTANCE, TIME, INTERVALS }
+
+/** What the person is choosing before the start. Distances are in halves of a kilometre or mile, so the buttons land on round numbers. */
+data class Draft(
+    val goal: Goal = Goal.OPEN,
+    val halves: Int = 10,
+    val minutes: Int = 30,
+    val repeats: Int = 6,
+    val work: Work = Work.M400,
+    val restSeconds: Int = 90,
+    val warmUpMinutes: Int = 5,
+    val routeId: Long? = null,
+) : Serializable {
+    fun toPlan(units: Units): Plan = Plan(
+        targetM = (halves * units.splitM / 2).takeIf { goal == Goal.DISTANCE },
+        targetMillis = (minutes * 60_000L).takeIf { goal == Goal.TIME },
+        intervals = Intervals(repeats, work.meters, work.millis, restSeconds * 1_000L, warmUpMinutes * 60_000L).takeIf { goal == Goal.INTERVALS },
+        routeId = routeId,
+    )
+}
+
+enum class Work(val label: String, val meters: Double? = null, val millis: Long? = null) {
+    M200("200 m", 200.0), M400("400 m", 400.0), M800("800 m", 800.0), KM1("1 km", 1_000.0),
+    MIN1("1 min", millis = 60_000), MIN2("2 min", millis = 120_000), MIN4("4 min", millis = 240_000)
+}
+
+class ReadyFix(val latitude: Double, val longitude: Double, val accuracyM: Float)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class ReadyViewModel @Inject constructor(saved: SavedStateHandle, location: LocationSource, private val account: Account, private val repository: RouteRepository) : ViewModel() {
+    private val isAllowed = MutableStateFlow(false)
+
+    val here = isAllowed.flatMapLatest { if (it) location.positions else emptyFlow() }
+        .map { ReadyFix(it.latitude, it.longitude, it.accuracy) }
+        .catch { Log.w("ReadyViewModel", "No position: ${it.javaClass.simpleName}") }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(1_000), null)
+
+    val units = account.profile.map { it?.units ?: Units.METRIC }.stateIn(viewModelScope, SharingStarted.Eagerly, Units.METRIC)
+    val hasVoice = account.profile.map { it?.hasVoice == true }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    /** Kept when Android closes the app during a look at another one, so the run still gets its target. */
+    val draft = saved.getMutableStateFlow("draft", Draft())
+    val routes = repository.routes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The picked route, to show it on the map before the start. */
+    val way = draft.map { it.routeId }.distinctUntilChanged().mapLatest { id -> id?.let { repository.way(it) }.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun change(change: (Draft) -> Draft) = draft.update(change)
+
+    fun deleteRoute(id: Long) {
+        change { if (it.routeId == id) it.copy(routeId = null) else it }
+        viewModelScope.launch { repository.delete(id) }
+    }
+
+    fun switchVoice() = viewModelScope.launch { account.update { it.copy(hasVoice = !it.hasVoice) } }
+
+    fun onPermission(isGranted: Boolean) {
+        isAllowed.value = isGranted
+    }
+}

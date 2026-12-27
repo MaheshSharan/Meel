@@ -5,7 +5,6 @@ import app.meel.core.model.Fix
 import app.meel.core.model.RunEvent
 import app.meel.core.model.Split
 import app.meel.core.model.TrackPoint
-import java.time.LocalDate
 
 /** Adds up climbs, ignoring wobbles smaller than [thresholdM]. */
 class ClimbMeter(private val thresholdM: Double) {
@@ -101,12 +100,6 @@ object Analysis {
 
     /** Climb over terrain heights, which are steadier than GPS heights. */
     fun climb(altitudes: List<Double>): Double = ClimbMeter(TERRAIN_THRESHOLD_M).apply { altitudes.forEach(::add) }.climbM
-
-    /** Days in a row up to today. A day still in progress does not break the streak. */
-    fun streak(days: Set<LocalDate>, today: LocalDate): Int {
-        val end = if (today in days) today else today.minusDays(1)
-        return generateSequence(end) { it.minusDays(1) }.takeWhile { it in days }.count()
-    }
 
     private fun timeAt(a: TrackPoint, b: TrackPoint, distanceM: Double): Long {
         val gap = b.distanceM - a.distanceM

@@ -12,4 +12,6 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(libs.coroutines.android)
     implementation(libs.sqlcipher)
+    testImplementation(libs.androidx.sqlite.bundled)
+    testImplementation(libs.junit)
 }

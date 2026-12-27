@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 import java.util.Random
 
 class RunEngineTest {
@@ -82,12 +81,5 @@ class RunEngineTest {
         assertEquals(600_001, run.snapshot.movingMillis)
         assertEquals(650L, run.steps)
         assertTrue(interruption(events + gap.first(), emptyList(), 600_000, 700, 20_000_000, null).isEmpty())
-    }
-
-    @Test
-    fun `streak counts back from yesterday while today is open`() {
-        val today = LocalDate.of(2026, 12, 23)
-        assertEquals(2, Analysis.streak(setOf(today.minusDays(1), today.minusDays(2), today.minusDays(4)), today))
-        assertTrue(Analysis.streak(emptySet(), today) == 0)
     }
 }

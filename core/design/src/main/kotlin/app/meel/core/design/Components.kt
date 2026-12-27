@@ -4,6 +4,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,11 +30,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,12 +63,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +78,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private const val LEAST_SHARE = 0.5f
 
 enum class ButtonKind { PRIMARY, SECONDARY, DANGER }
 
@@ -84,17 +96,17 @@ fun MeelButton(
 ) {
     val colors = MaterialTheme.colorScheme
     val (fill, content) = when (kind) {
-        ButtonKind.PRIMARY -> colors.primary to colors.onPrimary
-        ButtonKind.SECONDARY -> colors.surfaceContainerHigh to colors.onSurface
-        ButtonKind.DANGER -> colors.error to colors.onError
+        ButtonKind.PRIMARY -> Fades.action to colors.onPrimary
+        ButtonKind.SECONDARY -> SolidColor(colors.surfaceContainerHigh) to colors.onSurface
+        ButtonKind.DANGER -> SolidColor(colors.error) to colors.onError
     }
     val isActive = isEnabled && !isBusy
     Row(
         modifier
             .fillMaxWidth()
             .pressable(isActive, onClick)
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (isEnabled) fill else colors.surfaceContainerHigh)
+            .clip(MaterialTheme.shapes.large)
+            .background(if (isEnabled) fill else SolidColor(colors.surfaceContainerHigh))
             .heightIn(min = 56.dp)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         Arrangement.Center,
@@ -139,6 +151,8 @@ fun RoundIcon(
     ) { Icon(painterResource(icon), null, Modifier.size((size * 0.46f).dp), tint) }
 }
 
+private val MAX_PAGE_WIDTH = 640.dp
+
 /** A page with a back arrow, a large title and scrolling content. [bottom] stays in reach above the keyboard. */
 @Composable
 fun Page(
@@ -149,25 +163,32 @@ fun Page(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-        Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().imePadding()) {
-            if (onBack != null) {
-                RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                Text(
-                    title,
-                    Modifier.semantics { heading() }.padding(top = if (onBack == null) 24.dp else 0.dp, bottom = 20.dp),
-                    style = MaterialTheme.typography.headlineLarge,
-                )
-                content()
-                Spacer(Modifier.height(24.dp).then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier))
-            }
-            if (bottom != null) {
-                Column(
-                    Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                    Arrangement.spacedBy(10.dp),
-                    content = bottom,
-                )
+        // Clear of a camera cutout in landscape, and no wider than comfortable to read on a tablet.
+        Box(
+            modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+            Alignment.TopCenter,
+        ) {
+            Column(Modifier.widthIn(max = MAX_PAGE_WIDTH).fillMaxSize().statusBarsPadding().imePadding()) {
+                if (onBack != null) {
+                    RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                    Text(
+                        title,
+                        Modifier.semantics { heading() }.padding(top = if (onBack == null) 24.dp else 0.dp, bottom = 20.dp),
+                        style = MaterialTheme.typography.headlineLarge,
+                    )
+                    content()
+                    Spacer(Modifier.height(24.dp).then(if (bottom == null) Modifier.navigationBarsPadding() else Modifier))
+                }
+                if (bottom != null) {
+                    Column(
+                        Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                        Arrangement.spacedBy(10.dp),
+                        content = bottom,
+                    )
+                }
             }
         }
     }
@@ -195,6 +216,7 @@ fun Field(
     isPassword: Boolean = false,
     isSingleLine: Boolean = true,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
+    autofill: ContentType? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
@@ -220,11 +242,12 @@ fun Field(
             val input = Modifier.weight(1f).padding(vertical = 14.dp).semantics {
                 contentDescription = label
                 if (error != null) error(error)
+                if (autofill != null) contentType = autofill
             }
             if (isPassword) {
                 BasicSecureTextField(
                     state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor,
-                    textObfuscationMode = if (isHidden) TextObfuscationMode.RevealLastTyped else TextObfuscationMode.Visible,
+                    textObfuscationMode = if (isHidden) TextObfuscationMode.System else TextObfuscationMode.Visible,
                 )
                 RoundIcon(
                     if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
@@ -273,6 +296,29 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Uni
             }
         }
     }
+}
+
+/** A value with minus and plus. A null action is switched off, for the end of the range. */
+@Composable
+fun Stepper(value: String, name: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?, modifier: Modifier = Modifier, isSmall: Boolean = false) {
+    Row(if (isSmall) modifier else modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        StepButton(R.drawable.ic_minus, "Less $name", isSmall, onLess)
+        Text(
+            value, if (isSmall) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1,
+            style = if (isSmall) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
+        )
+        StepButton(R.drawable.ic_plus, "More $name", isSmall, onMore)
+    }
+}
+
+@Composable
+private fun StepButton(@DrawableRes icon: Int, label: String, isPlain: Boolean, onClick: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.pressable(onClick != null) { onClick?.invoke() }.size(48.dp).clip(CircleShape)
+            .background(if (isPlain) Color.Transparent else colors.surfaceContainerHigh).semantics { contentDescription = label },
+        Alignment.Center,
+    ) { Icon(painterResource(icon), null, Modifier.size(20.dp), if (onClick != null) colors.onSurface else colors.outline.copy(alpha = 0.5f)) }
 }
 
 @Composable
@@ -329,11 +375,13 @@ fun Metric(
 ) {
     Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = align) {
         Row {
-            Text(value, Modifier.alignByBaseline(), style = style, maxLines = 1)
+            // Shrinks before it would lose a digit. The unit is measured first and keeps its room.
+            val sizes = TextAutoSize.StepBased(style.fontSize * LEAST_SHARE, style.fontSize, 1.sp)
+            Text(value, Modifier.weight(1f, fill = false).alignByBaseline(), style = style, maxLines = 1, softWrap = false, autoSize = sizes)
             if (unit != null) {
                 Text(
                     unit, Modifier.alignByBaseline().padding(start = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false,
                 )
             }
         }
@@ -355,7 +403,7 @@ fun PandaBanner(title: String, text: String, pose: PandaPose, modifier: Modifier
             Spacer(Modifier.height(4.dp))
             Note(text)
         }
-        Panda(pose, Modifier.width(108.dp))
+        Panda(pose, Modifier.width(108.dp).glow())
     }
 }
 
@@ -369,7 +417,7 @@ fun EmptyState(
     onAction: () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Panda(pose, Modifier.width(180.dp))
+        Panda(pose, Modifier.width(180.dp).glow())
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))

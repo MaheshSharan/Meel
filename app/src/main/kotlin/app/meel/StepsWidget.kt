@@ -34,7 +34,7 @@ class StepsWidget : AppWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.steps_widget)
                 views.setTextViewText(R.id.widget_count, Format.count(count))
                 views.setOnClickPendingIntent(R.id.widget_start, open(context, 1, MainActivity.OPEN_RUN))
-                views.setOnClickPendingIntent(android.R.id.background, open(context, 0, "home"))
+                views.setOnClickPendingIntent(android.R.id.background, open(context, 0, MainActivity.OPEN_STEPS))
                 manager.updateAppWidget(ids, views)
             } finally {
                 pending.finish()
@@ -43,7 +43,7 @@ class StepsWidget : AppWidgetProvider() {
     }
 
     private fun open(context: Context, code: Int, target: String) =
-        PendingIntent.getActivity(context, code, MainActivity.intent(context, target), PendingIntent.FLAG_IMMUTABLE)
+        PendingIntent.getActivity(context, code, MainActivity.intent(context, target), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     companion object {
         fun refresh(context: Context) {

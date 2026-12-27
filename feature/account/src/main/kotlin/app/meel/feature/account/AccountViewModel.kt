@@ -3,6 +3,7 @@ package app.meel.feature.account
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
@@ -31,6 +32,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
+private const val TAG = "AccountViewModel"
+
 /** Shared by every account screen: one busy flag, one message. */
 @HiltViewModel
 class AccountViewModel @Inject constructor(
@@ -42,6 +45,9 @@ class AccountViewModel @Inject constructor(
     private val steps: StepTracker,
 ) : ViewModel() {
     val hasHealthConnect = healthConnect.isAvailable
+    /** Apart from [message], which the login screens also show. */
+    val stepsMessage = MutableStateFlow<String?>(null)
+    val healthPermissions get() = healthConnect.permissions
     val readsHealthConnect = MutableStateFlow(false)
 
     val profile = account.profile.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -49,6 +55,9 @@ class AccountViewModel @Inject constructor(
     val codes = account.freshCodes
     val isBusy = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
+
+    /** Something that worked, shown apart from the errors in [message]. */
+    val done = MutableStateFlow<String?>(null)
 
     fun signUp(name: String, password: String) = work { account.signUp(name, password) }
 
@@ -83,7 +92,8 @@ class AccountViewModel @Inject constructor(
     fun changePassword(old: String, new: String, onDone: () -> Unit) =
         work { show(account.changePassword(old, new), "Your current password is wrong", onDone) }
 
-    fun renewCodes() = work { account.renewCodes() }
+    /** The new codes show by themselves, see [codes]. */
+    fun renewCodes(password: String) = work { show(account.renewCodes(password), "Wrong password") {} }
 
     fun codesSaved() = account.codesSaved()
 
@@ -109,14 +119,15 @@ class AccountViewModel @Inject constructor(
     fun checkHealthConnect() = viewModelScope.launch { readsHealthConnect.value = healthConnect.isAllowed() }
 
     fun importSteps() = work {
+        stepsMessage.value = null
         steps.sync()
         if (!healthConnect.isAllowed()) {
-            message.value = "Health Connect was not allowed"
+            stepsMessage.value = "Health Connect was not allowed"
             return@work
         }
         readsHealthConnect.value = true
         val days = steps.importHistory()
-        message.value = when (days) {
+        stepsMessage.value = when (days) {
             0 -> "Health Connect holds no steps yet. Meel checks again each time you open it."
             1 -> "1 day of steps brought in"
             else -> "$days days of steps brought in"
@@ -136,18 +147,20 @@ class AccountViewModel @Inject constructor(
     fun backUp(target: Uri, password: String) = work {
         val sealed = backup.create(password)
         withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(target, "wt")).use { it.write(sealed) } }
-        message.value = "Backup saved"
+        done.value = "Backup saved"
     }
 
     fun restore(source: Uri, password: String, onDone: () -> Unit) = work {
         val sealed = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(source)).use { it.readBytes() } }
         try {
             backup.restore(sealed, password)
-            message.value = "Welcome back. Everything is restored."
+            done.value = "Welcome back. Everything is restored."
             onDone()
         } catch (_: WrongPasswordException) {
+            Log.w(TAG, "Backup did not open")
             message.value = "Wrong password, or the file is damaged"
-        } catch (_: IllegalArgumentException) {
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Not a backup: ${e.javaClass.simpleName}")
             message.value = "This is not a Meel backup"
         }
     }
@@ -165,12 +178,14 @@ class AccountViewModel @Inject constructor(
         if (isBusy.value) return
         isBusy.value = true
         message.value = null
+        done.value = null
         viewModelScope.launch {
             try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // storage or Play services trouble: say it, keep the screen
+                Log.w(TAG, "Account work failed: ${e.javaClass.simpleName}")
                 message.value = "That did not work: ${e.localizedMessage ?: e.javaClass.simpleName}"
             } finally {
                 isBusy.value = false

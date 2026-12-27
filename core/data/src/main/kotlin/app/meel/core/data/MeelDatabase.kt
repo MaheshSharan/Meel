@@ -16,6 +16,7 @@ import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.BestEffort
 import app.meel.core.model.Fix
+import app.meel.core.model.HeartSample
 import app.meel.core.model.Lap
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
@@ -30,14 +31,16 @@ import kotlinx.coroutines.flow.Flow
         ActivityEntity::class, ActivityStreamEntity::class, BestEffortEntity::class,
         LiveSessionEntity::class, LiveEventEntity::class, LiveFixEntity::class,
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
+        HeartSampleEntity::class, SavedRouteEntity::class,
     ],
-    version = 2,
+    version = 5,
 )
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
     abstract fun activities(): ActivityDao
     abstract fun journal(): JournalDao
     abstract fun steps(): StepDao
+    abstract fun routes(): RouteDao
 }
 
 @Entity(tableName = "profile", primaryKeys = ["createdAtMillis"])
@@ -67,7 +70,8 @@ internal data class LiveSessionEntity(
     /** Start time in milliseconds. Becomes the activity id. */
     @PrimaryKey val id: Long,
     val type: ActivityType,
-    val targetM: Double?,
+    /** A [app.meel.core.model.Plan] as JSON, null when nothing was planned. */
+    val plan: String? = null,
     val isFinished: Boolean = false,
     /** Engine that computed the saved activity, see [app.meel.core.tracking.Analysis.VERSION]. */
     val engineVersion: Int = 0,
@@ -91,13 +95,30 @@ internal data class LiveEventEntity(val sessionId: Long, @Embedded val event: Ru
 )
 internal data class LiveFixEntity(val sessionId: Long, @Embedded val fix: Fix)
 
+@Entity(
+    tableName = "heart_sample",
+    primaryKeys = ["sessionId", "atMillis"],
+    foreignKeys = [ForeignKey(LiveSessionEntity::class, ["id"], ["sessionId"], onDelete = ForeignKey.CASCADE)],
+)
+internal data class HeartSampleEntity(val sessionId: Long, @Embedded val sample: HeartSample)
+
 @Entity(tableName = "step_sample", primaryKeys = ["atMillis"])
 internal data class StepSampleEntity(@Embedded val sample: StepSample)
 
 @Entity(tableName = "step_hour", primaryKeys = ["startMillis"])
 internal data class StepHourEntity(@Embedded val hour: StepHour)
 
-/** Day totals from the phone's own counter and Health Connect. */
+/**
+ * Up to 0.2.1 day totals also came from a vivo counter that could still hold an earlier day's count in the morning.
+ * That spoils the day it was last read, and shows as the same total on two days in a row.
+ * Google's log, the step sensor and Health Connect fill the dropped days again as far as they know them.
+ */
+internal const val DROP_STALE_DAYS = """
+    DELETE FROM step_day WHERE epochDay = (SELECT MAX(epochDay) FROM step_day)
+      OR steps = (SELECT earlier.steps FROM step_day earlier WHERE earlier.epochDay = step_day.epochDay - 1)
+    """
+
+/** Day totals from Health Connect and restored backups. */
 @Entity(tableName = "step_day")
 internal data class StepDayEntity(@PrimaryKey val epochDay: Long, val steps: Long)
 
@@ -139,12 +160,15 @@ internal interface ActivityDao {
     @Query("SELECT * FROM activity_stream WHERE activityId = :id")
     suspend fun stream(id: Long): ActivityStreamEntity?
 
-    /** SQLite returns the activity of the row that holds the minimum. */
+    /**
+     * SQLite returns the activity of the row that holds the minimum.
+     * 0.2 could leave bests behind for distances a recomputed run no longer reaches, so those are skipped.
+     */
     @Query(
         """
         SELECT e.activityId, e.distanceM, MIN(e.movingMillis) AS movingMillis
         FROM best_effort e JOIN activity a ON a.id = e.activityId
-        WHERE a.type = 'RUN' GROUP BY e.distanceM ORDER BY e.distanceM
+        WHERE a.type = 'RUN' AND a.distanceM >= e.distanceM GROUP BY e.distanceM ORDER BY e.distanceM
         """,
     )
     fun bests(): Flow<List<BestEffort>>
@@ -162,7 +186,17 @@ internal interface ActivityDao {
     suspend fun save(activity: ActivityEntity, stream: ActivityStreamEntity, efforts: List<BestEffortEntity>) {
         save(activity)
         save(stream)
+        deleteEfforts(activity.activity.id) // a recomputed run can be shorter than before
         save(efforts)
+    }
+
+    @Query("UPDATE activity SET climbM = :climbM, climbSource = 'TERRAIN' WHERE id = :id")
+    suspend fun setTerrainClimb(id: Long, climbM: Double): Int
+
+    /** Does nothing when the activity was deleted while its terrain was loading. */
+    @Transaction
+    suspend fun saveTerrain(stream: ActivityStreamEntity, climbM: Double) {
+        if (setTerrainClimb(stream.activityId, climbM) > 0) save(stream)
     }
 
     @Query("DELETE FROM activity_stream WHERE activityId = :id")
@@ -213,6 +247,12 @@ internal interface JournalDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun append(fixes: List<LiveFixEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun appendHeart(samples: List<HeartSampleEntity>)
+
+    @Query("SELECT * FROM heart_sample WHERE sessionId = :sessionId ORDER BY atMillis")
+    suspend fun heart(sessionId: Long): List<HeartSampleEntity>
+
     @Query("SELECT * FROM live_event WHERE sessionId = :sessionId ORDER BY atMillis")
     suspend fun events(sessionId: Long): List<LiveEventEntity>
 
@@ -258,6 +298,9 @@ internal interface StepDao {
 
     @Transaction
     suspend fun raiseDays(days: Map<Long, Long>) = days.forEach { (day, steps) -> raiseDay(day, steps) }
+
+    @Query(DROP_STALE_DAYS)
+    suspend fun dropStaleDays()
 
     @Query("DELETE FROM step_hour")
     suspend fun clearHours()

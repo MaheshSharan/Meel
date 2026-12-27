@@ -4,6 +4,72 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Screens for This week and for your streak, with a calendar and milestones.
+- Charts you can touch or slide across to read any hour or day.
+- One permissions step at setup, and a Permissions page under Account.
+- Building shapes on the open maps, where OpenStreetMap has few.
+- Sharp satellite pictures with your own free ArcGIS key.
+- The running lap and how each lap compared, the voice saying when a run pauses, and a warning when location settings are weak.
+- An open source licenses screen, and Meel's own license, GPL 3.0.
+
+### Changed
+
+- New design for Home, Steps, Activity, activity details, Progress and Account.
+- Run and Walk are the only two ways to start from Home.
+- Each tab keeps its place when you switch between them.
+- Laps are listed newest first, without fractions of a second.
+- Run numbers are grouped into summary, steps and effort.
+- Route lines sit under street names and grow as you zoom in.
+
+### Fixed
+
+- Saving a backup asks for the password twice.
+- Editing an activity no longer rounds values you did not change, and saving twice no longer adds it twice.
+- Opening Goals no longer changes the saved weight.
+- The Health Connect privacy page opens without signing in.
+- Intro pages no longer advance on their own.
+
+## [0.2.2] - 2026-12-25
+
+### Added
+
+- Map type button on every map: streets, satellite or terrain, free and without a key.
+- Finished routes open on a full-screen map with pace colours and distance markers.
+- Steps screen with day, week, month and year, hourly bars, your usual day and comparisons. Opens from Home, Progress and the widget.
+- Targets by distance or time, and intervals with warm-up, repeats and rest, spoken by the voice coach.
+- Save a route and follow it, with a warning when you leave it.
+- Heatmap of everywhere you have been, and a comparison with earlier times on the same route.
+- Offline street maps for areas you pick.
+- Bluetooth heart rate sensors. Off until you pick one.
+- Distance, time and pace on the lock screen while recording. Android 17 shows them as live numbers.
+
+### Changed
+
+- New look: slate dark theme, soft gradients and a redrawn Meelo who runs, walks and celebrates.
+- The live screen is a full map with the main numbers below. Pull up for all of them.
+- The dark map is lighter, so roads and names are easier to read.
+- Meel targets Android 17.
+
+### Fixed
+
+- Steps start from zero each morning on vivo and iQOO phones. Meel no longer reads their own counter, which could still hold an earlier day, and wrong totals it left are removed where they are clear.
+- The Steps screen shows every card from the first day, with a line until there is data.
+- An interrupted activity can be saved without location permission, and carrying on asks for it first.
+- Starting a new activity no longer continues an interrupted one. The old one is saved.
+- Finishing right after the start no longer crashes.
+- Importing a GPX file again keeps the title, note and effort you set.
+- Loading terrain heights no longer undoes an edit made meanwhile.
+- With no signal and no saved map, the route is drawn on a plain background.
+- Gaps in a GPX file, such as a bus ride, no longer count as distance.
+- Recomputed activities keep their time zone and drop bests they no longer reach.
+- New recovery codes ask for your password.
+- An activity added by hand just after midnight gets yesterday's date.
+- Recording works on phones without Google Play services.
+
 ## [0.2.1] - 2026-12-24
 
 ### Fixed

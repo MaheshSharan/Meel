@@ -6,6 +6,13 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import java.util.concurrent.atomic.AtomicInteger
+
+private const val TAG = "Voice"
+
+/** An engine that never starts must not collect cues for a whole run. */
+private const val MOST_WAITING = 3
 
 /** Speaks short cues and lowers music while doing so. */
 internal class Voice(context: Context) {
@@ -18,37 +25,56 @@ internal class Voice(context: Context) {
         .setAudioAttributes(attributes)
         .build()
     private var isReady = false
-    private var waiting: String? = null
+    private val waiting = ArrayDeque<String>()
+
+    /** Cues handed to the engine and not over yet. It reports back on its own thread. */
+    private val unspoken = AtomicInteger()
     private val engine: TextToSpeech = TextToSpeech(context, ::onReady)
 
     private fun onReady(status: Int) {
         isReady = status == TextToSpeech.SUCCESS
-        if (!isReady) return
+        if (!isReady) {
+            Log.w(TAG, "Speech engine did not start, status $status")
+            return
+        }
         engine.setAudioAttributes(attributes)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) = Unit
 
-            override fun onDone(id: String) = release()
+            override fun onDone(id: String) = finished()
 
             @Deprecated("Android still requires it")
-            override fun onError(id: String) = release()
+            override fun onError(id: String) {
+                Log.w(TAG, "A cue could not be spoken")
+                finished()
+            }
         })
-        waiting?.let(::say)
+        while (waiting.isNotEmpty()) say(waiting.removeFirst())
     }
 
     fun say(text: String) {
         if (!isReady) {
-            waiting = text
+            waiting += text
+            if (waiting.size > MOST_WAITING) waiting.removeFirst()
             return
         }
-        waiting = null
-        audio.requestAudioFocus(focus)
-        engine.speak(text, TextToSpeech.QUEUE_ADD, null, "cue")
+        unspoken.incrementAndGet()
+        // Speak anyway: without focus the cue only competes with music. Android 17 refuses it outside a foreground service.
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Log.w(TAG, "No audio focus for the cue")
+        if (engine.speak(text, TextToSpeech.QUEUE_ADD, null, "cue") != TextToSpeech.SUCCESS) {
+            Log.w(TAG, "The speech engine refused a cue")
+            finished()
+        }
     }
 
     fun close() {
         release()
         engine.shutdown()
+    }
+
+    /** Music stays low until the last cue in the queue is over. */
+    private fun finished() {
+        if (unspoken.decrementAndGet() <= 0) release()
     }
 
     private fun release() {
