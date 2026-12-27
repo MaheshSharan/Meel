@@ -6,29 +6,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -36,20 +24,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.meel.core.data.Account
 import app.meel.core.data.ActivityRepository
@@ -93,7 +74,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
-import app.meel.core.design.R as DesignR
 
 @Serializable data object HomeKey : NavKey
 
@@ -205,41 +185,22 @@ private fun SystemBars() {
     }
 }
 
-private class Tab(val key: NavKey, val label: String, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int = icon)
-
-private val tabs = listOf(
-    Tab(HomeKey, "Home", DesignR.drawable.ic_house, DesignR.drawable.ic_house_fill),
-    Tab(LogKey, "Activity", DesignR.drawable.ic_list_bullets, DesignR.drawable.ic_list_bullets_fill),
-    Tab(ProgressKey, "Progress", DesignR.drawable.ic_chart_bar, DesignR.drawable.ic_chart_bar_fill),
-    Tab(AccountKey, "Account", DesignR.drawable.ic_user),
-)
-
 @Composable
 private fun Main(model: RootViewModel) {
     val context = LocalContext.current
-    val stack = rememberNavBackStack(HomeKey)
+    val nav = rememberTabNavigation()
     val requested by model.requested.collectAsStateWithLifecycle()
     val finished by RecordingService.finished.collectAsStateWithLifecycle()
     val live by RecordingService.state.collectAsStateWithLifecycle()
     var isUnfinished by remember { mutableStateOf(false) }
     // Once something new is recorded, "Save it" would end that instead.
     var hasStarted by remember { mutableStateOf(false) }
-    fun open(key: NavKey) {
-        if (stack.lastOrNull() != key) stack.add(key)
-    }
-    fun back() {
-        if (stack.size > 1) stack.removeLastOrNull()
-    }
-    fun openTab(key: NavKey) {
-        while (stack.size > 1) stack.removeLastOrNull()
-        if (key != HomeKey) stack.add(key)
-    }
-    fun openReady(isWalk: Boolean) = open(if (RecordingService.state.value != null) LiveKey else ReadyKey(isWalk))
+    fun openReady(isWalk: Boolean) = nav.open(if (RecordingService.state.value != null) LiveKey else ReadyKey(isWalk))
 
     fun carryOn() {
         isUnfinished = false
         RecordingService.resume(context)
-        open(LiveKey)
+        nav.open(LiveKey)
     }
     val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
         if (it) carryOn()
@@ -248,20 +209,20 @@ private fun Main(model: RootViewModel) {
     LaunchedEffect(requested) {
         val key = requested ?: return@LaunchedEffect
         model.requested.value = null
-        openTab(HomeKey)
+        nav.goHome()
         when (key) {
             is ReadyKey -> openReady(key.isWalk)
-            LiveKey -> if (RecordingService.state.value != null) open(key)
-            else -> open(key)
+            LiveKey -> if (RecordingService.state.value != null) nav.open(key)
+            else -> nav.open(key)
         }
     }
     LaunchedEffect(finished) {
         val id = finished ?: return@LaunchedEffect
         RecordingService.finishedSeen()
         // An interrupted activity was saved while the next one is about to start. Do not pull that screen away.
-        if (stack.lastOrNull() is ReadyKey) return@LaunchedEffect
-        openTab(HomeKey)
-        open(ActivityKey(id, isFresh = true))
+        if (nav.top is ReadyKey) return@LaunchedEffect
+        nav.goHome()
+        nav.open(ActivityKey(id, isFresh = true))
     }
     // Recording again, so there is nothing left to ask.
     LaunchedEffect(live != null) { if (live != null) isUnfinished = false }
@@ -271,40 +232,45 @@ private fun Main(model: RootViewModel) {
     }
 
     Column(Modifier.fillMaxSize()) {
+        val hasBar = nav.isAtRoot
         NavDisplay(
-            backStack = stack,
-            modifier = Modifier.weight(1f),
-            onBack = ::back,
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+            entries = nav.entries(
+                entryProvider {
+                    entry<HomeKey> { HomeScreen(::openReady, { nav.open(StepsKey) }, { nav.open(ActivityKey(it)) }, { nav.openTab(LogKey) }, { nav.openTab(AccountKey) }) }
+                    entry<LogKey> { LogScreen({ nav.open(ActivityKey(it)) }, { nav.open(EditKey(null)) }, ::openReady) }
+                    entry<ProgressKey> { ProgressScreen({ nav.open(ActivityKey(it)) }, { nav.open(StepsKey) }, { nav.open(HeatmapKey) }) }
+                    entry<AccountKey> { AccountScreen({ nav.open(AccountPageKey(it)) }) }
+                    entry<ReadyKey> { key ->
+                        ReadyScreen(key.isWalk, nav::back, {
+                            hasStarted = true
+                            nav.goHome()
+                            nav.open(LiveKey)
+                        })
+                    }
+                    entry<LiveKey> { LiveScreen(nav::back, { nav.remove(LiveKey) }) }
+                    entry<StepsKey> { StepsScreen(nav::back) }
+                    entry<HeatmapKey> { HeatmapScreen(nav::back) }
+                    entry<ActivityKey> { key ->
+                        ActivityScreen(
+                            key.id, key.isFresh, nav::back, { nav.open(EditKey(key.id)) }, { nav.open(ShareKey(key.id)) },
+                            { nav.open(RouteKey(key.id)) }, { nav.open(ActivityKey(it)) },
+                        )
+                    }
+                    entry<RouteKey> { key -> RouteScreen(key.id, nav::back) }
+                    entry<EditKey> { key -> EditScreen(key.id, nav::back) }
+                    entry<ShareKey> { key -> ShareScreen(key.id, nav::back) }
+                    entry<AccountPageKey> { key -> AccountPageScreen(key.page, nav::back, { nav.open(AccountPageKey(it)) }) }
+                },
+            ),
+            // The tab bar already keeps clear of the system bar, so the screen above must not do it again.
+            modifier = Modifier.weight(1f).then(if (hasBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+            onBack = nav::back,
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-            entryProvider = entryProvider {
-                entry<HomeKey> { HomeScreen(::openReady, { open(StepsKey) }, { open(ActivityKey(it)) }, { openTab(LogKey) }, { openTab(AccountKey) }) }
-                entry<LogKey> { LogScreen({ open(ActivityKey(it)) }, { open(EditKey(null)) }, ::openReady) }
-                entry<ProgressKey> { ProgressScreen({ open(ActivityKey(it)) }, { open(StepsKey) }, { open(HeatmapKey) }) }
-                entry<AccountKey> { AccountScreen({ open(AccountPageKey(it)) }) }
-                entry<ReadyKey> { key ->
-                    ReadyScreen(key.isWalk, ::back, {
-                        hasStarted = true
-                        openTab(HomeKey)
-                        open(LiveKey)
-                    })
-                }
-                entry<LiveKey> { LiveScreen(::back, { stack.remove(LiveKey) }) }
-                entry<StepsKey> { StepsScreen(::back) }
-                entry<HeatmapKey> { HeatmapScreen(::back) }
-                entry<ActivityKey> { key ->
-                    ActivityScreen(key.id, key.isFresh, ::back, { open(EditKey(key.id)) }, { open(ShareKey(key.id)) }, { open(RouteKey(key.id)) }, { open(ActivityKey(it)) })
-                }
-                entry<RouteKey> { key -> RouteScreen(key.id, ::back) }
-                entry<EditKey> { key -> EditScreen(key.id, ::back) }
-                entry<ShareKey> { key -> ShareScreen(key.id, ::back) }
-                entry<AccountPageKey> { key -> AccountPageScreen(key.page, ::back, { open(AccountPageKey(it)) }) }
-            },
         )
-        if (tabs.any { it.key == stack.lastOrNull() }) {
-            LiveBar { open(LiveKey) }
-            TabBar(stack.lastOrNull(), ::openTab)
+        if (hasBar) {
+            LiveBar { nav.open(LiveKey) }
+            TabBar(nav.tab, nav::openTab)
         }
     }
     if (isUnfinished && !hasStarted && live == null) {
@@ -320,26 +286,5 @@ private fun Main(model: RootViewModel) {
             },
             onDismiss = { isUnfinished = false }, dismiss = "Save it", onDeny = { RecordingService.finish(context) }, isDanger = false,
         )
-    }
-}
-
-@Composable
-private fun TabBar(current: NavKey?, onSelect: (NavKey) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(Modifier.background(colors.background)) {
-        HorizontalDivider(color = colors.outlineVariant)
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
-            tabs.forEach { tab ->
-                val isSelected = tab.key == current
-                val color = if (isSelected) colors.onBackground else colors.onSurfaceVariant
-                Column(
-                    Modifier.weight(1f).selectable(isSelected, role = Role.Tab) { onSelect(tab.key) }.heightIn(min = 60.dp).padding(vertical = 8.dp),
-                    Arrangement.Center, Alignment.CenterHorizontally,
-                ) {
-                    Box { Icon(painterResource(if (isSelected) tab.selectedIcon else tab.icon), null, Modifier.size(24.dp), color) }
-                    Text(tab.label, Modifier.padding(top = 4.dp), color, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
     }
 }
