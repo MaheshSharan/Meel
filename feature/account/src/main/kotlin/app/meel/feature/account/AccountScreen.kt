@@ -224,7 +224,7 @@ private fun StepsPage(model: AccountViewModel, onBack: () -> Unit) {
         )
         message?.let { Text(it, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall) }
         MeelButton(
-            if (isAllowed) "Import again" else "Connect and import", { if (isAllowed) model.importSteps() else ask.launch(HealthConnect.permissions) },
+            if (isAllowed) "Import again" else "Connect and import", { if (isAllowed) model.importSteps() else ask.launch(model.healthPermissions) },
             Modifier.padding(top = 20.dp), icon = R.drawable.ic_heartbeat, isBusy = isBusy,
         )
     }

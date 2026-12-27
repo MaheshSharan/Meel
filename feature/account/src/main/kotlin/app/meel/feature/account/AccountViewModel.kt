@@ -45,6 +45,7 @@ class AccountViewModel @Inject constructor(
     private val steps: StepTracker,
 ) : ViewModel() {
     val hasHealthConnect = healthConnect.isAvailable
+    val healthPermissions get() = healthConnect.permissions
     val readsHealthConnect = MutableStateFlow(false)
 
     val profile = account.profile.stateIn(viewModelScope, SharingStarted.Eagerly, null)
