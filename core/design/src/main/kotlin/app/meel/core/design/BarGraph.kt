@@ -103,5 +103,9 @@ private fun DrawScope.bar(plot: Plot, center: Float, slot: Float, tall: Float, c
 private fun DrawScope.goalLine(style: ChartStyle, plot: Plot, y: Float, label: String) {
     drawLine(style.edge, Offset(0f, y), Offset(plot.width, y), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
     val text = style.measurer.measure(label, style.label)
-    drawText(text, topLeft = Offset(0f, (y - text.size.height - 2.dp.toPx()).coerceAtLeast(plot.top)))
+    val top = (y - text.size.height - 4.dp.toPx()).coerceAtLeast(plot.top)
+    val pad = 4.dp.toPx()
+    // A backing keeps the words readable where bars pass behind them.
+    drawRoundRect(style.bubble, Offset(0f, top), Size(text.size.width + 2 * pad, text.size.height.toFloat()), CornerRadius(pad))
+    drawText(text, topLeft = Offset(pad, top))
 }

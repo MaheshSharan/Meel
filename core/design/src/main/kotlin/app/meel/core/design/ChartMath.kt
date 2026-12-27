@@ -16,10 +16,10 @@ internal fun pointAt(x: Float, width: Float, count: Int): Int =
 internal fun clampStart(center: Float, size: Float, width: Float): Float = (center - size / 2).coerceIn(0f, (width - size).coerceAtLeast(0f))
 
 /** A round number at or above [max] whose half is round too. */
-internal fun niceTop(max: Double): Double {
+fun niceTop(max: Double): Double {
     if (max <= 0) return 1.0
     val scale = 10.0.pow(floor(log10(max)))
-    return scale * listOf(1.0, 2.0, 4.0, 5.0, 8.0, 10.0).first { it * scale >= max * 0.999 }
+    return scale * listOf(1.0, 1.2, 1.6, 2.0, 2.4, 4.0, 5.0, 6.0, 8.0, 10.0).first { it * scale >= max * 0.999 }
 }
 
 /** Short numbers for the side of a chart: 0, 2.5, 500, 1k, 1.5k. */

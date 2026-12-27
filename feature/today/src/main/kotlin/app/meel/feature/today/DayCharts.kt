@@ -19,6 +19,7 @@ import app.meel.core.design.Scale
 import app.meel.core.design.Tip
 import app.meel.core.design.hourLabels
 import app.meel.core.design.is24Hour
+import app.meel.core.design.niceTop
 import app.meel.core.model.Format
 import java.time.LocalTime
 import kotlin.math.abs
@@ -84,7 +85,7 @@ private fun SoFarChart(state: StepsState, measure: StepMeasure, until: Int) {
         Line("Usual, last 4 weeks", state.usual.map(scaled), MaterialTheme.colorScheme.outline, isDashed = true),
         Line(name, total.map(scaled), MaterialTheme.colorScheme.secondary),
     ).filter { it.values.isNotEmpty() }
-    val top = lines.maxOf { it.values.max() }.coerceAtLeast(1f)
+    val top = niceTop(lines.maxOf { it.values.max() }.coerceAtLeast(1f).toDouble()).toFloat()
     LineGraph(
         lines, 24, Scale(0f, top), "Running total of ${measure.label.lowercase()} through the day", Modifier.padding(top = 10.dp),
         labels = hourLabels(is24), selected = picked, onSelect = { picked = it },
