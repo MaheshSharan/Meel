@@ -39,7 +39,7 @@ internal fun CurrentLap(live: LiveRun) {
     // Wraps below the label when large text leaves no room beside it.
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 12.dp).semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween) {
         Text("Lap ${last.number + 1} now", color = colors.secondary, style = style)
-        Text("$distance ${Format.distanceUnit(live.units)} · ${Format.duration(live.snapshot.movingMillis - last.totalMillis)}", style = style)
+        Text("$distance ${Format.distanceUnit(live.units)} · ${Format.duration((live.snapshot.movingMillis - last.totalMillis).coerceAtLeast(0))}", style = style)
     }
     HorizontalDivider(color = colors.outlineVariant)
 }
