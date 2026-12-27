@@ -77,6 +77,36 @@ class RunEngineTest {
         }
     }
 
+    /** Runs at 3 m/s for 100 s, loses the signal for 200 s and stands still when it returns, [aheadM] further on. While it records, and again when it is saved. */
+    private fun afterGap(aheadM: Double): List<RunSnapshot> {
+        val before = fixes(100)
+        val after = List(30) { i ->
+            val atMillis = (300 + i) * 1_000L
+            before.last().copy(
+                atMillis = atMillis, elapsedNanos = atMillis * 1_000_000, latitude = before.last().latitude + aheadM / Geo.METERS_PER_DEGREE,
+                speedMps = 0f,
+            )
+        }
+        val events = listOf(RunEvent(0, true, null), RunEvent(330_000, false, null))
+        return listOf(
+            RunEngine.replay(ActivityType.RUN, true, events, before + after).snapshot(330_000),
+            Analysis.finish(ActivityType.RUN, true, events, before + after).snapshot,
+        )
+    }
+
+    @Test
+    fun `a stop right after lost signal keeps what was run unseen`() {
+        for (run in afterGap(aheadM = 600.0)) {
+            assertEquals(900.0, run.distanceM, 20.0)
+            assertEquals(300_000.0, run.movingMillis.toDouble(), 2_000.0)
+        }
+    }
+
+    @Test
+    fun `lost signal while standing adds no time`() {
+        for (run in afterGap(aheadM = 20.0)) assertEquals(100_000.0, run.movingMillis.toDouble(), 2_000.0)
+    }
+
     @Test
     fun `manual pause and missing gps still give the right time`() {
         val events = listOf(RunEvent(0, true, null), RunEvent(60_000, false, null), RunEvent(100_000, true, null))

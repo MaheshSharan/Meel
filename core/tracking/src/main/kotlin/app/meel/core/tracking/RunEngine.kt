@@ -8,6 +8,9 @@ import kotlin.math.exp
 
 private const val AUTO_PAUSE_MILLIS = 4_000
 private const val STILL_MPS = 0.4
+
+/** After this long without a position, the speed of the next one says nothing about the time between. */
+private const val SIGNAL_GAP_MILLIS = 10_000L
 private const val PACE_WINDOW_MILLIS = 15_000.0
 private const val GPS_CLIMB_THRESHOLD_M = 10.0
 
@@ -97,14 +100,19 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         if (!isRunning || raw.atMillis <= lastAtMillis) return
         val fix = (if (isSmoothed) raw else filter.accept(raw)) ?: return
         val dt = fix.atMillis - lastAtMillis
-        val speed = if (isStandingStill(raw)) 0.0 else fix.speedMps?.toDouble() ?: 0.0
+        val isStill = isStandingStill(raw)
+        val speed = if (isStill) 0.0 else fix.speedMps?.toDouble() ?: 0.0
         val moved = previous?.let { Geo.distance(it.latitude, it.longitude, fix.latitude, fix.longitude) } ?: 0.0
         // A leap to a new place was not run, so it adds no distance and its height difference no climb.
         val isLeap = isJump(moved, dt / 1_000.0, raw.accuracyM)
         if (isLeap) climb.restart()
-        val step = if (isLeap || speed < STILL_MPS) 0.0 else moved
+        // Over lost signal only the ground covered tells whether the person was moving, not the speed of the next fix.
+        val isAfterGap = !isLeap && dt >= SIGNAL_GAP_MILLIS
+        val isCoveredUnseen = isAfterGap && !isStill && moved / (dt / 1_000.0) >= slowestMps
+        val isSlow = if (isAfterGap) !isCoveredUnseen else speed < slowestMps
+        val step = if (isLeap || speed < STILL_MPS && !isCoveredUnseen) 0.0 else moved
         // The first fix has no speed yet, so it cannot start a pause.
-        if (hasAutoPause && previous != null && speed < slowestMps) {
+        if (hasAutoPause && previous != null && isSlow) {
             slowMillis += dt
             slowDistanceM += step
         } else {
