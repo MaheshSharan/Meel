@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,7 +57,7 @@ private fun AddZone(model: AccountViewModel) = MeelCard(Modifier.padding(top = 1
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val name = rememberTextFieldState("Home")
-    var radius by rememberSaveable { mutableStateOf(200) }
+    var radius by rememberSaveable { mutableIntStateOf(200) }
     val add = { model.addZoneHere(name.text.toString().trim().ifEmpty { "Zone" }.take(40), radius) {} }
     val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) { if (it) add() }
     CardTitle("Add where you are now", Modifier.padding(bottom = 12.dp))

@@ -19,7 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -51,7 +51,7 @@ internal fun LicensesPage(onBack: () -> Unit) {
 /** Some notices are very long, so they are laid out a paragraph at a time. */
 @Composable
 private fun LicenseText(component: Component, onBack: () -> Unit) {
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val paragraphs by produceState(emptyList<String>(), component) {
         value = withContext(Dispatchers.IO) {
             component.texts.flatMap { id -> resources.openRawResource(id).bufferedReader().use { it.readText() }.split("\n\n") }
