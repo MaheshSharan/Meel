@@ -100,15 +100,15 @@ private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
     val text = when {
         scene.isBare -> "No signal for the map. Your route is still drawn."
         google != null -> listOfNotNull("Google Maps", suppliers).joinToString("\n")
-        choice.look == MapLook.SATELLITE -> OpenStyle.SATELLITE_CREDIT
+        choice.look == MapLook.SATELLITE -> "${scene.imagery.credit}, © OpenStreetMap"
         choice.look == MapLook.TERRAIN -> OpenStyle.TERRAIN_CREDIT
-        else -> return
+        else -> OpenStyle.STREET_CREDIT
     }
     if (scene.isBare) {
         Text(text, modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 8.dp), style = small)
     } else {
         // Beside the info button of the open maps.
-        Text(text, modifier.padding(start = if (google == null) 28.dp else 0.dp), style = small.copy(shadow = Shadow(MaterialTheme.colorScheme.background, blurRadius = 8f)), maxLines = 3)
+        Text(text, modifier.padding(start = if (google == null) 28.dp else 0.dp), style = small.copy(shadow = Shadow(MaterialTheme.colorScheme.background, blurRadius = 8f)))
     }
 }
 

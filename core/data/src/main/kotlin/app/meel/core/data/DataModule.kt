@@ -56,6 +56,12 @@ internal object StaleStepDays : Migration(3, 4) {
     }
 }
 
+private object SharpSatelliteKey : Migration(4, 5) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE profile ADD COLUMN esriKey TEXT")
+    }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataModule {
@@ -68,7 +74,7 @@ internal object DataModule {
         val key = databaseKey.loadOrCreate(databaseExists = file.exists())
         return Room.databaseBuilder(context, MeelDatabase::class.java, file.absolutePath)
             .setDriver(SQLCipherDriver(rawKey(key), null, null))
-            .addMigrations(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays)
+            .addMigrations(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey)
             .build()
     }
 

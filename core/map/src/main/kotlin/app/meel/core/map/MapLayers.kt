@@ -8,7 +8,11 @@ import android.graphics.Typeface
 import app.meel.core.model.Position
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.expressions.Expression.interpolate
+import org.maplibre.android.style.expressions.Expression.linear
+import org.maplibre.android.style.expressions.Expression.stop
 import org.maplibre.android.style.expressions.Expression.toColor
+import org.maplibre.android.style.expressions.Expression.zoom
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -28,6 +32,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
+import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
@@ -46,6 +51,10 @@ private const val ICON = "icon"
 private const val RANK = "rank"
 private const val HEAT_COLOR = "#FF6B1A"
 
+/** How much wider than the track its edge is, and how much narrower a route to follow. */
+private const val EDGE = 4f
+private const val ROUTE_FILL = -1f
+
 /** From slow to fast. Told apart by brightness too, not only by hue. */
 internal val PaceColors = listOf(0xFFD9423A, 0xFFF08A3C, 0xFFF5CF58, 0xFF56C7B0, 0xFF2F8CFF).map { it.toInt() }
 
@@ -56,11 +65,17 @@ internal class Ink(val line: Int, val edge: Int, val accent: Int, val pill: Int,
 internal class MapLayers(private val style: Style, private val ink: Ink) {
     init {
         listOf(HEAT, ROUTE, TRACK, ENDS, HERE, MARKS).forEach { style.addSource(GeoJsonSource(it)) }
-        style.addLayer(line(HEAT, HEAT, 4f).withProperties(lineColor(HEAT_COLOR), lineOpacity(0.38f)))
-        style.addLayer(line("$ROUTE-edge", ROUTE, 9f).withProperties(lineColor(ink.edge), lineOpacity(0.55f)))
-        style.addLayer(line(ROUTE, ROUTE, 4f).withProperties(lineColor(ink.accent), lineDasharray(arrayOf(1.2f, 1.6f))))
-        style.addLayer(line("$TRACK-edge", TRACK, 9f).withProperties(lineColor(ink.edge)))
-        style.addLayer(line(TRACK, TRACK, 5f).withProperties(lineColor(toColor(get(COLOR)))))
+        // The base map's names come after all its ground and roads. Lines go under them, so streets stay readable.
+        // The night style has boundary lines between its road names and place names, so look for road names first.
+        val names = (style.layers.firstOrNull { it is SymbolLayer && it.id.startsWith("highway_name") }
+            ?: style.layers.takeLastWhile { it is SymbolLayer }.firstOrNull())?.id
+        listOf(
+            line(HEAT, HEAT, lineWidth(4f)).withProperties(lineColor(HEAT_COLOR), lineOpacity(0.38f)),
+            line("$ROUTE-edge", ROUTE, width(EDGE)).withProperties(lineColor(ink.edge), lineOpacity(0.55f)),
+            line(ROUTE, ROUTE, width(ROUTE_FILL)).withProperties(lineColor(ink.accent), lineDasharray(arrayOf(1.2f, 1.6f))),
+            line("$TRACK-edge", TRACK, width(EDGE)).withProperties(lineColor(ink.edge)),
+            line(TRACK, TRACK, width(0f)).withProperties(lineColor(toColor(get(COLOR)))),
+        ).forEach { if (names != null) style.addLayerBelow(it, names) else style.addLayer(it) }
         style.addLayer(dot(ENDS, toColor(get(COLOR)), 5f, 3f))
         style.addLayer(CircleLayer("$HERE-halo", HERE).withProperties(circleColor(ink.accent), circleOpacity(0.22f), circleRadius(24f)))
         style.addLayer(dot(HERE, null, 8f, 3f))
@@ -105,8 +120,13 @@ internal class MapLayers(private val style: Style, private val ink: Ink) {
         if (color != null) addStringProperty(COLOR, hex(color))
     }
 
-    private fun line(id: String, source: String, width: Float) = LineLayer(id, source).withProperties(
-        lineWidth(width), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+    private fun line(id: String, source: String, width: PropertyValue<*>) = LineLayer(id, source).withProperties(
+        width, lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+    )
+
+    /** Thin over a whole town, thick at street level. [extra] pixels are added at every zoom. */
+    private fun width(extra: Float) = lineWidth(
+        interpolate(linear(), zoom(), stop(10, 3f + extra), stop(15, 5f + extra), stop(18, 9f + extra)),
     )
 
     private fun dot(source: String, fill: org.maplibre.android.style.expressions.Expression?, radius: Float, edge: Float) =

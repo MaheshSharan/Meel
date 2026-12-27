@@ -37,19 +37,14 @@ import java.net.URL
 internal const val LIGHT_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 internal const val DARK_STYLE = "https://tiles.openfreemap.org/styles/dark"
 
-/**
- * Sentinel-2 cloudless for 2016. The only worldwide year under CC BY 4.0, which allows any use.
- * Later years are for non-commercial use, and 2017 covers little beyond Europe. One pixel is 10 m.
- */
-private const val SATELLITE = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg"
 private const val HEIGHTS = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
 private const val PICTURE = "picture"
 private const val HILLS = "hills"
 
 /** The free maps that need no key. */
 internal object OpenStyle {
-    const val SATELLITE_CREDIT = "Sentinel-2 cloudless 2016 by EOX (contains modified Copernicus Sentinel data 2016), © OpenStreetMap"
-    const val TERRAIN_CREDIT = "Heights © Mapterhorn, © OpenStreetMap"
+    const val STREET_CREDIT = BUILDINGS_CREDIT
+    const val TERRAIN_CREDIT = "Heights © Mapterhorn, © OpenStreetMap · $BUILDINGS_CREDIT"
 
     /** Satellite uses the dark style too, because its light names stay readable on a picture. */
     fun url(isDark: Boolean, look: MapLook) = if (isDark || look == MapLook.SATELLITE) DARK_STYLE else LIGHT_STYLE
@@ -77,12 +72,14 @@ internal object OpenStyle {
         }
     }
 
-    fun dress(style: Style, isDark: Boolean, look: MapLook) {
+    /** [imagery] is the satellite picture to draw, and only used for that look. */
+    fun dress(style: Style, isDark: Boolean, look: MapLook, imagery: Imagery = FREE_IMAGERY) {
         if (look == MapLook.SATELLITE) {
-            style.overPicture()
+            style.overPicture(imagery)
             return
         }
         if (isDark) style.lift()
+        style.addBuildings(isDark)
         if (look == MapLook.TERRAIN) style.addHills(isDark)
     }
 }
@@ -126,7 +123,7 @@ private fun Style.addHills(isDark: Boolean) {
 }
 
 /** Hides every filled area and leaves thin roads and names over the satellite picture. */
-private fun Style.overPicture() {
+private fun Style.overPicture(imagery: Imagery) {
     layers.forEach { layer ->
         when (layer) {
             is LineLayer -> layer.setProperties(lineColor("#FFFFFF"), lineOpacity(if ("casing" in layer.id) 0f else 0.35f))
@@ -134,10 +131,13 @@ private fun Style.overPicture() {
             else -> layer.setProperties(visibility(Property.NONE))
         }
     }
-    val tiles = TileSet("2.2.0", SATELLITE).apply {
-        setMaxZoom(14f)
-        attribution = "<a href=\"https://cloudless.eox.at\">EOxCloudless by EOX IT Services GmbH</a>"
+    val tiles = TileSet("2.2.0", imagery.tiles).apply {
+        setMaxZoom(imagery.mostZoom)
+        attribution = imagery.link
     }
     addSource(RasterSource(PICTURE, tiles, 256))
-    addLayerAt(RasterLayer(PICTURE, PICTURE).withProperties(rasterBrightnessMin(0.06f), rasterContrast(0.18f), rasterSaturation(0.15f)), 0)
+    val picture = RasterLayer(PICTURE, PICTURE)
+    // The free picture is dull and hazy, a sharp one is left as it is.
+    if (imagery.isSoft) picture.setProperties(rasterBrightnessMin(0.06f), rasterContrast(0.18f), rasterSaturation(0.15f))
+    addLayerAt(picture, 0)
 }

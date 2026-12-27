@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -45,7 +48,10 @@ internal fun LookSheet(choice: MapChoice, onClose: () -> Unit) {
 
 @Composable
 internal fun Looks(choice: MapChoice, onClose: () -> Unit) {
-    Column(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        Arrangement.spacedBy(16.dp),
+    ) {
         Text("Map type", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(12.dp)) {
             MapLook.entries.forEach { look ->
@@ -55,7 +61,7 @@ internal fun Looks(choice: MapChoice, onClose: () -> Unit) {
                 }
             }
         }
-        if (choice.source == MapSource.OPEN) Note("Free satellite pictures are soft up close. Google Maps with your own key is sharper, see Account, Map.")
+        if (choice.source == MapSource.OPEN) SharpSatellite(choice)
     }
 }
 
