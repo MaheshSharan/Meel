@@ -4,7 +4,6 @@ import android.Manifest
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -67,8 +66,8 @@ internal fun HomePage(home: HomeState, hasStepSensor: Boolean, needsSteps: Boole
         Header(home.profile.name)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val units = home.profile.units
-            StartTile("Run", lastOf(home.lastRun, units, "Start your first"), R.drawable.ic_path, PandaPose.RUN, Modifier.weight(1f)) { actions.onStart(false) }
-            StartTile("Walk", lastOf(home.lastWalk, units, "Start your first"), R.drawable.ic_footprints, PandaPose.WALK, Modifier.weight(1f)) { actions.onStart(true) }
+            StartTile("Run", lastOf(home.lastRun, units, "No runs yet"), R.drawable.ic_path, PandaPose.RUN, Modifier.weight(1f)) { actions.onStart(false) }
+            StartTile("Walk", lastOf(home.lastWalk, units, "No walks yet"), R.drawable.ic_footprints, PandaPose.WALK, Modifier.weight(1f)) { actions.onStart(true) }
         }
         if (needsSteps) PandaBanner("Count my steps", "Tap to allow physical activity. Meel counts all day, even when closed.", PandaPose.WAVE, onClick = onAllow)
         StepsCard(home, hasStepSensor, actions.onSteps)
@@ -99,12 +98,10 @@ private fun Header(name: String) {
 /** The one way to start: a tap on the kind of outing. */
 @Composable
 private fun StartTile(title: String, text: String, @DrawableRes icon: Int, pose: PandaPose, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.pressable(onClick = onClick).card()) {
-        Panda(pose, Modifier.align(Alignment.BottomEnd).padding(top = 30.dp, end = 4.dp, bottom = 6.dp).width(92.dp), isMoving = false)
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            IconNote(icon, text, Modifier.padding(top = 4.dp))
-            Spacer(Modifier.height(56.dp))
-        }
+    Column(modifier.pressable(onClick = onClick).card().padding(14.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        IconNote(icon, text, Modifier.padding(top = 4.dp))
+        // Below the text, never over it, however narrow the tile is.
+        Panda(pose, Modifier.align(Alignment.End).padding(top = 4.dp).width(84.dp), isMoving = false)
     }
 }

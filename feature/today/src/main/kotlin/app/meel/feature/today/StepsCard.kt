@@ -20,7 +20,6 @@ import app.meel.core.design.MeelCard
 import app.meel.core.design.Metric
 import app.meel.core.design.Note
 import app.meel.core.design.ProgressTrack
-import app.meel.core.design.Tag
 import app.meel.core.design.Tip
 import app.meel.core.design.hourLabels
 import app.meel.core.design.is24Hour
@@ -43,8 +42,7 @@ internal fun StepsCard(home: HomeState, hasSensor: Boolean, onSteps: () -> Unit)
         OpenTitle("Steps today")
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(Format.count(home.steps), Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium)
-            Note("of ${Format.count(goal.toLong())}", Modifier.alignByBaseline().weight(1f))
-            Tag("${home.steps * 100 / goal}%", Modifier.alignByBaseline(), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+            Note("of ${Format.count(goal.toLong())}, ${home.steps * 100 / goal}%", Modifier.alignByBaseline())
         }
         ProgressTrack(home.steps / goal.toFloat(), Modifier.padding(top = 10.dp))
     }
@@ -67,7 +65,7 @@ private fun Estimates(home: HomeState) {
     val meters = Format.stepMeters(home.steps)
     val type = MaterialTheme.typography.titleLarge
     Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        Metric(Format.distance(meters, units, 1), "About", Modifier.weight(1f), Format.distanceUnit(units), type, Alignment.Start)
+        Metric(Format.distance(meters, units, 1), "Distance", Modifier.weight(1f), Format.distanceUnit(units), type, Alignment.Start)
         Metric("${home.steps / STEPS_PER_MINUTE}", "On your feet", Modifier.weight(1f), "min", type, Alignment.CenterHorizontally)
         home.profile.weightKg?.let {
             Metric(Format.count(Format.calories(ActivityType.WALK, it, meters)), "Energy", Modifier.weight(1f), "kcal", type, Alignment.End)
@@ -82,7 +80,7 @@ private fun HourChart(home: HomeState) {
     val hasHours = home.hours.any { it > 0 }
     BarGraph(
         if (hasHours) home.hours.map { it.toDouble() } else List(24) { 0.0 }, hourLabels(is24), "Steps for each hour of today",
-        Modifier.padding(top = 12.dp), selected = picked, onSelect = { it: Int? -> picked = it }.takeIf { hasHours },
+        Modifier.padding(top = 4.dp), selected = picked, onSelect = { it: Int? -> picked = it }.takeIf { hasHours },
         tip = { Tip("${Format.count(home.hours[it])} steps", Format.hourRange(it, is24)) }, marked = LocalTime.now().hour, height = 100.dp,
     )
 }
