@@ -6,12 +6,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.meel.core.design.ButtonKind
+import app.meel.core.design.MeelButton
 import app.meel.core.design.MeelCard
 import app.meel.core.design.Note
 import app.meel.core.design.Page
 
 @Composable
-internal fun AboutPage(onBack: () -> Unit) {
+internal fun AboutPage(onBack: () -> Unit, onLicenses: () -> Unit) {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Page("Privacy and credits", onBack = onBack) {
@@ -21,6 +23,7 @@ internal fun AboutPage(onBack: () -> Unit) {
         AboutCard("Health data", "A heart rate sensor is used only after you pick one, and only while you record or look at its page. Readings stay on this phone. Backups keep the average and the highest, not every reading.\n\nMeel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
         AboutCard("Limits", "Someone with your unlocked phone can open Meel unless app lock is on. A rooted phone can be read by other apps with root access.")
         AboutCard("Thanks to", "Maps: OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors, drawn by MapLibre.\nHeights: © Mapterhorn and its open data sources.\nSatellite: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0, contains modified Copernicus Sentinel data 2016.\nEncryption: SQLCipher, © ZETETIC LLC. Argon2kt, © Daniel Hugenroth.\nIcons: Phosphor, MIT. Type: Mona Sans, © GitHub, SIL Open Font License.")
+        MeelButton("Open source licenses", onLicenses, Modifier.padding(top = 14.dp), ButtonKind.SECONDARY)
     }
 }
 
