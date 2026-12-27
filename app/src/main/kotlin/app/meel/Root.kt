@@ -278,6 +278,7 @@ private fun Main(model: RootViewModel) {
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            predictivePopTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             entryProvider = entryProvider {
                 entry<HomeKey> { HomeScreen(::openReady, { open(StepsKey) }, { open(ActivityKey(it)) }, { openTab(LogKey) }, { openTab(AccountKey) }) }
                 entry<LogKey> { LogScreen({ open(ActivityKey(it)) }, { open(EditKey(null)) }, ::openReady) }
