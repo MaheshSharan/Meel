@@ -1,6 +1,5 @@
 package app.meel
 
-import android.Manifest
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -25,20 +24,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import app.meel.core.data.Account
 import app.meel.core.data.ActivityRepository
 import app.meel.core.data.RunJournal
-import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.LocalIsDark
 import app.meel.core.design.MeelTheme
-import app.meel.core.design.rememberPermission
 import app.meel.core.map.LocalMapChoice
 import app.meel.core.map.MapChoice
 import app.meel.core.model.MapLook
@@ -46,29 +41,12 @@ import app.meel.core.model.Profile
 import app.meel.core.model.ThemeMode
 import app.meel.core.sensors.RecordingService
 import app.meel.feature.account.AccountPage
-import app.meel.feature.account.AccountPageScreen
-import app.meel.feature.account.AccountScreen
 import app.meel.feature.account.CodesScreen
 import app.meel.feature.account.LoginFlow
 import app.meel.feature.account.SetupFlow
 import app.meel.feature.account.WelcomeFlow
-import app.meel.feature.activities.ActivityScreen
-import app.meel.feature.activities.EditScreen
-import app.meel.feature.activities.HeatmapScreen
-import app.meel.feature.activities.LogScreen
-import app.meel.feature.activities.RouteScreen
-import app.meel.feature.activities.ShareScreen
-import app.meel.feature.progress.ProgressScreen
 import app.meel.feature.record.LiveBar
-import app.meel.feature.record.LiveScreen
-import app.meel.feature.record.ReadyScreen
-import app.meel.feature.today.HomeActions
-import app.meel.feature.today.HomeScreen
-import app.meel.feature.today.StepsScreen
-import app.meel.feature.today.StreakScreen
-import app.meel.feature.today.WeekScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -194,24 +172,12 @@ private fun SystemBars() {
 
 @Composable
 private fun Main(model: RootViewModel) {
-    val context = LocalContext.current
     val nav = rememberTabNavigation()
     val requested by model.requested.collectAsStateWithLifecycle()
     val finished by RecordingService.finished.collectAsStateWithLifecycle()
-    val live by RecordingService.state.collectAsStateWithLifecycle()
-    var isUnfinished by remember { mutableStateOf(false) }
     // Once something new is recorded, "Save it" would end that instead.
     var hasStarted by remember { mutableStateOf(false) }
     fun openReady(isWalk: Boolean) = nav.open(if (RecordingService.state.value != null) LiveKey else ReadyKey(isWalk))
-
-    fun carryOn() {
-        isUnfinished = false
-        RecordingService.resume(context)
-        nav.open(LiveKey)
-    }
-    val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
-        if (it) carryOn()
-    }
 
     LaunchedEffect(requested) {
         val key = requested ?: return@LaunchedEffect
@@ -231,52 +197,11 @@ private fun Main(model: RootViewModel) {
         nav.goHome()
         nav.open(ActivityKey(id, isFresh = true))
     }
-    // Recording again, so there is nothing left to ask.
-    LaunchedEffect(live != null) { if (live != null) isUnfinished = false }
-    LaunchedEffect(Unit) {
-        delay(2_000) // Android may be restarting the recorder by itself
-        isUnfinished = RecordingService.state.value == null && model.hasUnfinished()
-    }
-
     Column(Modifier.fillMaxSize()) {
         val hasBar = nav.isAtRoot
         NavDisplay(
             entries = nav.entries(
-                entryProvider {
-                    entry<HomeKey> {
-                        HomeScreen(
-                            HomeActions(
-                                ::openReady, { nav.open(StepsKey) }, { nav.open(WeekKey) }, { nav.open(StreakKey) },
-                                { nav.open(ActivityKey(it)) }, { nav.openTab(LogKey) },
-                            ),
-                        )
-                    }
-                    entry<LogKey> { LogScreen({ nav.open(ActivityKey(it)) }, { nav.open(EditKey(null)) }, ::openReady) }
-                    entry<ProgressKey> { ProgressScreen({ nav.open(ActivityKey(it)) }, { nav.open(HeatmapKey) }) }
-                    entry<AccountKey> { AccountScreen({ nav.open(AccountPageKey(it)) }) }
-                    entry<ReadyKey> { key ->
-                        ReadyScreen(key.isWalk, nav::back, {
-                            hasStarted = true
-                            nav.goHome()
-                            nav.open(LiveKey)
-                        })
-                    }
-                    entry<LiveKey> { LiveScreen(nav::back, { nav.remove(LiveKey) }) }
-                    entry<StepsKey> { StepsScreen(nav::back) }
-                    entry<WeekKey> { WeekScreen(nav::back, { nav.open(ActivityKey(it)) }, ::openReady) }
-                    entry<StreakKey> { StreakScreen(nav::back, { nav.open(ActivityKey(it)) }) }
-                    entry<HeatmapKey> { HeatmapScreen(nav::back) }
-                    entry<ActivityKey> { key ->
-                        ActivityScreen(
-                            key.id, key.isFresh, nav::back, { nav.open(EditKey(key.id)) }, { nav.open(ShareKey(key.id)) },
-                            { nav.open(RouteKey(key.id)) }, { nav.open(ActivityKey(it)) },
-                        )
-                    }
-                    entry<RouteKey> { key -> RouteScreen(key.id, nav::back) }
-                    entry<EditKey> { key -> EditScreen(key.id, nav::back) }
-                    entry<ShareKey> { key -> ShareScreen(key.id, nav::back) }
-                    entry<AccountPageKey> { key -> AccountPageScreen(key.page, nav::back, { nav.open(AccountPageKey(it)) }) }
-                },
+                appEntries(nav, ::openReady) { hasStarted = true },
             ),
             // The tab bar already keeps clear of the system bar, so the screen above must not do it again.
             modifier = Modifier.weight(1f).then(if (hasBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
@@ -289,18 +214,5 @@ private fun Main(model: RootViewModel) {
             TabBar(nav.tab, nav::openTab)
         }
     }
-    if (isUnfinished && !hasStarted && live == null) {
-        ConfirmDialog(
-            "Unfinished activity", "Meel was closed while recording. Everything up to then is saved.", "Carry on",
-            onConfirm = {
-                if (location.isGranted) {
-                    carryOn()
-                } else {
-                    isUnfinished = true // stays open, so "Save it" is still there after a refusal
-                    location.ask()
-                }
-            },
-            onDismiss = { isUnfinished = false }, dismiss = "Save it", onDeny = { RecordingService.finish(context) }, isDanger = false,
-        )
-    }
+    UnfinishedPrompt(model, hasStarted) { nav.open(LiveKey) }
 }
