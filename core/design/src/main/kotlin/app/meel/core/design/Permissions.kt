@@ -30,18 +30,19 @@ class PermissionState internal constructor(isGranted: Boolean, private val onAsk
 }
 
 /**
- * The first name decides. When Android no longer shows its dialog, [PermissionState.ask] opens the app's settings page.
+ * The first name decides. When Android no longer shows its dialog, the app offers its settings page instead.
  * Turn [opensSettings] off for a permission the app can do without.
  */
 @Composable
 fun rememberPermission(names: List<String>, opensSettings: Boolean = true, onAnswer: (Boolean) -> Unit = {}): PermissionState {
     val context = LocalContext.current
+    var isBlocked by remember { mutableStateOf(false) }
     var askedAt by remember { mutableLongStateOf(0L) }
     val holder = remember { arrayOfNulls<PermissionState>(1) }
     val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         val isGranted = context.has(names[0])
         holder[0]?.isGranted = isGranted
-        if (opensSettings && !isGranted && SystemClock.elapsedRealtime() - askedAt < NO_DIALOG_MILLIS) context.openAppSettings()
+        if (opensSettings && !isGranted && SystemClock.elapsedRealtime() - askedAt < NO_DIALOG_MILLIS) isBlocked = true
         onAnswer(isGranted)
     }
     val state = remember(names) {
@@ -54,7 +55,33 @@ fun rememberPermission(names: List<String>, opensSettings: Boolean = true, onAns
         state.isGranted = context.has(names[0])
         onPauseOrDispose { }
     }
+    if (isBlocked) BlockedDialog { isBlocked = false }
     return state
+}
+
+/** Asks for several permissions in one go. Returns the action that asks. */
+@Composable
+fun rememberPermissionRequest(names: List<String>): () -> Unit {
+    val context = LocalContext.current
+    var isBlocked by remember { mutableStateOf(false) }
+    var askedAt by remember { mutableLongStateOf(0L) }
+    val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
+        if (answers.containsValue(false) && SystemClock.elapsedRealtime() - askedAt < NO_DIALOG_MILLIS) isBlocked = true
+    }
+    if (isBlocked) BlockedDialog { isBlocked = false }
+    return {
+        askedAt = SystemClock.elapsedRealtime()
+        launcher.launch(names.toTypedArray())
+    }
+}
+
+@Composable
+private fun BlockedDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    ConfirmDialog(
+        "Permission is off", "Android no longer asks for it. You can allow it in Meel's settings.", "Open settings",
+        onConfirm = context::openAppSettings, onDismiss = onDismiss, dismiss = "Not now", isDanger = false,
+    )
 }
 
 fun Context.has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
