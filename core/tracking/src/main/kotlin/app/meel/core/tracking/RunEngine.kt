@@ -10,7 +10,7 @@ private const val AUTO_PAUSE_MILLIS = 4_000
 private const val STILL_MPS = 0.4
 
 /** After this long without a position, the speed of the next one says nothing about the time between. */
-private const val SIGNAL_GAP_MILLIS = 10_000L
+internal const val SIGNAL_GAP_MILLIS = 10_000L
 private const val PACE_WINDOW_MILLIS = 15_000.0
 private const val GPS_CLIMB_THRESHOLD_M = 10.0
 

@@ -108,6 +108,24 @@ class RunEngineTest {
     }
 
     @Test
+    fun `after lost signal the filter carries no speed over`() {
+        val filter = TrackFilter()
+        val before = fixes(100)
+        before.forEach(filter::accept)
+        val last = before.last()
+        // Stands still 20 m further on, with the signal back after 200 s.
+        val latitude = last.latitude + 20 / Geo.METERS_PER_DEGREE
+        val after = List(30) { i ->
+            val atMillis = (300 + i) * 1_000L
+            filter.accept(last.copy(atMillis = atMillis, elapsedNanos = atMillis * 1_000_000, latitude = latitude, speedMps = 0f))!!
+        }
+        for (fix in after) {
+            assertEquals(0.0, fix.speedMps!!.toDouble(), 0.1)
+            assertEquals(0.0, Geo.distance(latitude, last.longitude, fix.latitude, fix.longitude), 3.0)
+        }
+    }
+
+    @Test
     fun `manual pause and missing gps still give the right time`() {
         val events = listOf(RunEvent(0, true, null), RunEvent(60_000, false, null), RunEvent(100_000, true, null))
         val engine = RunEngine.replay(ActivityType.RUN, true, events, emptyList())

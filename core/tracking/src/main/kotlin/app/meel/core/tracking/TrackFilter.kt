@@ -60,7 +60,7 @@ private class Origin(val latitude: Double, val longitude: Double) {
 
 /** Drops bad fixes and smooths the rest with a constant-speed Kalman filter that also uses GPS speed. */
 internal class TrackFilter {
-    /** [startsStretch] after a jump, where nothing carries over from the steps before. */
+    /** [startsStretch] after a jump or lost signal, where nothing carries over from the steps before. */
     private class Step(val fix: Fix, val x: Axis, val y: Axis, val origin: Origin, val startsStretch: Boolean = false)
 
     private val steps = mutableListOf<Step>()
@@ -84,6 +84,8 @@ internal class TrackFilter {
         // A runner cannot jump. After three misses in a row the new place is believed, and the track starts afresh there.
         if (isJump(hypot(zx - last.x.p, zy - last.y.p), dt, fix.accuracyM)) return if (++rejected < 3) null else begin(fix)
         rejected = 0
+        // The speed from before lost signal says nothing about now, and carried over the gap it would invent movement.
+        if (fix.atMillis - last.fix.atMillis >= SIGNAL_GAP_MILLIS) return begin(fix)
         val variance = fix.accuracyM.toDouble() * fix.accuracyM
         x = x.measurePosition(zx, variance)
         y = y.measurePosition(zy, variance)
