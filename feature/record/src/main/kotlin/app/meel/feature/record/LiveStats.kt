@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -41,14 +38,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.meel.core.design.CardGrid
 import app.meel.core.design.LapRow
-import app.meel.core.design.MetricCard
 import app.meel.core.design.ProgressTrack
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
 import app.meel.core.design.Tag
-import app.meel.core.design.card
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Profile
@@ -63,11 +57,10 @@ internal fun LiveStats(live: LiveRun, me: Profile, actions: LiveActions) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 16.dp)) {
             item { Hero(live) }
-            item { CardGrid(cards(live, me), Modifier.padding(top = 16.dp)) }
-            item { CurrentSplit(live, Modifier.padding(top = 10.dp)) }
+            item { LiveGroups(live, me, Modifier.padding(top = 16.dp)) }
             if (live.laps.isNotEmpty()) {
                 item { Text("Laps", Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
-                items(live.laps.reversed(), key = { it.number }) { lap ->
+                items(live.laps.asReversed(), key = { it.number }) { lap ->
                     Column {
                         LapRow(lap, live.laps.getOrNull(lap.number - 2))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -108,43 +101,6 @@ private fun Hero(live: LiveRun) {
             Meelo(live, Modifier.width(122.dp))
         }
         progress(live)?.let { ProgressTrack(it) }
-    }
-}
-
-private fun cards(live: LiveRun, me: Profile): List<@Composable RowScope.() -> Unit> {
-    val now = live.snapshot
-    val units = live.units
-    val pace = Format.paceUnit(units)
-    val minutes = now.movingMillis / 60_000.0
-    val cadence = live.steps?.takeIf { minutes > 0.3 }?.let { Format.count((it / minutes).toLong()) }
-    return buildList {
-        add { MetricCard(R.drawable.ic_timer, Format.pace(now.movingMillis, now.distanceM, units), "Average pace", Modifier.weight(1f), pace) }
-        add { MetricCard(R.drawable.ic_gauge, Format.pace(1_000, now.speedMps, units, 0.3), "Pace now", Modifier.weight(1f), pace) }
-        if (me.heartSensor != null) add { MetricCard(R.drawable.ic_heart, live.heart?.toString() ?: Format.EMPTY, "Heart rate", Modifier.weight(1f), "bpm") }
-        add { MetricCard(R.drawable.ic_trend_up, Format.climb(now.climbM, units), "Climb, estimate", Modifier.weight(1f), Format.climbUnit(units)) }
-        add { MetricCard(R.drawable.ic_footprints, live.steps?.let(Format::count) ?: Format.EMPTY, "Steps", Modifier.weight(1f)) }
-        me.weightKg?.let { weight ->
-            add { MetricCard(R.drawable.ic_fire, Format.count(Format.calories(live.type, weight, now.distanceM)), "Energy, estimate", Modifier.weight(1f), "kcal") }
-        }
-        // Fills the row, so the grid has no hole.
-        if (size % 2 == 1) add { MetricCard(R.drawable.ic_lightning, cadence ?: Format.EMPTY, "Cadence", Modifier.weight(1f), "/min") }
-    }
-}
-
-/** The kilometre or mile being run right now. */
-@Composable
-private fun CurrentSplit(live: LiveRun, modifier: Modifier) {
-    val now = live.snapshot
-    val splitM = live.units.splitM
-    val done = (now.distanceM / splitM).toInt()
-    val begin = remember(done, live.units) { now.points.lastOrNull { it.distanceM <= done * splitM } }
-    val meters = now.distanceM - done * splitM
-    val millis = now.movingMillis - (begin?.movingMillis ?: 0)
-    val colors = MaterialTheme.colorScheme
-    Row(modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_flag_fill), null, Modifier.size(18.dp), colors.onSurfaceVariant)
-        Text("${if (splitM == 1_000.0) "Kilometre" else "Mile"} ${done + 1}", Modifier.weight(1f), colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
-        Text("${Format.duration(millis)} · ${Format.pace(millis, meters, live.units, 40.0)} ${Format.paceUnit(live.units)}", style = MaterialTheme.typography.titleSmall)
     }
 }
 

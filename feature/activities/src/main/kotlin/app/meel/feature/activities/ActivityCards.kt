@@ -1,6 +1,5 @@
 package app.meel.feature.activities
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,11 +29,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.AreaChart
-import app.meel.core.design.CardGrid
 import app.meel.core.design.LapRow
 import app.meel.core.design.ListRow
 import app.meel.core.design.MeelCard
-import app.meel.core.design.MetricCard
 import app.meel.core.design.Note
 import app.meel.core.design.Panda
 import app.meel.core.design.PandaBanner
@@ -52,36 +49,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val MATCHES_SHOWN = 5
-
-/** The numbers in a grid. */
-@Composable
-internal fun Facts(state: ActivityState) =
-    CardGrid(facts(state).map { fact -> { MetricCard(fact.icon, fact.value, fact.label, Modifier.weight(1f), fact.unit) } })
-
-private class Fact(@DrawableRes val icon: Int, val value: String, val unit: String?, val label: String)
-
-private fun facts(state: ActivityState): List<Fact> = buildList {
-    val activity = state.activity
-    val units = state.profile.units
-    add(Fact(R.drawable.ic_path, Format.distance(activity.distanceM, units), Format.distanceUnit(units), "Distance"))
-    add(Fact(R.drawable.ic_timer, Format.duration(activity.movingMillis), null, "Moving time"))
-    activity.steps?.let { add(Fact(R.drawable.ic_footprints, Format.count(it), null, "Steps")) }
-    if (activity.distanceM > 0) {
-        add(Fact(R.drawable.ic_gauge, Format.pace(activity.movingMillis, activity.distanceM, units), Format.paceUnit(units), "Average pace"))
-    }
-    if (activity.climbM != null) add(Fact(R.drawable.ic_trend_up, Format.climb(activity.climbM, units), Format.climbUnit(units), "Climb, estimate"))
-    val steps = activity.steps
-    if (steps != null && steps > 0 && activity.movingMillis > 60_000) {
-        add(Fact(R.drawable.ic_lightning, "${steps * 60_000 / activity.movingMillis}", "/min", "Cadence"))
-    }
-    val weight = state.profile.weightKg
-    if (weight != null && activity.distanceM > 0) {
-        add(Fact(R.drawable.ic_fire, Format.count(Format.calories(activity.type, weight, activity.distanceM)), "kcal", "Energy, estimate"))
-    }
-    activity.averageHeart?.let { add(Fact(R.drawable.ic_heart, "$it", "bpm", "Average heart rate")) }
-    activity.maxHeart?.let { add(Fact(R.drawable.ic_heartbeat, "$it", "bpm", "Highest heart rate")) }
-    add(Fact(R.drawable.ic_calendar_blank, Format.duration(activity.endedAtMillis - activity.startedAtMillis), null, "Total time"))
-}
 
 /** Meelo's comment: a best, a finished distance, or an honest word when nobody moved. */
 @Composable
