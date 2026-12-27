@@ -96,7 +96,10 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         val dt = fix.atMillis - lastAtMillis
         val speed = if (isStandingStill(raw)) 0.0 else fix.speedMps?.toDouble() ?: 0.0
         val moved = previous?.let { Geo.distance(it.latitude, it.longitude, fix.latitude, fix.longitude) } ?: 0.0
-        val step = if (speed < STILL_MPS) 0.0 else moved
+        // A leap to a new place was not run, so it adds no distance and its height difference no climb.
+        val isLeap = isJump(moved, dt / 1_000.0, raw.accuracyM)
+        if (isLeap) climb.restart()
+        val step = if (isLeap || speed < STILL_MPS) 0.0 else moved
         // The first fix has no speed yet, so it cannot start a pause.
         if (hasAutoPause && previous != null && speed < slowestMps) {
             slowMillis += dt
