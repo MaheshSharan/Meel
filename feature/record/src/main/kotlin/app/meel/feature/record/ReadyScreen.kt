@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.location.LocationManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,8 +86,11 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
     var type by rememberSaveable { mutableStateOf(if (startsAsWalk) ActivityType.WALK else ActivityType.RUN) }
     var isCounting by rememberSaveable { mutableStateOf(false) }
     var isLocationOn by remember { mutableStateOf(true) }
+    var isSavingPower by remember { mutableStateOf(false) }
+    var isOnlyRough by remember { mutableStateOf(false) }
     val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
         model.onPermission(it)
+        isOnlyRough = !it && context.has(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
     // Asked on the first start. Recording works without them, only steps and the lock screen card need them.
     val extras = rememberPermission(
@@ -98,20 +103,24 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
 
     LifecycleResumeEffect(Unit) {
         isLocationOn = context.getSystemService(LocationManager::class.java).isLocationEnabled
-        model.onPermission(context.has(Manifest.permission.ACCESS_FINE_LOCATION))
+        val isPrecise = context.has(Manifest.permission.ACCESS_FINE_LOCATION)
+        model.onPermission(isPrecise)
+        isOnlyRough = !isPrecise && context.has(Manifest.permission.ACCESS_COARSE_LOCATION)
+        isSavingPower = context.getSystemService(PowerManager::class.java).isPowerSaveMode
         onPauseOrDispose { }
     }
     LaunchedEffect(Unit) { if (!location.isGranted) location.ask() }
 
     ReadyLayout(location.isGranted, here?.let { Position(it.latitude, it.longitude) }, way, onBack) {
         when {
-            !location.isGranted -> Hint(
-                "Let Meel see your route", "Precise location measures distance and pace, only while you record. It never leaves this phone.", "Allow location", location::ask,
-            )
+            !location.isGranted -> LocationHint(isOnlyRough, location::ask)
             !isLocationOn -> Hint("Location is switched off", "Turn it on so Meel can measure your distance.", "Open location settings") {
                 context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
-            else -> StartForm(model, here?.accuracyM, type, { type = it }) { if (extras.isGranted) isCounting = true else extras.ask() }
+            else -> {
+                if (isSavingPower) PowerWarning()
+                StartForm(model, here?.accuracyM, type, { type = it }) { if (extras.isGranted) isCounting = true else extras.ask() }
+            }
         }
     }
     if (isCounting) {
@@ -150,6 +159,24 @@ private fun Hint(title: String, text: String, action: String, onAction: () -> Un
     Text(title, style = MaterialTheme.typography.headlineSmall)
     Note(text)
     MeelButton(action, onAction)
+}
+
+@Composable
+private fun LocationHint(isOnlyRough: Boolean, onAsk: () -> Unit) {
+    if (isOnlyRough) {
+        Hint("Switch on Precise", "Rough location cannot measure distance or pace. Choose Precise for Meel.", "Use precise location", onAsk)
+    } else {
+        Hint("Let Meel see your route", "Precise location measures distance and pace, only while you record. It never leaves this phone.", "Allow location", onAsk)
+    }
+}
+
+@Composable
+private fun PowerWarning() {
+    val context = LocalContext.current
+    Column {
+        Note("Battery saver is on. The route may have gaps.")
+        TextButton({ context.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }) { Text("Battery saver settings") }
+    }
 }
 
 @Composable

@@ -146,8 +146,7 @@ private fun Body(state: ActivityState, matches: List<Activity>, isFresh: Boolean
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
         Title(state.activity)
         Praise(state, isFresh)
-        Headline(state)
-        Details(state)
+        Facts(state)
         if (matches.isNotEmpty()) SameWay(state, matches, actions.onOpen)
         if (state.trace.laps.isNotEmpty()) Laps(state.trace.laps)
         Effort(state.activity.effort, actions.onRate)

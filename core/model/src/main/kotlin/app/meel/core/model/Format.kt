@@ -65,6 +65,16 @@ object Format {
 
     fun date(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
 
+    /** A lap against the one before, in the whole seconds shown on screen. */
+    fun lapChange(lapMillis: Long, beforeMillis: Long): String {
+        val change = lapMillis / 1_000 - beforeMillis / 1_000
+        return when {
+            change < 0 -> "${duration(-change * 1_000)} faster"
+            change > 0 -> "${duration(change * 1_000)} slower"
+            else -> "Same time"
+        }
+    }
+
     /** Hundredths of a second, for the stopwatch. */
     fun hundredths(millis: Long): String = String.format(Locale.US, "%02d", millis / 10 % 100)
 

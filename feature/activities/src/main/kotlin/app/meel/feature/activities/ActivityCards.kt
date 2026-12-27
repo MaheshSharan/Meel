@@ -77,9 +77,11 @@ internal fun CardTitle(text: String) = Text(text, Modifier.semantics { heading()
 @Composable
 internal fun Laps(laps: List<Lap>) = MeelCard {
     CardTitle("Laps")
-    laps.forEachIndexed { i, lap ->
+    // Newest first, so the lap before this one is the next in the list.
+    val newestFirst = laps.asReversed()
+    newestFirst.forEachIndexed { i, lap ->
         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        LapRow(lap, laps.getOrNull(i - 1))
+        LapRow(lap, newestFirst.getOrNull(i + 1))
     }
 }
 

@@ -23,6 +23,14 @@ class FormatTest {
     }
 
     @Test
+    fun `lap change has no milliseconds and matches the shown lap times`() {
+        assertEquals("0:27 faster", Format.lapChange(100_900, 127_100))
+        assertEquals("1:05 slower", Format.lapChange(185_000, 120_000))
+        assertEquals("Same time", Format.lapChange(60_900, 60_100))
+        assertEquals("0:01 slower", Format.lapChange(61_000, 60_999))
+    }
+
+    @Test
     fun `pace is a dash when standing still`() {
         assertEquals("5:00", Format.pace(1_500_000, 5_000.0, Units.METRIC))
         assertEquals(Format.EMPTY, Format.pace(60_000, 5.0, Units.METRIC))
