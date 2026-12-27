@@ -87,10 +87,20 @@ object Gpx {
             distanceM = last.distanceM,
             movingMillis = last.movingMillis,
             climbM = Analysis.climb(altitudes).takeIf { altitudes.isNotEmpty() },
-            climbSource = if (altitudes.isEmpty()) ClimbSource.NONE else ClimbSource.GPS,
+            climbSource = climbSourceOfFile(points),
             hasRoute = true,
         )
         return activity to points
+    }
+
+    /** A file with heights for only a few of its points draws no usable profile, so terrain data may replace those. */
+    internal fun climbSourceOfFile(points: List<TrackPoint>): ClimbSource {
+        val measured = points.count { it.altitudeM != null }
+        return when {
+            measured == 0 -> ClimbSource.NONE
+            measured * 2 < points.size -> ClimbSource.GPS
+            else -> ClimbSource.FILE
+        }
     }
 
     /** One timed position in a file. [part] counts the track segments, which a recorder starts anew after a pause. */

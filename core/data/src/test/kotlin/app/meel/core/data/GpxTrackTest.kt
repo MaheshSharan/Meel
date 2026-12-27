@@ -1,7 +1,10 @@
 package app.meel.core.data
 
+import app.meel.core.model.ClimbSource
 import app.meel.core.tracking.Geo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GpxTrackTest {
@@ -29,6 +32,19 @@ class GpxTrackTest {
         val track = Gpx.track(run(0, 3_600, fromM = 0.0, everySeconds = 120))
         assertEquals(10_800.0, track.last().distanceM, 15.0)
         assertEquals(3_600_000, track.last().movingMillis)
+    }
+
+    @Test
+    fun `heights from a file are kept unless there are too few to draw`() {
+        val points = Gpx.track(run(0, 9, fromM = 0.0))
+        fun source(measured: Int) =
+            Gpx.climbSourceOfFile(points.mapIndexed { i, point -> point.copy(altitudeM = if (i < measured) 900f else null) })
+
+        assertEquals(ClimbSource.FILE, source(points.size))
+        assertEquals(ClimbSource.FILE, source(points.size / 2))
+        assertFalse(source(points.size).takesTerrain)
+        assertTrue(source(1).takesTerrain)
+        assertTrue(source(0).takesTerrain)
     }
 
     @Test

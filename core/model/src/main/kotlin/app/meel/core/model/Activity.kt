@@ -7,8 +7,15 @@ import java.time.ZoneId
 
 enum class ActivityType { RUN, WALK }
 
-/** How the climb was measured. Terrain data is the best the app has, since the phone has no barometer. */
-enum class ClimbSource { NONE, GPS, TERRAIN }
+/**
+ * Where the heights and the climb come from. Terrain data is the best the app can measure, since the phone has no
+ * barometer. Heights that came in an imported [FILE] belong to the person, so terrain data never replaces them.
+ */
+enum class ClimbSource {
+    NONE, GPS, TERRAIN, FILE;
+
+    val takesTerrain get() = this == NONE || this == GPS
+}
 
 /** A finished run or walk. The start time doubles as the id, so importing the same file twice changes nothing. */
 @Serializable

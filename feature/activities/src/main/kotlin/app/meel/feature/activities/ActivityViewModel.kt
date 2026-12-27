@@ -15,7 +15,6 @@ import app.meel.core.map.Terrain
 import app.meel.core.map.distanceMarks
 import app.meel.core.model.Activity
 import app.meel.core.model.BestEffort
-import app.meel.core.model.ClimbSource
 import app.meel.core.model.HeartSample
 import app.meel.core.model.Lap
 import app.meel.core.model.Position
@@ -93,11 +92,11 @@ class ActivityViewModel @AssistedInject constructor(
         trace.value = withContext(Dispatchers.Default) { Trace(points, heart, laps) }
     }
 
-    /** Swaps GPS heights for terrain heights once there is a network. */
+    /** Swaps GPS heights, or missing ones, for terrain heights once there is a network. */
     private suspend fun correctHeights() {
         val shown = trace.first { it != null } ?: return
         val activity = repository.activity(id).first() ?: return
-        if (shown.track.size < 2 || activity.climbSource == ClimbSource.TERRAIN) return
+        if (shown.track.size < 2 || !activity.climbSource.takesTerrain) return
         val altitudes = Terrain.altitudes(shown.track) ?: return
         show(repository.applyTerrain(id, shown.points, altitudes), shown.heart, shown.laps)
     }

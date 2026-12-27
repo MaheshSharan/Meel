@@ -64,7 +64,11 @@ private fun Heights(state: ActivityState, place: (Int) -> String) {
     val units = state.profile.units
     val unit = Format.climbUnit(units)
     val say = { meters: Float -> Format.climb(meters.toDouble(), units) }
-    val source = if (state.activity.climbSource == ClimbSource.TERRAIN) "Terrain data © Mapterhorn" else "From GPS, corrected once you are online"
+    val source = when (state.activity.climbSource) {
+        ClimbSource.TERRAIN -> "Terrain data © Mapterhorn"
+        ClimbSource.FILE -> "From the imported file"
+        ClimbSource.GPS, ClimbSource.NONE -> "From GPS, corrected once you are online"
+    }
     val heights = state.trace.heights
     ChartCard(Series("Height", heights, say, unit, MaterialTheme.colorScheme.onSurfaceVariant, place)) {
         "${say(heights.min())} to ${say(heights.max())} $unit. $source"
