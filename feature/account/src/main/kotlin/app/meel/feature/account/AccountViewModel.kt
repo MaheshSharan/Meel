@@ -10,6 +10,7 @@ import app.meel.core.data.Account
 import app.meel.core.data.Backup
 import app.meel.core.data.LoginResult
 import app.meel.core.data.OpenedBackup
+import app.meel.core.data.RecordingInProgressException
 import app.meel.core.map.GoogleTiles
 import app.meel.core.model.MapLook
 import app.meel.core.model.MapSource
@@ -168,9 +169,13 @@ class AccountViewModel @Inject constructor(
     }
 
     fun restore(chosen: OpenedBackup, onDone: () -> Unit) = work {
-        backup.restore(chosen)
-        done.value = "Welcome back. Everything is restored."
-        onDone()
+        try {
+            backup.restore(chosen)
+            done.value = "Welcome back. Everything is restored."
+            onDone()
+        } catch (_: RecordingInProgressException) {
+            message.value = "Finish your activity first, then restore."
+        }
     }
 
     fun dropBackup() {

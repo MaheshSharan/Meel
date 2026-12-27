@@ -238,6 +238,9 @@ internal interface JournalDao {
     @Query("DELETE FROM lap")
     suspend fun clearLaps()
 
+    @Query("DELETE FROM live_session")
+    suspend fun clearSessions()
+
     @Query("DELETE FROM live_session WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -301,6 +304,9 @@ internal interface StepDao {
 
     @Query(DROP_STALE_DAYS)
     suspend fun dropStaleDays()
+
+    @Query("DELETE FROM step_sample")
+    suspend fun clearSamples()
 
     @Query("DELETE FROM step_hour")
     suspend fun clearHours()

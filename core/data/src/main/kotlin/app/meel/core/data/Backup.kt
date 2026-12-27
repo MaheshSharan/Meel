@@ -42,6 +42,9 @@ internal class BackupRoute(val id: Long, val name: String, val distanceM: Double
 @Serializable
 internal class BackupActivity(val activity: Activity, val points: String? = null, val laps: List<Lap> = emptyList())
 
+/** Restoring now would erase the log of the activity being recorded. */
+class RecordingInProgressException : Exception()
+
 /** A backup that was opened and read completely, waiting for the go-ahead to restore it. */
 class OpenedBackup internal constructor(
     internal val content: BackupContent,
@@ -76,7 +79,10 @@ class Backup @Inject internal constructor(
     private val steps: StepRepository,
     private val passwords: Passwords,
 ) {
-    suspend fun create(password: String): ByteArray = withContext(Dispatchers.Default) {
+    suspend fun create(password: String): ByteArray = passwords.seal(pack(), password)
+
+    /** The content of a backup before it is sealed. */
+    internal suspend fun pack(): ByteArray = withContext(Dispatchers.Default) {
         val activities = database.activities().all().first().map { row ->
             val points = database.activities().stream(row.activity.id)?.points
             BackupActivity(row.activity, points?.let { Base64.getEncoder().encodeToString(it) }, database.journal().laps(row.activity.id).map { it.lap })
@@ -93,7 +99,7 @@ class Backup @Inject internal constructor(
         )
         val packed = ByteArrayOutputStream()
         GZIPOutputStream(packed).use { it.write(json.encodeToString(content).encodeToByteArray()) }
-        passwords.seal(packed.toByteArray(), password)
+        packed.toByteArray()
     }
 
     /** Opens a backup and changes nothing. Throws [app.meel.core.security.WrongPasswordException] or an IllegalArgumentException. */
@@ -101,10 +107,14 @@ class Backup @Inject internal constructor(
         readBackup(passwords.open(file, password))
     }
 
-    /** Replaces everything on this phone, all or nothing. */
+    /** Replaces everything on this phone, all or nothing. Throws [RecordingInProgressException] while an activity is not saved yet. */
     suspend fun restore(backup: OpenedBackup) = withContext(Dispatchers.Default) {
         val content = backup.content
         database.withWriteTransaction {
+            if (database.journal().unfinished() != null) throw RecordingInProgressException()
+            // Takes the events, positions and heart readings of every session with it.
+            database.journal().clearSessions()
+            database.steps().clearSamples()
             database.activities().clear()
             database.profile().clearProfile()
             database.profile().clearZones()

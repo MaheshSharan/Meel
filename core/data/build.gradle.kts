@@ -5,6 +5,11 @@ plugins {
     id("meel.serialization")
 }
 
+android {
+    // The backup test builds the real database, whose Context is never touched but must be constructible.
+    testOptions.unitTests.isReturnDefaultValues = true
+}
+
 dependencies {
     api(project(":core:model"))
     api(project(":core:tracking"))
