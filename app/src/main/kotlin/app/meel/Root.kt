@@ -62,8 +62,11 @@ import app.meel.feature.progress.ProgressScreen
 import app.meel.feature.record.LiveBar
 import app.meel.feature.record.LiveScreen
 import app.meel.feature.record.ReadyScreen
+import app.meel.feature.today.HomeActions
 import app.meel.feature.today.HomeScreen
 import app.meel.feature.today.StepsScreen
+import app.meel.feature.today.StreakScreen
+import app.meel.feature.today.WeekScreen
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,6 +89,10 @@ import javax.inject.Inject
 @Serializable data object LiveKey : NavKey
 
 @Serializable data object StepsKey : NavKey
+
+@Serializable data object WeekKey : NavKey
+
+@Serializable data object StreakKey : NavKey
 
 @Serializable data object HeatmapKey : NavKey
 
@@ -236,7 +243,14 @@ private fun Main(model: RootViewModel) {
         NavDisplay(
             entries = nav.entries(
                 entryProvider {
-                    entry<HomeKey> { HomeScreen(::openReady, { nav.open(StepsKey) }, { nav.open(ActivityKey(it)) }, { nav.openTab(LogKey) }, { nav.openTab(AccountKey) }) }
+                    entry<HomeKey> {
+                        HomeScreen(
+                            HomeActions(
+                                ::openReady, { nav.open(StepsKey) }, { nav.open(WeekKey) }, { nav.open(StreakKey) },
+                                { nav.open(ActivityKey(it)) }, { nav.openTab(LogKey) },
+                            ),
+                        )
+                    }
                     entry<LogKey> { LogScreen({ nav.open(ActivityKey(it)) }, { nav.open(EditKey(null)) }, ::openReady) }
                     entry<ProgressKey> { ProgressScreen({ nav.open(ActivityKey(it)) }, { nav.open(StepsKey) }, { nav.open(HeatmapKey) }) }
                     entry<AccountKey> { AccountScreen({ nav.open(AccountPageKey(it)) }) }
@@ -249,6 +263,8 @@ private fun Main(model: RootViewModel) {
                     }
                     entry<LiveKey> { LiveScreen(nav::back, { nav.remove(LiveKey) }) }
                     entry<StepsKey> { StepsScreen(nav::back) }
+                    entry<WeekKey> { WeekScreen(nav::back, { nav.open(ActivityKey(it)) }, ::openReady) }
+                    entry<StreakKey> { StreakScreen(nav::back, { nav.open(ActivityKey(it)) }) }
                     entry<HeatmapKey> { HeatmapScreen(nav::back) }
                     entry<ActivityKey> { key ->
                         ActivityScreen(

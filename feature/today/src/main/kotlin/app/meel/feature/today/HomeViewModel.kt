@@ -1,0 +1,66 @@
+package app.meel.feature.today
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.meel.core.data.Account
+import app.meel.core.data.ActivityRepository
+import app.meel.core.data.StepRepository
+import app.meel.core.data.today
+import app.meel.core.model.Activity
+import app.meel.core.model.ActivityType
+import app.meel.core.model.Profile
+import app.meel.core.model.weekStart
+import app.meel.core.sensors.StepSensor
+import app.meel.core.tracking.Streaks
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
+import javax.inject.Inject
+
+/** How far back every screen of this module looks. */
+internal const val HISTORY_YEARS = 5L
+
+data class HomeState(
+    val profile: Profile,
+    val today: LocalDate,
+    val steps: Long,
+    val hours: List<Long>,
+    /** Metres recorded on each day of this week, Monday first. */
+    val weekDays: List<Double>,
+    val activeDays: Set<LocalDate>,
+    val streak: Int,
+    val latest: Activity?,
+    val lastRun: Activity?,
+    val lastWalk: Activity?,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    account: Account,
+    steps: StepRepository,
+    activities: ActivityRepository,
+    sensor: StepSensor,
+) : ViewModel() {
+    val hasStepSensor = sensor.exists
+
+    val state = today().flatMapLatest { today ->
+        combine(
+            account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), steps.hours(today, today), activities.activities,
+        ) { profile, days, hours, all ->
+            val active = Streaks.activeDays(days, profile.stepGoal, all)
+            val byDay = all.groupBy { it.date }
+            HomeState(
+                profile, today, days[today] ?: 0, hours[today].orEmpty(),
+                weekDays = List(7) { byDay[today.weekStart().plusDays(it.toLong())].orEmpty().sumOf { activity -> activity.distanceM } },
+                activeDays = active, streak = Streaks.current(active, today), latest = all.firstOrNull(),
+                lastRun = all.firstOrNull { it.type == ActivityType.RUN }, lastWalk = all.firstOrNull { it.type == ActivityType.WALK },
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}

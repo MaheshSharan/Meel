@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,8 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.meel.core.design.BarChart
+import app.meel.core.design.BarGraph
+import app.meel.core.design.ButtonKind
+import app.meel.core.design.GoalLine
+import app.meel.core.design.MeelButton
+import app.meel.core.design.Tip
 import app.meel.core.design.CardGrid
 import app.meel.core.design.MeelCard
 import app.meel.core.design.Metric
@@ -33,48 +39,54 @@ import app.meel.core.model.Format
 import app.meel.core.model.Slot
 import app.meel.core.model.Span
 import app.meel.core.tracking.StepTrends
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /** A week, month or year. Bars of a year are daily averages, so the goal line fits all three. */
 @Composable
-internal fun PeriodSteps(state: StepsState, span: Span, back: Int, measure: StepMeasure) {
+internal fun PeriodSteps(state: StepsState, span: Span, back: Int, measure: StepMeasure, onOpenDay: (LocalDate) -> Unit) {
     val slots = span.slots(state.today, back)
     val from = slots.first().from
     val until = slots.last().until
     val inside = state.days.filterKeys { it in from..until }
-    Bars(state, span, back, slots, measure)
+    Bars(state, span, back, slots, measure, onOpenDay)
     Comparison(state, span, back, measure)
     val walked = inside.count { it.value > 0 }
     val best = inside.maxByOrNull { it.value }?.takeIf { it.value > 0 }
+    val bestDay = best?.let { "Best day, ${it.key.format(DateTimeFormatter.ofPattern("d MMM"))}" } ?: "Best day"
     CardGrid(
         listOf(
             { MetricCard(R.drawable.ic_footprints, measure.text(inside.values.sum(), state.profile), "Total ${measure.unit(state.profile)}", Modifier.weight(1f)) },
-            { MetricCard(R.drawable.ic_target, "${inside.count { it.value >= state.profile.stepGoal }}", "Goals in $walked ${if (walked == 1) "day" else "days"}", Modifier.weight(1f)) },
-            { MetricCard(R.drawable.ic_trophy, best?.let { measure.text(it.value, state.profile) } ?: Format.EMPTY, "Best day", Modifier.weight(1f)) },
-            { MetricCard(R.drawable.ic_calendar_blank, best?.key?.format(DateTimeFormatter.ofPattern("d MMM")) ?: Format.EMPTY, "Date of the best", Modifier.weight(1f)) },
+            { MetricCard(R.drawable.ic_target, "${inside.count { it.value >= state.profile.stepGoal }} of $walked", "Goal days", Modifier.weight(1f)) },
+            { MetricCard(R.drawable.ic_trophy, best?.let { measure.text(it.value, state.profile) } ?: Format.EMPTY, bestDay, Modifier.weight(1f)) },
         ),
     )
 }
 
 @Composable
-private fun Bars(state: StepsState, span: Span, back: Int, slots: List<Slot>, measure: StepMeasure) = MeelCard {
+private fun Bars(state: StepsState, span: Span, back: Int, slots: List<Slot>, measure: StepMeasure, onOpenDay: (LocalDate) -> Unit) = MeelCard {
     val me = state.profile
     var picked by rememberSaveable(span, back) { mutableStateOf<Int?>(null) }
+    // The month can get shorter under a picked bar when the date rolls over.
     val chosen = picked?.let { slots.getOrNull(it) }
-    val value = StepTrends.average(state.days, chosen?.from ?: slots.first().from, chosen?.until ?: slots.last().until)
-    val label = when {
-        chosen == null -> "Average a day"
-        span == Span.YEAR -> "Average a day in ${chosen.from.format(DateTimeFormatter.ofPattern("MMMM"))}"
-        else -> Format.day(chosen.from, state.today)
-    }
-    Metric(measure.text(value, me), label, unit = measure.unit(me), style = MaterialTheme.typography.displaySmall)
-    BarChart(
-        slots.map { measure.value(StepTrends.average(state.days, it.from, it.until), me) }, slots.map { it.label }, "$label ${measure.text(value, me)} ${measure.unit(me)}",
-        Modifier.padding(top = 16.dp), selected = picked, goal = measure.value(me.stepGoal.toLong(), me), height = 170.dp, onSelect = { picked = if (picked == it) null else it },
+    val averages = slots.map { StepTrends.average(state.days, it.from, it.until) }
+    val value = StepTrends.average(state.days, slots.first().from, slots.last().until)
+    Metric(measure.text(value, me), "Average a day", unit = measure.unit(me), style = MaterialTheme.typography.displaySmall)
+    val scaled = { steps: Long -> measure.value(steps, me) / measure.perUnit(me) }
+    BarGraph(
+        averages.map(scaled), slots.map { it.label }, "Daily ${measure.label.lowercase()}, ${span.title(state.today, back)}",
+        Modifier.padding(top = 10.dp), selected = picked, onSelect = { picked = it },
+        tip = { Tip("${measure.text(averages[it], me)} ${measure.unit(me)}", slotName(slots[it], span, state.today)) },
+        goal = GoalLine(scaled(me.stepGoal.toLong()), "Goal ${measure.text(me.stepGoal.toLong(), me)}"), height = 170.dp,
     )
-    Note("The dashed line is your daily goal.", Modifier.padding(top = 10.dp))
+    if (chosen != null && span != Span.YEAR && chosen.from <= state.today) {
+        MeelButton("Open this day", { onOpenDay(chosen.from) }, Modifier.padding(top = 12.dp), ButtonKind.SECONDARY)
+    }
 }
+
+private fun slotName(slot: Slot, span: Span, today: LocalDate) =
+    if (span == Span.YEAR) "Daily average, ${slot.from.format(DateTimeFormatter.ofPattern("MMMM"))}" else Format.day(slot.from, today)
 
 /** The daily average against the period before. */
 @Composable
@@ -90,20 +102,22 @@ private fun Comparison(state: StepsState, span: Span, back: Int, measure: StepMe
         Note(if (!isKnown) "Fills in when both ${word}s have steps" else "${measure.text(abs(change), me)} ${measure.unit(me)} a day ${if (change >= 0) "more" else "less"} than the $word before")
         Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
             val top = maxOf(now, before, 1).toFloat()
-            Bar(span.title(state.today, back), if (now > 0) measure.text(now, me) else Format.EMPTY, now / top, colors.secondary, colors.onSecondary)
-            Bar(span.title(state.today, back + 1), if (before > 0) measure.text(before, me) else Format.EMPTY, before / top, colors.surfaceContainerHighest, colors.onSurface)
+            Bar(span.title(state.today, back), if (now > 0) measure.text(now, me) else Format.EMPTY, now / top, colors.secondary)
+            Bar(span.title(state.today, back + 1), if (before > 0) measure.text(before, me) else Format.EMPTY, before / top, colors.surfaceContainerHighest)
         }
     }
 }
 
+/** The value stands beside the bar, so a short bar keeps its true length. */
 @Composable
-private fun Bar(label: String, value: String, share: Float, fill: Color, ink: Color) {
+private fun Bar(label: String, value: String, share: Float, fill: Color) {
     Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-        Row(Modifier.fillMaxWidth().height(34.dp)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(share.coerceAtLeast(0.3f)).clip(MaterialTheme.shapes.small).background(fill).padding(horizontal = 12.dp), Alignment.CenterStart) {
-                Text(value, color = ink, style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(26.dp)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(share.coerceAtLeast(0.02f)).clip(MaterialTheme.shapes.small).background(fill))
             }
+            Text(value, Modifier.width(64.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.titleSmall)
         }
     }
 }

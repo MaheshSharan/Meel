@@ -20,9 +20,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
-private const val YEARS = 5L
 private const val USUAL_DAYS = 28L
 internal val StepGoals = 1_000..50_000
 private const val GOAL_STEP = 500
@@ -43,6 +43,9 @@ enum class StepMeasure(val label: String) {
         ENERGY -> Format.count(value(steps, me).toLong())
     }
 
+    /** What one of the shown unit holds of [value], which counts distance in metres. */
+    fun perUnit(me: Profile): Double = if (this == DISTANCE) me.units.splitM else 1.0
+
     fun unit(me: Profile): String = when (this) {
         STEPS -> "steps"
         DISTANCE -> Format.distanceUnit(me.units)
@@ -60,7 +63,10 @@ data class StepsState(
     val hours: List<Long>,
     /** The usual running total at the end of each hour. */
     val usual: List<Long>,
-)
+) {
+    /** The first day with steps, where paging back ends. */
+    val first: LocalDate = days.keys.minOrNull() ?: today
+}
 
 private class OpenDay(val date: LocalDate, val hours: List<Long>, val usual: List<Long>)
 
@@ -70,7 +76,7 @@ class StepsViewModel @Inject constructor(private val account: Account, private v
     private val daysBack = MutableStateFlow(0L)
 
     val state = today().flatMapLatest { today ->
-        combine(account.profile.filterNotNull(), steps.days(today.minusYears(YEARS), today), daysBack.flatMapLatest { openDay(today.minusDays(it)) }) { me, days, open ->
+        combine(account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), daysBack.flatMapLatest { openDay(today.minusDays(it)) }) { me, days, open ->
             StepsState(me, today, days, open.date, open.hours, open.usual)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -81,7 +87,12 @@ class StepsViewModel @Inject constructor(private val account: Account, private v
 
     /** Positive goes to earlier days. */
     fun move(days: Int) {
-        daysBack.value = (daysBack.value + days).coerceIn(0, YEARS * 365)
+        daysBack.value = (daysBack.value + days).coerceIn(0, HISTORY_YEARS * 365)
+    }
+
+    fun show(date: LocalDate) {
+        val today = state.value?.today ?: return
+        daysBack.value = ChronoUnit.DAYS.between(date, today).coerceIn(0, HISTORY_YEARS * 365)
     }
 
     fun changeGoal(steps: Int) = viewModelScope.launch {
