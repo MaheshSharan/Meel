@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_channel">Backup</string>
+    <string name="backup_packing">Packing your data</string>
+    <string name="backup_writing">Writing the backup file</string>
+    <string name="backup_copying">Copying the backup</string>
+    <string name="backup_checking">Checking the backup</string>
+    <string name="backup_restoring">Restoring the backup</string>
+</resources>

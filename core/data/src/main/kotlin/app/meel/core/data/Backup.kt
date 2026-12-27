@@ -101,8 +101,8 @@ class OpenedBackup internal constructor(
     val stepDays: Int,
     val zones: Int,
     val hasAppLock: Boolean,
-    /** Opens the packed records from the start. */
-    internal val records: () -> InputStream,
+    /** Opens the packed records from the start, telling how far reading has come where that is known. */
+    internal val records: (OnShare) -> InputStream,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -129,12 +129,12 @@ private fun checkVersion(head: String) {
 private fun decodeRecord(line: String): BackupRecord = json.decodeFromString(line)
 
 /** Reads everything once, so a broken file fails here, and counts what it holds. */
-internal fun scanBackup(records: () -> InputStream): OpenedBackup {
+internal fun scanBackup(onShare: OnShare = {}, records: (OnShare) -> InputStream): OpenedBackup {
     val decoder = Base64.getDecoder()
     var head: BackupHead? = null
     var activities = 0
     var routes = 0
-    readRecords(records()) { record ->
+    readRecords(records(onShare)) { record ->
         require((record is BackupHead) == (head == null)) { "The head belongs first, once" }
         when (record) {
             is BackupHead -> head = record
@@ -183,10 +183,10 @@ class Backup @Inject internal constructor(
     private val passwords: Passwords,
 ) {
     /** Writes a new backup to [output] and closes it. */
-    suspend fun create(password: String, output: OutputStream) = pack(passwords.seal(output, password))
+    suspend fun create(password: String, output: OutputStream, onShare: OnShare = {}) = pack(passwords.seal(output, password), onShare)
 
     /** The content of a backup before it is sealed. */
-    internal suspend fun pack(output: OutputStream) = withContext(Dispatchers.IO) {
+    internal suspend fun pack(output: OutputStream, onShare: OnShare = {}) = withContext(Dispatchers.IO) {
         val encoder = Base64.getEncoder()
         GZIPOutputStream(output).bufferedWriter().use { out ->
             out.record(
@@ -200,13 +200,20 @@ class Backup @Inject internal constructor(
             )
             database.steps().hours(0, Long.MAX_VALUE).first().map { it.hour }.chunked(HOURS_PER_RECORD)
                 .forEach { out.record(BackupHours(it)) }
-            database.routes().ids().forEach { id ->
+            val routes = database.routes().ids()
+            val activities = database.activities().all().first()
+            // Routes and activities are what takes the time.
+            val total = (routes.size + activities.size).toFloat()
+            var done = 0
+            routes.forEach { id ->
                 database.routes().get(id)?.let { out.record(BackupRoute(it.id, it.name, it.distanceM, encoder.encodeToString(it.points))) }
+                onShare(++done / total)
             }
-            database.activities().all().first().forEach { row ->
+            activities.forEach { row ->
                 val points = database.activities().stream(row.activity.id)?.points
                 val laps = database.journal().laps(row.activity.id).map { it.lap }
                 out.record(BackupActivity(row.activity, points?.let(encoder::encodeToString), laps))
+                onShare(++done / total)
             }
         }
     }
@@ -216,7 +223,7 @@ class Backup @Inject internal constructor(
      * Throws [app.meel.core.security.WrongPasswordException], an IllegalArgumentException when it is not a backup,
      * [NewerBackupException] or [BackupTooLargeException].
      */
-    suspend fun open(file: File, password: String): OpenedBackup = withContext(Dispatchers.IO) {
+    suspend fun open(file: File, password: String, onShare: OnShare = {}): OpenedBackup = withContext(Dispatchers.IO) {
         val unseal = passwords.unsealer(password)
         try {
             val head = file.inputStream().use { input -> ByteArray(16).also { input.read(it) } }
@@ -224,7 +231,7 @@ class Backup @Inject internal constructor(
                 val records = file.inputStream().use { recordsOfDocument(unseal(it)) }
                 scanBackup { records.inputStream() }
             } else {
-                scanBackup { unseal(file.inputStream()) }
+                scanBackup(onShare) { unseal(CountedStream(file.inputStream(), file.length(), it)) }
             }
         } catch (_: NewerFormatException) {
             throw NewerBackupException()
@@ -234,7 +241,7 @@ class Backup @Inject internal constructor(
     }
 
     /** Replaces everything on this phone, all or nothing. Throws [RecordingInProgressException] while an activity is not saved yet. */
-    suspend fun restore(backup: OpenedBackup) = withContext(Dispatchers.IO) {
+    suspend fun restore(backup: OpenedBackup, onShare: OnShare = {}) = withContext(Dispatchers.IO) {
         val decoder = Base64.getDecoder()
         database.withWriteTransaction {
             if (database.journal().unfinished() != null) throw RecordingInProgressException()
@@ -250,7 +257,7 @@ class Backup @Inject internal constructor(
             database.routes().clear()
             val repository = ActivityRepository(database.activities(), database.journal())
             // A failure anywhere, also a file that no longer checks out, undoes all of it.
-            readRecords(backup.records()) { record ->
+            readRecords(backup.records(onShare)) { record ->
                 when (record) {
                     is BackupHead -> {
                         database.profile().save(ProfileEntity(record.profile.copy(isSignedIn = true, isSetUp = true, hasAppLock = false)))

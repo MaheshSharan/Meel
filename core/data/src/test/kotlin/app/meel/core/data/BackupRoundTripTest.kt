@@ -111,6 +111,20 @@ class BackupRoundTripTest {
     }
 
     @Test
+    fun `packing and restoring tell how far they are`() = runBlocking {
+        fill(phone)
+        val packing = mutableListOf<Float>()
+        val bytes = ByteArrayOutputStream().also { backup(phone).pack(it) { share -> packing += share } }.toByteArray()
+        val restoring = mutableListOf<Float>()
+
+        backup(other).restore(scanBackup { CountedStream(bytes.inputStream(), bytes.size.toLong(), it) }) { restoring += it }
+
+        assertEquals(listOf(0.5f, 1f), packing)
+        assertEquals(1f, restoring.last())
+        assertEquals(restoring.sorted(), restoring)
+    }
+
+    @Test
     fun `logs from before the restore are gone`() = runBlocking {
         fill(phone)
         fill(other)

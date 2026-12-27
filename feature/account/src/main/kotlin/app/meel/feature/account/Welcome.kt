@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,6 +158,11 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
     val password = rememberTextFieldState()
     val work by model.backupWork.collectAsStateWithLifecycle()
     var isAsked by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    DisposableEffect(Unit) {
+        // A turned or re-themed screen comes right back, anything else has left the page.
+        onDispose { if (activity?.isChangingConfigurations != true) model.leaveRestore() }
+    }
     // The backup page says it worked, so this one only has to close.
     LaunchedEffect(work.result) { if (isAsked && work.result == BackupResult.RESTORED) onBack() }
     val opened by model.opened.collectAsStateWithLifecycle()
@@ -168,6 +174,7 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
         Panda(PandaPose.WAVE, Modifier.width(150.dp).align(Alignment.CenterHorizontally))
         Note("Enter the password you chose for the backup, then pick the file. You see what it holds before anything is replaced.", Modifier.padding(vertical = 20.dp))
         Field(password, "Backup password", isPassword = true, autofill = ContentType.Password)
+        BackupProgress(work)
         Problem(message ?: work.result?.takeIf { isAsked }?.problem)
     }
     opened?.let { backup ->
@@ -176,7 +183,7 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
             onConfirm = {
                 isAsked = true
                 model.restore(backup)
-            }, onDismiss = model::dropBackup, onDeny = model::discardBackup,
+            }, onDismiss = model::dropBackup, onDeny = model::discardBackup, onLeave = model::discardBackup,
         )
     }
 }

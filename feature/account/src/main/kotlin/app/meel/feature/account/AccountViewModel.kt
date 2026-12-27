@@ -24,6 +24,7 @@ import app.meel.core.sensors.StepTracker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.firstOrNull
@@ -155,19 +156,23 @@ class AccountViewModel @Inject constructor(
     /** The backup that was picked and read, until the person says whether to restore it. */
     val opened = MutableStateFlow<OpenedBackup?>(null)
 
-    fun openBackup(source: Uri, password: String) = work {
-        try {
-            opened.value = backupTasks.open(source, password)
-        } catch (_: WrongPasswordException) {
-            Log.w(TAG, "Backup did not open")
-            message.value = "Wrong password, or the file is damaged"
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "Not a backup: ${e.javaClass.simpleName}")
-            message.value = "This is not a Meel backup"
-        } catch (_: NewerBackupException) {
-            message.value = "This backup was made by a newer Meel. Update the app, then restore it."
-        } catch (_: BackupTooLargeException) {
-            message.value = "This file is too large to restore on this phone."
+    private var opening: Job? = null
+
+    fun openBackup(source: Uri, password: String) {
+        opening = work {
+            try {
+                opened.value = backupTasks.open(source, password)
+            } catch (_: WrongPasswordException) {
+                Log.w(TAG, "Backup did not open")
+                message.value = "Wrong password, or the file is damaged"
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "Not a backup: ${e.javaClass.simpleName}")
+                message.value = "This is not a Meel backup"
+            } catch (_: NewerBackupException) {
+                message.value = "This backup was made by a newer Meel. Update the app, then restore it."
+            } catch (_: BackupTooLargeException) {
+                message.value = "This file is too large to restore on this phone."
+            }
         }
     }
 
@@ -183,6 +188,13 @@ class AccountViewModel @Inject constructor(
 
     fun discardBackup() = backupTasks.discard()
 
+    /** The restore page was left, so what was picked there is given up. A restore that runs carries on. */
+    fun leaveRestore() {
+        opening?.cancel()
+        dropBackup()
+        discardBackup()
+    }
+
     private fun show(result: LoginResult, wrong: String, onDone: () -> Unit) {
         message.value = when (result) {
             LoginResult.Success -> null
@@ -192,11 +204,11 @@ class AccountViewModel @Inject constructor(
         if (result == LoginResult.Success) onDone()
     }
 
-    private fun work(block: suspend () -> Unit) {
-        if (isBusy.value) return
+    private fun work(block: suspend () -> Unit): Job? {
+        if (isBusy.value) return null
         isBusy.value = true
         message.value = null
-        viewModelScope.launch {
+        return viewModelScope.launch {
             try {
                 block()
             } catch (e: CancellationException) {

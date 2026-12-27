@@ -450,9 +450,11 @@ fun ConfirmDialog(
     dismiss: String = "Cancel",
     onDeny: () -> Unit = {},
     isDanger: Boolean = true,
+    /** Also run when the dialog is closed with Back or a tap outside. */
+    onLeave: () -> Unit = {},
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onDismiss(); onLeave() },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
         },

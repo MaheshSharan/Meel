@@ -1,103 +1,183 @@
 package app.meel.core.data
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
+import androidx.annotation.StringRes
 import app.meel.core.security.Passwords
+import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val TAG = "BackupTasks"
 private const val OPENED = "opened"
+private const val PREVIOUS = "previous"
+private const val TARGET = "target"
 private const val MARK_BYTES = 16
+private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
 /** How saving or restoring a backup ended. */
 enum class BackupResult { SAVED, SAVE_FAILED, RESTORED, RESTORE_FAILED, STILL_RECORDING }
 
-data class BackupWork(val isRunning: Boolean = false, val result: BackupResult? = null)
+/** What a backup task is busy with. */
+enum class BackupStep(@StringRes val label: Int) {
+    PACKING(R.string.backup_packing),
+    WRITING(R.string.backup_writing),
+    COPYING(R.string.backup_copying),
+    CHECKING(R.string.backup_checking),
+    RESTORING(R.string.backup_restoring),
+}
 
-/** Saves and restores backups. It outlives the screens, so leaving a page or locking the app stops neither. */
+/** [percent] of the [step] that is running, null while that cannot be told. */
+data class BackupWork(val step: BackupStep? = null, val percent: Int? = null, val result: BackupResult? = null) {
+    val isRunning get() = step != null
+}
+
+/**
+ * Saves and restores backups. It outlives the screens, so leaving a page or locking the app stops neither,
+ * and [BackupService] keeps Android from ending the process meanwhile. Made when the process starts, to clear
+ * what a killed one left.
+ */
 @Singleton
 class BackupTasks @Inject internal constructor(
     @ApplicationContext private val context: Context,
-    private val backup: Backup,
+    private val backup: Lazy<Backup>,
     private val passwords: Passwords,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutable = MutableStateFlow(BackupWork())
     val state = mutable.asStateFlow()
 
+    /** Held by whoever is using the copies. Locked from the start until the old ones are cleared. */
+    private val files = Mutex(locked = true)
+
+    /** A copy of the backup that is being looked at. */
+    private val cache get() = File(context.cacheDir, "backup")
+
+    /** Not in the cache: what a file held before has to outlast a killed process. */
+    private val unfinishedSave get() = File(context.noBackupFilesDir, "unfinished-save")
+
+    init {
+        scope.launch {
+            try {
+                finishCutOffSave()
+                cache.deleteRecursively()
+            } finally {
+                files.unlock()
+            }
+        }
+    }
+
     /** [target] is the file Android's picker just made or chose. */
-    fun save(target: Uri, password: String) = run(BackupResult.SAVE_FAILED) {
+    fun save(target: Uri, password: String) = run(BackupStep.PACKING, BackupResult.SAVE_FAILED) {
         val resolver = context.contentResolver
-        val previous = scratch("previous")
+        finishCutOffSave()
+        val folder = unfinishedSave.apply { mkdirs() }
+        val previous = File(folder, PREVIOUS)
         val made = scratch("made")
         try {
             checkNotNull(resolver.openInputStream(target)).use { input -> previous.outputStream().use(input::copyTo) }
+            val isNew = previous.length() == 0L
+            try {
+                // Lets the next start reach the file, should this process be killed.
+                resolver.takePersistableUriPermission(target, ACCESS)
+            } catch (_: SecurityException) {
+                Log.w(TAG, "No lasting access to the backup file")
+            }
+            // A new file is to be removed from here on, an earlier backup only once it gets written over.
+            if (isNew) markUnfinished(target)
             fillFile(
-                previous = previous.takeIf { it.length() > 0 },
+                previous = previous.takeUnless { isNew },
                 // Made completely before the target is touched.
-                content = { made.also { file -> file.outputStream().use { backup.create(password, it) } } },
-                write = { file -> checkNotNull(resolver.openOutputStream(target, "wt")).use { output -> file.inputStream().use { it.copyTo(output) } } },
+                content = {
+                    made.also { file ->
+                        file.outputStream().use { output -> backup.get().create(password, output) { show(BackupStep.PACKING, it) } }
+                    }
+                },
+                write = { file ->
+                    if (!isNew) markUnfinished(target)
+                    write(target, file) { show(BackupStep.WRITING, it) }
+                },
                 delete = { DocumentsContract.deleteDocument(resolver, target) },
             )
         } finally {
-            previous.delete()
+            folder.deleteRecursively()
+            release(target)
             made.delete()
         }
         BackupResult.SAVED
     }
 
     /**
-     * Copies [source] aside, so that what is shown is what gets restored, and reads it.
+     * Copies [source] aside, so that what is shown is what gets restored, and reads it. Cancel to give it up.
      * Throws what [Backup.open] does.
      */
-    suspend fun open(source: Uri, password: String): OpenedBackup = withContext(Dispatchers.IO) {
+    suspend fun open(source: Uri, password: String): OpenedBackup = files.withLock {
         val copy = scratch(OPENED)
         var isOpen = false
         try {
-            BufferedInputStream(checkNotNull(context.contentResolver.openInputStream(source))).use { input ->
-                input.mark(MARK_BYTES)
-                val head = ByteArray(MARK_BYTES).also { input.read(it) }
-                // A video picked by mistake is not worth copying.
-                require(passwords.isSealed(head)) { "Not a Meel backup" }
-                input.reset()
-                copy.outputStream().use(input::copyTo)
+            begin(BackupStep.COPYING)
+            val opened = withContext(Dispatchers.IO) {
+                BufferedInputStream(checkNotNull(context.contentResolver.openInputStream(source))).use { input ->
+                    input.mark(MARK_BYTES)
+                    val head = ByteArray(MARK_BYTES).also { input.read(it) }
+                    // A video picked by mistake is not worth copying.
+                    require(passwords.isSealed(head)) { "Not a Meel backup" }
+                    input.reset()
+                    val counted = CountedStream(input, sizeOf(source)) {
+                        ensureActive()
+                        show(BackupStep.COPYING, it)
+                    }
+                    copy.outputStream().use(counted::copyTo)
+                }
+                // Making the key takes a moment with nothing to count.
+                show(BackupStep.CHECKING, null)
+                backup.get().open(copy, password) {
+                    ensureActive()
+                    show(BackupStep.CHECKING, it)
+                }
             }
-            backup.open(copy, password).also { isOpen = true }
+            isOpen = true
+            opened
         } finally {
             if (!isOpen) copy.delete()
+            mutable.value = BackupWork()
         }
     }
 
-    /** Removes the copy of a backup that will not be restored. */
+    /** Removes the copy of a backup that will not be restored. One that is being restored stays until that is over. */
     fun discard() {
-        scratch(OPENED).delete()
+        if (mutable.value.step != BackupStep.RESTORING) File(cache, OPENED).delete()
     }
 
-    private fun scratch(name: String) = File(File(context.cacheDir, "backup").apply { mkdirs() }, name)
-
-    fun restore(opened: OpenedBackup) = run(BackupResult.RESTORE_FAILED) {
+    fun restore(opened: OpenedBackup) = run(BackupStep.RESTORING, BackupResult.RESTORE_FAILED) {
         try {
-            backup.restore(opened)
+            backup.get().restore(opened) { show(BackupStep.RESTORING, it) }
             BackupResult.RESTORED
         } catch (_: RecordingInProgressException) {
             BackupResult.STILL_RECORDING
         } finally {
-            discard()
+            File(cache, OPENED).delete()
         }
     }
 
@@ -105,21 +185,91 @@ class BackupTasks @Inject internal constructor(
     fun resultSeen() = mutable.update { if (it.isRunning) it else BackupWork() }
 
     /** One task at a time. */
-    private fun run(failure: BackupResult, task: suspend () -> BackupResult) {
+    private fun run(step: BackupStep, failure: BackupResult, task: suspend () -> BackupResult) {
         if (mutable.value.isRunning) return
-        mutable.value = BackupWork(isRunning = true)
+        begin(step)
         scope.launch {
-            val result = try {
-                task()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) { // any storage trouble
-                Log.w(TAG, "Backup work failed: ${e.javaClass.simpleName}")
-                failure
+            val result = files.withLock {
+                try {
+                    task()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) { // any storage trouble
+                    Log.w(TAG, "Backup work failed: ${e.javaClass.simpleName}")
+                    failure
+                }
             }
             mutable.value = BackupWork(result = result)
         }
     }
+
+    private fun begin(step: BackupStep) {
+        mutable.value = BackupWork(step)
+        BackupService.start(context)
+    }
+
+    private fun show(step: BackupStep, share: Float?) {
+        mutable.value = BackupWork(step, share?.let { (it * 100).toInt() })
+    }
+
+    private fun scratch(name: String) = File(cache.apply { mkdirs() }, name)
+
+    private fun sizeOf(source: Uri): Long = context.contentResolver.query(source, arrayOf(OpenableColumns.SIZE), null, null, null)
+        ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } ?: 0
+
+    private fun write(target: Uri, file: File, onShare: OnShare) {
+        checkNotNull(context.contentResolver.openOutputStream(target, "wt")).use { output ->
+            CountedStream(file.inputStream(), file.length(), onShare).use { it.copyTo(output) }
+        }
+    }
+
+    private fun markUnfinished(target: Uri) {
+        val part = File(unfinishedSave, "$TARGET.part")
+        part.writeText(target.toString())
+        check(part.renameTo(File(unfinishedSave, TARGET))) { "Could not note the save" }
+    }
+
+    private fun finishCutOffSave() {
+        var target: Uri? = null
+        val isDone = finishCutOffSave(
+            unfinishedSave,
+            write = { uri, previous -> write(Uri.parse(uri).also { target = it }, previous) {} },
+            delete = { uri -> DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(uri).also { target = it }) },
+        )
+        if (isDone) target?.let(::release)
+    }
+
+    private fun release(target: Uri) {
+        try {
+            context.contentResolver.releasePersistableUriPermission(target, ACCESS)
+        } catch (_: SecurityException) {
+            Log.w(TAG, "No lasting access to give back")
+        }
+    }
+}
+
+/**
+ * Puts the file of a save that was cut off back as it was: an earlier backup returns, a new file is removed.
+ * [folder] holds what is needed and is deleted afterwards. It stays, and false is returned, when writing failed
+ * in a way that may pass.
+ */
+internal fun finishCutOffSave(folder: File, write: (target: String, previous: File) -> Unit, delete: (target: String) -> Unit): Boolean {
+    val note = File(folder, TARGET)
+    if (note.exists()) {
+        val previous = File(folder, PREVIOUS)
+        try {
+            if (previous.length() > 0) write(note.readText(), previous) else delete(note.readText())
+        } catch (e: FileNotFoundException) {
+            Log.w(TAG, "The cut off backup is gone: ${e.javaClass.simpleName}")
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not undo a cut off backup yet: ${e.javaClass.simpleName}")
+            return false
+        } catch (e: Exception) { // no access any more, nothing left to try
+            Log.w(TAG, "Could not undo a cut off backup: ${e.javaClass.simpleName}")
+        }
+    }
+    folder.deleteRecursively()
+    return true
 }
 
 /**

@@ -2,8 +2,12 @@ package app.meel.feature.account
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,15 +15,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.data.BackupResult
+import app.meel.core.data.BackupStep
+import app.meel.core.data.BackupWork
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.Field
 import app.meel.core.design.MeelButton
 import app.meel.core.design.MeelCard
 import app.meel.core.design.Note
 import app.meel.core.design.Page
+import app.meel.core.design.ProgressTrack
 import app.meel.core.design.R
 import java.time.LocalDate
 
@@ -50,12 +58,26 @@ internal fun BackupPage(model: AccountViewModel, onBack: () -> Unit, onRestore: 
             Field(repeated, "Repeat password", error = "The passwords differ".takeIf { repeated.text.isNotEmpty() && !isSame }, isPassword = true)
             Problem(message ?: result?.problem)
             Done(result?.done)
+            BackupProgress(work)
             MeelButton(
                 "Save backup", { target.launch("meel-${LocalDate.now()}.meel") }, icon = R.drawable.ic_download_simple,
                 isEnabled = password.text.length >= SHORTEST_PASSWORD && isSame, isBusy = isBusy || work.isRunning,
             )
         }
         MeelButton("Restore from a file", onRestore, Modifier.padding(top = 14.dp), ButtonKind.SECONDARY, R.drawable.ic_upload_simple, isEnabled = !isBusy && !work.isRunning)
+    }
+}
+
+/** What a running task is doing and how far it is. */
+@Composable
+internal fun BackupProgress(work: BackupWork) {
+    val step = work.step ?: return
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        val label = stringResource(step.label)
+        Text(work.percent?.let { "$label · $it%" } ?: label, style = MaterialTheme.typography.titleSmall)
+        work.percent?.let { ProgressTrack(it / 100f, Modifier.padding(top = 8.dp)) }
+        // Reading a file for the restore question is given up when the page goes, so it makes no promise.
+        if (step != BackupStep.COPYING && step != BackupStep.CHECKING) Note("It carries on if you switch to another app.", Modifier.padding(top = 8.dp))
     }
 }
 
