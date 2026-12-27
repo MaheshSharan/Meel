@@ -2,6 +2,7 @@ package app.meel.feature.account
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -84,7 +85,7 @@ internal fun Chosen(sensor: NearbySensor, pulse: Int?, onForget: () -> Unit) {
 @Composable
 internal fun Finder(search: Search, onFind: () -> Unit, onChoose: (NearbySensor) -> Unit) {
     MeelButton("Find my sensor", onFind, Modifier.padding(top = 20.dp), icon = R.drawable.ic_bluetooth, isBusy = search.isRunning)
-    search.message?.let { Text(it, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall) }
+    search.message?.let { Box(Modifier.padding(top = 16.dp)) { Problem(it) } }
     if (search.found.isEmpty()) return
     SectionTitle("In reach")
     search.found.forEachIndexed { i, found ->

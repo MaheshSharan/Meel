@@ -7,6 +7,7 @@ import app.meel.core.data.ActivityRepository
 import app.meel.core.data.StepRepository
 import app.meel.core.data.today
 import app.meel.core.model.Activity
+import app.meel.core.model.Goals
 import app.meel.core.model.Profile
 import app.meel.core.model.weekStart
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,16 +21,13 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
 
-private const val GOAL_STEP = 5
-private val WeeklyGoals = 5..300
-
 data class WeekState(val profile: Profile, val today: LocalDate, val activities: List<Activity>, val steps: Map<LocalDate, Long>) {
     private val first = (activities.map { it.date } + steps.keys).minOrNull() ?: today
 
     /** The weekly goal in kilometres or miles. */
-    val goal = Math.round(profile.weeklyGoalM / profile.units.splitM).toInt()
-    val canLower get() = goal > WeeklyGoals.first
-    val canRaise get() = goal < WeeklyGoals.last
+    val goal = Goals.weekly(profile)
+    val canLower get() = goal > Goals.WEEKLY.first
+    val canRaise get() = goal < Goals.WEEKLY.last
 
     fun start(back: Int): LocalDate = today.weekStart().minusWeeks(back.toLong())
     fun hasEarlier(back: Int) = start(back) > first
@@ -51,11 +49,5 @@ class WeekViewModel @Inject constructor(private val account: Account, steps: Ste
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun changeGoal(by: Int) = viewModelScope.launch {
-        account.update {
-            val units = it.units.splitM
-            val goal = Math.round(it.weeklyGoalM / units).toInt() + by * GOAL_STEP
-            it.copy(weeklyGoalM = goal.coerceIn(WeeklyGoals) * units)
-        }
-    }
+    fun changeGoal(by: Int) = viewModelScope.launch { account.update { Goals.changeWeekly(it, by) } }
 }

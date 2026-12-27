@@ -7,6 +7,7 @@ import app.meel.core.data.StepRepository
 import app.meel.core.data.today
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
+import app.meel.core.model.Goals
 import app.meel.core.model.Profile
 import app.meel.core.tracking.StepTrends
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,8 +25,6 @@ import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 private const val USUAL_DAYS = 28L
-internal val StepGoals = 1_000..50_000
-private const val GOAL_STEP = 500
 
 /** What a step count is shown as. Distance and energy are worked out from the steps. */
 enum class StepMeasure(val label: String) {
@@ -96,6 +95,6 @@ class StepsViewModel @Inject constructor(private val account: Account, private v
     }
 
     fun changeGoal(steps: Int) = viewModelScope.launch {
-        account.update { it.copy(stepGoal = (it.stepGoal + steps * GOAL_STEP).coerceIn(StepGoals)) }
+        account.update { Goals.changeSteps(it, steps) }
     }
 }

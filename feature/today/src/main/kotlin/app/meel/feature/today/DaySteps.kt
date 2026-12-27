@@ -21,6 +21,7 @@ import app.meel.core.design.Stepper
 import app.meel.core.design.is24Hour
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
+import app.meel.core.model.Goals
 
 private const val STEPS_PER_MINUTE = 100
 
@@ -73,7 +74,7 @@ private fun Goal(state: StepsState, steps: Long, measure: StepMeasure, onGoal: (
             Note(rest)
         }
         Stepper(
-            Format.count(me.stepGoal.toLong()), "steps", { onGoal(-1) }.takeIf { me.stepGoal > StepGoals.first }, { onGoal(1) }.takeIf { me.stepGoal < StepGoals.last }, isSmall = true,
+            Format.count(me.stepGoal.toLong()), "steps", { onGoal(-1) }.takeIf { me.stepGoal > Goals.STEPS.first }, { onGoal(1) }.takeIf { me.stepGoal < Goals.STEPS.last }, isSmall = true,
         )
     }
 }

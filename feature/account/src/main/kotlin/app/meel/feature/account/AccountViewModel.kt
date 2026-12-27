@@ -53,6 +53,9 @@ class AccountViewModel @Inject constructor(
     val isBusy = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
 
+    /** Something that worked, shown apart from the errors in [message]. */
+    val done = MutableStateFlow<String?>(null)
+
     fun signUp(name: String, password: String) = work { account.signUp(name, password) }
 
     /** Signs up when there is no account yet, otherwise logs in. */
@@ -120,7 +123,7 @@ class AccountViewModel @Inject constructor(
         }
         readsHealthConnect.value = true
         val days = steps.importHistory()
-        message.value = when (days) {
+        done.value = when (days) {
             0 -> "Health Connect holds no steps yet. Meel checks again each time you open it."
             1 -> "1 day of steps brought in"
             else -> "$days days of steps brought in"
@@ -140,14 +143,14 @@ class AccountViewModel @Inject constructor(
     fun backUp(target: Uri, password: String) = work {
         val sealed = backup.create(password)
         withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openOutputStream(target, "wt")).use { it.write(sealed) } }
-        message.value = "Backup saved"
+        done.value = "Backup saved"
     }
 
     fun restore(source: Uri, password: String, onDone: () -> Unit) = work {
         val sealed = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(source)).use { it.readBytes() } }
         try {
             backup.restore(sealed, password)
-            message.value = "Welcome back. Everything is restored."
+            done.value = "Welcome back. Everything is restored."
             onDone()
         } catch (_: WrongPasswordException) {
             Log.w(TAG, "Backup did not open")
@@ -171,6 +174,7 @@ class AccountViewModel @Inject constructor(
         if (isBusy.value) return
         isBusy.value = true
         message.value = null
+        done.value = null
         viewModelScope.launch {
             try {
                 block()
