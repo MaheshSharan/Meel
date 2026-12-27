@@ -73,4 +73,3 @@ internal val BackupResult.problem
         BackupResult.STILL_RECORDING -> "Finish your activity first, then restore."
         BackupResult.SAVED, BackupResult.RESTORED -> null
     }
-

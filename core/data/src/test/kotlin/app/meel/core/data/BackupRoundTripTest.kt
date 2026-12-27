@@ -64,6 +64,17 @@ class BackupRoundTripTest {
     }
 
     @Test
+    fun `steps older than the screens look back are kept`() = runBlocking {
+        fill(phone)
+        val old = LocalDate.now().minusYears(8)
+        StepRepository(phone.steps()).raise(mapOf(old to 1_234L))
+
+        backup(other).restore(readBackup(backup(phone).pack()))
+
+        assertEquals(1_234L, StepRepository(other.steps()).days(old, old).first()[old])
+    }
+
+    @Test
     fun `logs from before the restore are gone`() = runBlocking {
         fill(phone)
         fill(other)

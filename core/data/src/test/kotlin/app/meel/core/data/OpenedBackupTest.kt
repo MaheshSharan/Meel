@@ -14,9 +14,9 @@ class OpenedBackupTest {
         return bytes.toByteArray()
     }
 
-    private fun backup(extra: String = "", points: String = "AAAA") = packed(
+    private fun backup(extra: String = "", points: String = "AAAA", version: Int = 2) = packed(
         """
-        {"version":2,$extra"profile":{"createdAtMillis":1,"name":"Asha","hasAppLock":true},"zones":[],"stepHours":[],
+        {"version":$version,$extra"profile":{"createdAtMillis":1,"name":"Asha","hasAppLock":true},"zones":[],"stepHours":[],
         "stepDays":{"20000":10,"20001":20},
         "activities":[{"activity":{"id":5,"type":"RUN","title":"Run","endedAtMillis":9,"zoneId":"UTC","distanceM":1.0,"movingMillis":4},"points":"$points"}],
         "routes":[{"id":5,"name":"Loop","distanceM":1.0,"points":"AAAA"}]}
@@ -33,6 +33,20 @@ class OpenedBackupTest {
 
     @Test
     fun `an older file has no date`() = assertNull(readBackup(backup()).createdAtMillis)
+
+    @Test
+    fun `a file from a newer app is refused, also when its shape changed`() {
+        assertThrows(NewerBackupException::class.java) { readBackup(backup(version = 3)) }
+        assertThrows(NewerBackupException::class.java) { readBackup(packed("{\"version\":3,\"profile\":[]}")) }
+    }
+
+    @Test
+    fun `reading stops at the limit`() {
+        assertEquals(4, ByteArray(4).inputStream().readAtMost(4).size)
+        assertThrows(BackupTooLargeException::class.java) { ByteArray(5).inputStream().readAtMost(4) }
+        // Small as a file, large once unpacked.
+        assertThrows(BackupTooLargeException::class.java) { readBackup(packed(" ".repeat(100_000)), limit = 1_000) }
+    }
 
     @Test
     fun `broken content fails while reading, before anything is restored`() {

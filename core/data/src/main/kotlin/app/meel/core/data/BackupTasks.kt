@@ -37,7 +37,7 @@ class BackupTasks @Inject internal constructor(
     fun save(target: Uri, password: String) = run(BackupResult.SAVE_FAILED) {
         val resolver = context.contentResolver
         fillFile(
-            previous = checkNotNull(resolver.openInputStream(target)).use { it.readBytes() },
+            previous = checkNotNull(resolver.openInputStream(target)).use { it.readAtMost(memoryLimit()) },
             content = { backup.create(password) },
             write = { bytes -> checkNotNull(resolver.openOutputStream(target, "wt")).use { it.write(bytes) } },
             delete = { DocumentsContract.deleteDocument(resolver, target) },

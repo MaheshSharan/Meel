@@ -13,11 +13,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.time.LocalDate
 import java.util.Base64
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.inject.Inject
+
+/** The newest file format this app writes and reads. Raise it when an older app would lose something by restoring. */
+private const val FORMAT_VERSION = 2
 
 /** Backups before this version can hold wrong day totals, see [DROP_STALE_DAYS]. */
 private const val CLEAN_DAYS_VERSION = 2
@@ -45,6 +49,30 @@ internal class BackupActivity(val activity: Activity, val points: String? = null
 /** Restoring now would erase the log of the activity being recorded. */
 class RecordingInProgressException : Exception()
 
+/** The file, or what is packed in it, is more than this phone can hold in memory. */
+class BackupTooLargeException : Exception()
+
+/** Made by a later Meel, so restoring it here could lose what this one does not know. */
+class NewerBackupException : Exception()
+
+/** Restoring holds several copies of the content, so more than half of the app's memory can never work. */
+internal fun memoryLimit() = Runtime.getRuntime().maxMemory() / 2
+
+internal fun InputStream.readAtMost(limit: Long): ByteArray {
+    val bytes = ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) return bytes.toByteArray()
+        if (bytes.size() + count > limit) throw BackupTooLargeException()
+        bytes.write(buffer, 0, count)
+    }
+}
+
+/** All that is read first, since a later format may not fit the rest. */
+@Serializable
+private class BackupHeader(val version: Int = 1)
+
 /** A backup that was opened and read completely, waiting for the go-ahead to restore it. */
 class OpenedBackup internal constructor(
     internal val content: BackupContent,
@@ -62,10 +90,14 @@ class OpenedBackup internal constructor(
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** Reads everything out of an unsealed backup. Throws an IllegalArgumentException when any part of it is broken. */
-internal fun readBackup(packed: ByteArray): OpenedBackup {
-    val plain = GZIPInputStream(packed.inputStream()).use { it.readBytes() }
-    val content = json.decodeFromString<BackupContent>(plain.decodeToString())
+/**
+ * Reads everything out of an unsealed backup. Throws an IllegalArgumentException when any part of it is broken,
+ * [NewerBackupException] or [BackupTooLargeException] when it cannot be taken in.
+ */
+internal fun readBackup(packed: ByteArray, limit: Long = memoryLimit()): OpenedBackup {
+    val text = GZIPInputStream(packed.inputStream()).use { it.readAtMost(limit) }.decodeToString()
+    if (json.decodeFromString<BackupHeader>(text).version > FORMAT_VERSION) throw NewerBackupException()
+    val content = json.decodeFromString<BackupContent>(text)
     val decoder = Base64.getDecoder()
     return OpenedBackup(content, content.activities.map { item -> item.points?.let(decoder::decode) }, content.routes.map { decoder.decode(it.points) })
 }
@@ -88,13 +120,13 @@ class Backup @Inject internal constructor(
             BackupActivity(row.activity, points?.let { Base64.getEncoder().encodeToString(it) }, database.journal().laps(row.activity.id).map { it.lap })
         }
         val content = BackupContent(
-            version = CLEAN_DAYS_VERSION,
+            version = FORMAT_VERSION,
             createdAtMillis = System.currentTimeMillis(),
             profile = checkNotNull(database.profile().get()).profile,
             zones = database.profile().zones().first().map { it.zone },
             activities = activities,
             stepHours = database.steps().hours(0, Long.MAX_VALUE).first().map { it.hour },
-            stepDays = LocalDate.now().let { steps.days(it.minusYears(5), it).first() }.mapKeys { it.key.toEpochDay() },
+            stepDays = steps.days(LocalDate.ofEpochDay(0), LocalDate.now()).first().mapKeys { it.key.toEpochDay() },
             routes = database.routes().all().first().map { BackupRoute(it.id, it.name, it.distanceM, Base64.getEncoder().encodeToString(it.points)) },
         )
         val packed = ByteArrayOutputStream()
@@ -102,9 +134,13 @@ class Backup @Inject internal constructor(
         packed.toByteArray()
     }
 
-    /** Opens a backup and changes nothing. Throws [app.meel.core.security.WrongPasswordException] or an IllegalArgumentException. */
-    suspend fun open(file: ByteArray, password: String): OpenedBackup = withContext(Dispatchers.Default) {
-        readBackup(passwords.open(file, password))
+    /** Opens a backup and changes nothing. Throws [app.meel.core.security.WrongPasswordException] or what [readBackup] does. */
+    suspend fun open(source: InputStream, password: String): OpenedBackup = withContext(Dispatchers.IO) {
+        try {
+            readBackup(passwords.open(source.readAtMost(memoryLimit()), password))
+        } catch (_: OutOfMemoryError) { // under the limit, yet more than is free right now
+            throw BackupTooLargeException()
+        }
     }
 
     /** Replaces everything on this phone, all or nothing. Throws [RecordingInProgressException] while an activity is not saved yet. */

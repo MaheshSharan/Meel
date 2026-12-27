@@ -9,7 +9,9 @@ import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.data.Backup
 import app.meel.core.data.BackupTasks
+import app.meel.core.data.BackupTooLargeException
 import app.meel.core.data.LoginResult
+import app.meel.core.data.NewerBackupException
 import app.meel.core.data.OpenedBackup
 import app.meel.core.map.GoogleTiles
 import app.meel.core.model.MapLook
@@ -158,15 +160,18 @@ class AccountViewModel @Inject constructor(
     val opened = MutableStateFlow<OpenedBackup?>(null)
 
     fun openBackup(source: Uri, password: String) = work {
-        val sealed = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(source)).use { it.readBytes() } }
         try {
-            opened.value = backup.open(sealed, password)
+            opened.value = withContext(Dispatchers.IO) { checkNotNull(context.contentResolver.openInputStream(source)).use { backup.open(it, password) } }
         } catch (_: WrongPasswordException) {
             Log.w(TAG, "Backup did not open")
             message.value = "Wrong password, or the file is damaged"
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "Not a backup: ${e.javaClass.simpleName}")
             message.value = "This is not a Meel backup"
+        } catch (_: NewerBackupException) {
+            message.value = "This backup was made by a newer Meel. Update the app, then restore it."
+        } catch (_: BackupTooLargeException) {
+            message.value = "This file is too large to restore on this phone."
         }
     }
 
