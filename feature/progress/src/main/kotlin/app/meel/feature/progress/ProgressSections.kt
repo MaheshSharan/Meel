@@ -42,6 +42,12 @@ import java.time.temporal.ChronoUnit
 private fun CardTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
+/** Minutes while the tallest bar is under two hours, hours from there, never both. */
+private fun timeAxis(longest: Double): (Double) -> String {
+    val inHours = longest > 120
+    return { if (it <= 0) "0" else if (inHours) "${axisNumber(it / 60)} h" else "${axisNumber(it)} min" }
+}
+
 /** The total of the period, how it compares, and a bar for each day or month. */
 @Composable
 internal fun TrendCard(state: ProgressState, span: Span, back: Int, measure: Measure) = MeelCard {
@@ -61,7 +67,8 @@ internal fun TrendCard(state: ProgressState, span: Span, back: Int, measure: Mea
             Tip(measure.text(bars[it], me), slots[it].from.format(DateTimeFormatter.ofPattern(pattern)))
         },
         height = 160.dp,
-        axis = { if (measure == Measure.TIME && it >= 60) "${axisNumber(it / 60)} h" else axisNumber(it) },
+        // One unit for the whole axis: the chart's top value decides it.
+        axis = if (measure == Measure.TIME) timeAxis(bars.maxOf { measure.value(it, me) }) else ::axisNumber,
     )
 }
 
