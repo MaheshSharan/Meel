@@ -45,6 +45,8 @@ class AccountViewModel @Inject constructor(
     private val steps: StepTracker,
 ) : ViewModel() {
     val hasHealthConnect = healthConnect.isAvailable
+    /** Apart from [message], which the login screens also show. */
+    val stepsMessage = MutableStateFlow<String?>(null)
     val healthPermissions get() = healthConnect.permissions
     val readsHealthConnect = MutableStateFlow(false)
 
@@ -116,12 +118,12 @@ class AccountViewModel @Inject constructor(
     fun importSteps() = work {
         steps.sync()
         if (!healthConnect.isAllowed()) {
-            message.value = "Health Connect was not allowed"
+            stepsMessage.value = "Health Connect was not allowed"
             return@work
         }
         readsHealthConnect.value = true
         val days = steps.importHistory()
-        message.value = when (days) {
+        stepsMessage.value = when (days) {
             0 -> "Health Connect holds no steps yet. Meel checks again each time you open it."
             1 -> "1 day of steps brought in"
             else -> "$days days of steps brought in"

@@ -1,8 +1,6 @@
 package app.meel.feature.account
 
 import android.Manifest
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -58,13 +56,12 @@ import app.meel.core.design.SwitchRow
 import app.meel.core.design.rememberPermission
 import app.meel.core.model.MapSource
 import app.meel.core.model.ThemeMode
-import app.meel.core.sensors.HealthConnect
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT }
+enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, ZONES, BACKUP, RESTORE, ABOUT }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -97,6 +94,8 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
         line()
         ListRow("Step history and Health Connect", icon = R.drawable.ic_heartbeat, onClick = { onOpen(AccountPage.STEPS) })
         line()
+        ListRow("Permissions", icon = R.drawable.ic_shield_check, onClick = { onOpen(AccountPage.PERMISSIONS) })
+        line()
         ListRow("Password and app lock", icon = R.drawable.ic_lock, onClick = { onOpen(AccountPage.SECURITY) })
         line()
         ListRow("Privacy zones", icon = R.drawable.ic_shield_check, onClick = { onOpen(AccountPage.ZONES) })
@@ -128,6 +127,7 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.OFFLINE -> OfflinePage(onBack)
         AccountPage.HEART -> HeartPage(onBack)
         AccountPage.STEPS -> StepsPage(model, onBack)
+        AccountPage.PERMISSIONS -> PermissionsPage(model, onBack, onOpen)
         AccountPage.SECURITY -> SecurityPage(model, onBack, onOpen)
         AccountPage.CODES -> NewCodesPage(model, onBack)
         AccountPage.ZONES -> ZonesPage(model, onBack)
@@ -151,17 +151,7 @@ private fun RecordingPage(model: AccountViewModel, onBack: () -> Unit) {
         SwitchRow("Automatic laps", "Adds a lap at every kilometre or mile. The lap button works either way.", me.hasAutoLap) { on -> model.update { it.copy(hasAutoLap = on) } }
         SwitchRow("Auto-pause", "Stops the clock when you stand still", me.hasAutoPause) { on -> model.update { it.copy(hasAutoPause = on) } }
         SwitchRow("Keep screen on", "While the live screen is open", me.keepsScreenOn) { on -> model.update { it.copy(keepsScreenOn = on) } }
-        ListRow("Background battery use", subtitle = "If recordings stop early, let Meel run without limits here", icon = R.drawable.ic_lightning, onClick = { openBatterySettings(context) })
-    }
-}
-
-/** vivo and iQOO phones have their own switch. Everyone else gets Android's list. */
-private fun openBatterySettings(context: Context) {
-    val vivo = Intent().setComponent(ComponentName("com.iqoo.powersaving", "com.iqoo.powersaving.BackgroundHighUsageActivity"))
-    try {
-        context.startActivity(vivo)
-    } catch (_: RuntimeException) { // not installed, or not open to other apps
-        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        BatteryRow()
     }
 }
 
@@ -207,7 +197,7 @@ private fun MapPage(model: AccountViewModel, onBack: () -> Unit) {
 @Composable
 private fun StepsPage(model: AccountViewModel, onBack: () -> Unit) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
-    val message by model.message.collectAsStateWithLifecycle()
+    val message by model.stepsMessage.collectAsStateWithLifecycle()
     val isAllowed by model.readsHealthConnect.collectAsStateWithLifecycle()
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { model.importSteps() }
     LaunchedEffect(Unit) { model.checkHealthConnect() }
