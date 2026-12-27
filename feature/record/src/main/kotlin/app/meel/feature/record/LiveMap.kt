@@ -111,6 +111,7 @@ private fun TopControls(live: LiveRun, hasVoice: Boolean, actions: LiveActions, 
             RouteState.JOINING -> Tag("Head to the dotted route", fill = colors.surfaceContainerLow)
             else -> Unit
         }
+        LapFlash(live.laps)
     }
 }
 

@@ -60,6 +60,7 @@ internal fun LiveStats(live: LiveRun, me: Profile, actions: LiveActions) {
             item { LiveGroups(live, me, Modifier.padding(top = 16.dp)) }
             if (live.laps.isNotEmpty()) {
                 item { Text("Laps", Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
+                item { CurrentLap(live) }
                 items(live.laps.asReversed(), key = { it.number }) { lap ->
                     Column {
                         LapRow(lap, live.laps.getOrNull(lap.number - 2))
