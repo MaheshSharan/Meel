@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.Metric
@@ -18,6 +19,20 @@ import app.meel.core.tracking.RunSnapshot
 import java.time.Duration
 
 private const val CHANNEL = "recording"
+
+internal enum class NotificationAction(val command: String, @StringRes val label: Int) {
+    PAUSE(RecordingService.ACTION_PAUSE, R.string.recording_pause),
+    RESUME(RecordingService.ACTION_RESUME, R.string.recording_resume),
+    LAP(RecordingService.ACTION_LAP, R.string.recording_lap),
+    FINISH(RecordingService.ACTION_FINISH, R.string.recording_finish),
+}
+
+/** Finishing takes a pause first, so a stray tap cannot end a run. While it is read back or saved there is nothing to press. */
+internal fun actionsFor(live: LiveRun?): List<NotificationAction> = when {
+    live == null || live.isSaving -> emptyList()
+    live.isPaused -> listOf(NotificationAction.RESUME, NotificationAction.FINISH)
+    else -> listOf(NotificationAction.PAUSE, NotificationAction.LAP)
+}
 
 /** The card on the lock screen and in the shade. Android 17 shows its three numbers large, older versions as text. */
 internal class RecordingNotification(private val context: Context, private val command: (String) -> PendingIntent) {
@@ -42,13 +57,8 @@ internal class RecordingNotification(private val context: Context, private val c
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (Build.VERSION.SDK_INT >= 37 && live != null) builder.setStyle(metrics(live))
         progress(live)?.let { builder.setProgress(1_000, (it * 1_000).toInt().coerceIn(0, 1_000), false) }
-        if (isPaused) {
-            builder.addAction(0, context.getString(R.string.recording_resume), command(RecordingService.ACTION_RESUME))
-        } else {
-            builder.addAction(0, context.getString(R.string.recording_pause), command(RecordingService.ACTION_PAUSE))
-            builder.addAction(0, context.getString(R.string.recording_lap), command(RecordingService.ACTION_LAP))
-        }
-        return builder.addAction(0, context.getString(R.string.recording_finish), command(RecordingService.ACTION_FINISH)).build()
+        actionsFor(live).forEach { builder.addAction(0, context.getString(it.label), command(it.command)) }
+        return builder.build()
     }
 
     fun show(live: LiveRun?) = post(ongoing(live))

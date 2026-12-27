@@ -266,7 +266,7 @@ class RecordingService : LifecycleService() {
         val current = session ?: return
         val live = state.value ?: return
         val now = engine?.snapshot(atMillis) ?: return
-        if (live.isPaused) return
+        if (live.isPaused || live.isSaving) return
         val last = live.laps.lastOrNull()
         val lap = Lap((last?.number ?: 0) + 1, now.movingMillis, now.movingMillis - (last?.totalMillis ?: 0), now.distanceM)
         mutableState.value = live.copy(laps = live.laps + lap)
@@ -278,7 +278,9 @@ class RecordingService : LifecycleService() {
 
     private suspend fun setRunning(isRunning: Boolean, at: Long = System.currentTimeMillis()) {
         val current = session ?: return
-        if (state.value?.isPaused == !isRunning && at != current.id) return
+        val live = state.value ?: return
+        // A button tapped just before the save began must not add to the log.
+        if (live.isSaving || live.isPaused == !isRunning && at != current.id) return
         val event = RunEvent(at, isRunning, stepCounter ?: stepSensor.read())
         engine?.apply(event)
         val from = stepsFrom
@@ -307,6 +309,7 @@ class RecordingService : LifecycleService() {
         if (ending?.isActive == true && recording === ended) return // a second tap
         val wasLive = state.value != null
         mutableState.value = state.value?.copy(isSaving = true)
+        if (wasLive) notification.show(state.value) // takes the buttons away at once
         val own = recording
         ended = own
         ending = lifecycleScope.launch {

@@ -14,4 +14,5 @@ dependencies {
     api(libs.health.connect)
     implementation(libs.play.fitness)
     implementation(libs.play.location)
+    testImplementation(libs.junit)
 }
