@@ -41,4 +41,26 @@ class FormatTest {
         assertEquals("1 hour 5 seconds", Format.spokenDuration(3_605_000))
         assertEquals("2 minutes 1 second", Format.spokenDuration(121_000))
     }
+
+    @Test
+    fun `hours read in the phone's style`() {
+        val before = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+        try {
+            assertEquals(listOf("12 AM", "6 AM", "12 PM", "6 PM"), listOf(0, 6, 12, 18).map { Format.hour(it, is24 = false) })
+            assertEquals("06:00", Format.hour(6, is24 = true))
+            assertEquals("6 – 7 AM", Format.hourRange(6, is24 = false))
+            assertEquals("11 AM – 12 PM", Format.hourRange(11, is24 = false))
+            assertEquals("23:00 – 00:00", Format.hourRange(23, is24 = true))
+        } finally {
+            Locale.setDefault(before)
+        }
+    }
+
+    @Test
+    fun `long spans read in hours and minutes`() {
+        assertEquals("45 min", Format.hoursMinutes(45 * 60_000L))
+        assertEquals("2 h", Format.hoursMinutes(120 * 60_000L))
+        assertEquals("3 h 20 min", Format.hoursMinutes(200 * 60_000L + 59_000))
+    }
 }

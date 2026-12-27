@@ -1,0 +1,33 @@
+package app.meel.core.design
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ChartMathTest {
+    @Test
+    fun `a touch picks the bar or point under it`() {
+        assertEquals(0, barAt(-5f, 240f, 24))
+        assertEquals(6, barAt(65f, 240f, 24))
+        assertEquals(23, barAt(240f, 240f, 24))
+        assertEquals(1, pointAt(6f, 100f, 11).coerceAtMost(1))
+        assertEquals(10, pointAt(500f, 100f, 11))
+        assertEquals(0, pointAt(50f, 100f, 1))
+    }
+
+    @Test
+    fun `labels and bubbles stay inside the chart`() {
+        assertEquals(0f, clampStart(5f, 40f, 300f))
+        assertEquals(260f, clampStart(299f, 40f, 300f))
+        assertEquals(80f, clampStart(100f, 40f, 300f))
+        assertEquals(0f, clampStart(10f, 400f, 300f))
+    }
+
+    @Test
+    fun `the top of the chart is a round number`() {
+        assertEquals(1.0, niceTop(0.0), 0.0)
+        assertEquals(1_000.0, niceTop(873.0), 1e-9)
+        assertEquals(8_000.0, niceTop(8_000.0), 1e-9)
+        assertEquals(0.4, niceTop(0.3), 1e-9)
+        assertEquals(listOf("0", "2.5", "500", "1k", "1.5k"), listOf(0.0, 2.5, 500.0, 1_000.0, 1_500.0).map(::axisNumber))
+    }
+}

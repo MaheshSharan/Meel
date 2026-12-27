@@ -3,6 +3,7 @@ package app.meel.core.model
 import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -41,6 +42,28 @@ object Format {
         val minutes = seconds / 60 % 60
         return if (hours > 0) "$hours:${String.format(Locale.US, "%02d", minutes)}:$tail" else "$minutes:$tail"
     }
+
+    /** A span of time in words: "3 h 20 min", "45 min". */
+    fun hoursMinutes(millis: Long): String {
+        val minutes = millis / 60_000
+        return when {
+            minutes < 60 -> "$minutes min"
+            minutes % 60 == 0L -> "${minutes / 60} h"
+            else -> "${minutes / 60} h ${minutes % 60} min"
+        }
+    }
+
+    /** A full hour of the day, "6 AM" or "06:00" as the phone is set. */
+    fun hour(hour: Int, is24: Boolean): String = LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern(if (is24) "HH:mm" else "h a"))
+
+    /** The hour that starts at [hour]: "6 – 7 AM", "11 AM – 12 PM" or "06:00 – 07:00". */
+    fun hourRange(hour: Int, is24: Boolean): String {
+        val next = (hour + 1) % 24
+        val from = if (!is24 && hour / 12 == next / 12) LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern("h")) else hour(hour, is24)
+        return "$from – ${hour(next, is24)}"
+    }
+
+    fun date(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
 
     /** Hundredths of a second, for the stopwatch. */
     fun hundredths(millis: Long): String = String.format(Locale.US, "%02d", millis / 10 % 100)
