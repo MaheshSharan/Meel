@@ -6,13 +6,16 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.core.net.toUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
-import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+private const val BUFFER_BYTES = 64 * 1024
 
 /** Hands an APK to Android, which checks its signature and asks the person before replacing the app. */
 internal class ApkInstaller @Inject constructor(@ApplicationContext private val context: Context) {
@@ -28,37 +31,51 @@ internal class ApkInstaller @Inject constructor(@ApplicationContext private val 
     fun isSameApp(apk: File) =
         context.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName == context.packageName
 
-    /** The outcome arrives at [InstallReceiver]. */
-    suspend fun install(apk: File) = withContext(Dispatchers.IO) {
+    /**
+     * The outcome arrives at [InstallReceiver]. [onSession] names the install before Android can
+     * report on it, so it can be told apart from older ones and abandoned.
+     */
+    suspend fun install(apk: File, onSession: (Int) -> Unit) = withContext(Dispatchers.IO) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
         }
         val id = installer.createSession(params)
+        onSession(id)
         var isCommitted = false
         try {
             installer.openSession(id).use { session ->
                 session.openWrite("meel.apk", 0, apk.length()).use { output ->
-                    apk.inputStream().use { it.copyTo(output) }
+                    apk.inputStream().use { input ->
+                        val buffer = ByteArray(BUFFER_BYTES)
+                        while (true) {
+                            ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                    }
                     session.fsync(output)
                 }
                 val report = Intent(context, InstallReceiver::class.java)
                 // Mutable, because Android adds the result to it.
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+                ensureActive()
                 session.commit(PendingIntent.getBroadcast(context, id, report, flags).intentSender)
                 isCommitted = true
             }
         } finally {
-            if (!isCommitted) abandon(installer, id)
+            if (!isCommitted) abandon(id)
         }
     }
 
-    private fun abandon(installer: PackageInstaller, id: Int) {
+    /** Also stops an install that is waiting for the person's answer. */
+    fun abandon(id: Int) {
         try {
-            installer.abandonSession(id)
-        } catch (e: SecurityException) {
-            throw IOException("Install session could not be closed", e)
+            context.packageManager.packageInstaller.abandonSession(id)
+        } catch (e: SecurityException) { // finished or abandoned already
+            Log.i("Update", "No install to abandon: ${e.javaClass.simpleName}")
         }
     }
 }

@@ -2,6 +2,7 @@ package app.meel.core.update
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,6 +40,11 @@ class Updater @Inject internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var checking: Job? = null
     private var installing: Job? = null
+
+    /** The install handed to Android, null when there is none or the person has stopped it. */
+    @Volatile private var session: Int? = null
+    private var question: Intent? = null
+    private var isQuestionShown = false
     private val mutable = MutableStateFlow(UpdateState(isAutomatic = preferences.isAutomatic))
     val state = mutable.asStateFlow()
 
@@ -98,6 +104,7 @@ class Updater @Inject internal constructor(
     fun install() {
         val release = mutable.value.release ?: return
         if (installing?.isActive == true) return
+        abandonInstall()
         // The running check may replace the release this would download.
         checking?.cancel()
         mutable.update { if (it.check == CheckResult.CHECKING) it.copy(check = CheckResult.NONE) else it }
@@ -128,7 +135,7 @@ class Updater @Inject internal constructor(
     /** The checked file is kept when this fails, so trying again needs no new download. */
     private suspend fun handOver() {
         try {
-            installer.install(apk)
+            installer.install(apk) { session = it }
         } catch (e: IOException) {
             Log.w(TAG, "Install failed: ${e.message.orEmpty().take(80)}")
             fail("The update could not be installed. Check your free space.")
@@ -159,18 +166,49 @@ class Updater @Inject internal constructor(
         }
     }
 
-    /** Carries on once the person comes back from allowing installs. */
+    /** Carries on once the person comes back to Meel. */
     fun onReturn() {
         if (mutable.value.step == InstallStep.NeedsPermission && installer.isAllowed()) install()
+        // Only once by itself: closing Android's question also brings Meel back to the front.
+        if (mutable.value.step == InstallStep.Confirming && !isQuestionShown) confirm()
     }
 
-    /** Stops a download and hides the offer until the next check. */
+    /** Shows Android's install question, again if it got lost. */
+    fun confirm() {
+        val intent = question ?: return
+        isQuestionShown = true
+        context.startActivity(intent)
+    }
+
+    /** Stops a download or an install and hides the offer until the next check. */
     fun dismiss() {
         installing?.cancel()
+        abandonInstall()
         mutable.update { it.copy(isOffering = false, step = InstallStep.Offered) }
     }
 
-    internal fun onInstallEnded(failure: String?) = step(if (failure == null) InstallStep.Offered else InstallStep.Failed(failure))
+    internal fun onConfirmationNeeded(id: Int, intent: Intent) {
+        // Stopped by the person, or left over from before Meel was restarted.
+        if (id != session) return installer.abandon(id)
+        question = intent
+        isQuestionShown = false
+        step(InstallStep.Confirming)
+        // Android does not let an app in the background show it, so it waits for onReturn.
+        if (isInFront()) confirm()
+    }
+
+    internal fun onInstallEnded(id: Int, failure: String?) {
+        if (id != session) return
+        session = null
+        question = null
+        step(if (failure == null) InstallStep.Offered else InstallStep.Failed(failure))
+    }
+
+    private fun abandonInstall() {
+        session?.let(installer::abandon)
+        session = null
+        question = null
+    }
 
     private fun fail(reason: String) = step(InstallStep.Failed(reason))
 

@@ -17,18 +17,19 @@ class InstallReceiver : BroadcastReceiver() {
     @Inject lateinit var updater: Updater
 
     override fun onReceive(context: Context, intent: Intent) {
+        val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> confirm(context, intent)
-            PackageInstaller.STATUS_FAILURE_ABORTED -> updater.onInstallEnded(null)
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> confirm(session, intent)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> updater.onInstallEnded(session, null)
             else -> {
                 Log.w(TAG, "Install failed with status $status")
-                updater.onInstallEnded(failureText(status))
+                updater.onInstallEnded(session, failureText(status))
             }
         }
     }
 
-    private fun confirm(context: Context, intent: Intent) {
+    private fun confirm(session: Int, intent: Intent) {
         val question = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
         } else {
@@ -37,9 +38,9 @@ class InstallReceiver : BroadcastReceiver() {
         }
         if (question == null) {
             Log.w(TAG, "Android sent no confirmation screen")
-            updater.onInstallEnded("Android could not start the install.")
+            updater.onInstallEnded(session, "Android could not start the install.")
         } else {
-            context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            updater.onConfirmationNeeded(session, question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

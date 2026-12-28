@@ -44,13 +44,14 @@ internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
     val live by RecordingService.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         updater.checkOnOpen()
-        updater.onReturn()
+        // Installing closes Meel, so it never carries on by itself during a recording.
+        if (RecordingService.state.value == null) updater.onReturn()
         onPauseOrDispose {}
     }
     val release = state.release ?: return
     if (!state.isOffering || live != null) return
     val step = state.step
-    val isBusy = step is InstallStep.Downloading || step == InstallStep.Installing
+    val isBusy = step is InstallStep.Downloading || step == InstallStep.Installing || step == InstallStep.Confirming
     AlertDialog(
         // A tap beside the dialog must not throw a download away.
         onDismissRequest = { if (!isBusy) updater.dismiss() },
@@ -64,7 +65,9 @@ internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
             }
         },
         confirmButton = {
-            if (!isBusy) {
+            if (step == InstallStep.Confirming) {
+                TextButton(onClick = updater::confirm) { Text("Continue") }
+            } else if (!isBusy) {
                 TextButton(onClick = updater::install) { Text(if (step is InstallStep.Failed) "Try again" else "Update") }
             }
         },
@@ -73,8 +76,7 @@ internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
             TextButton(onClick = updater::dismiss) {
                 Text(
                     when (step) {
-                        is InstallStep.Downloading -> "Cancel"
-                        InstallStep.Installing -> "Close"
+                        is InstallStep.Downloading, InstallStep.Installing, InstallStep.Confirming -> "Cancel"
                         else -> "Later"
                     },
                 )
@@ -106,6 +108,7 @@ private fun StepStatus(step: InstallStep) {
         is InstallStep.Downloading -> "Downloading, ${(step.share * 100).toInt()}%"
         InstallStep.NeedsPermission -> "Allow installs from Meel, then come back."
         InstallStep.Installing -> "Installing. Meel closes when it is done."
+        InstallStep.Confirming -> "Android asks before it installs."
         is InstallStep.Failed -> step.reason
     }
     val color = if (step is InstallStep.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
