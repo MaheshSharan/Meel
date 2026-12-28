@@ -1,5 +1,6 @@
 package app.meel.core.data
 
+import app.meel.core.model.RunEvent
 import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.BestEffort
@@ -196,7 +197,10 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
         pieces.map { piece ->
             var newId = piece.activity.id
             while (newId == id || dao.get(newId) != null) newId++
-            save(piece.activity.copy(id = newId), piece.points)
+            // Time in the zones is counted again from this part's own readings. A pause holds none, and a reading lasts only a little.
+            val span = listOf(RunEvent(piece.activity.startedAtMillis, true, null), RunEvent(piece.activity.endedAtMillis, false, null))
+            val zones = HeartRate.zones(span, piece.heart, journal.maxHeartRate())
+            save(piece.activity.copy(id = newId, heartZones = zones), piece.points)
             save(newId, piece.laps)
             if (piece.heart.isNotEmpty()) {
                 // Readings hang on a session. One that counts as computed by every engine is never computed again.
