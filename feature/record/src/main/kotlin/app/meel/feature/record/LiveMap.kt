@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +54,8 @@ import app.meel.core.design.Panda
 import app.meel.core.design.PandaPose
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
+import app.meel.core.design.Stat
+import app.meel.core.design.StatRows
 import app.meel.core.design.Tag
 import app.meel.core.design.glow
 import app.meel.core.map.GrowingTrack
@@ -69,7 +72,10 @@ import kotlinx.coroutines.withContext
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val SIDE_WIDTH = 360.dp
+/** The top buttons and the status bar, which a tall sheet leaves free. */
+private val TOP_ROOM = 120.dp
 private const val DRAG_TO_OPEN = -24f
+private const val LARGE_TEXT = 1.3f
 private val WARNING = Color(0xFFF0A63C)
 
 /** The whole screen is the map, with the numbers that matter most in a sheet below. */
@@ -98,7 +104,12 @@ internal fun LiveMap(live: LiveRun, hasVoice: Boolean, actions: LiveActions) {
             TopControls(live, hasVoice, actions, Modifier.statusBarsPadding().padding(12.dp))
         }
         if (isWide) Sheet(live, actions, Modifier.align(Alignment.CenterEnd).width(side).fillMaxHeight().verticalScroll(rememberScrollState()))
-        else Sheet(live, actions, Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { sheetHeight = it.height })
+        else Sheet(
+            live, actions,
+            // With large text the sheet can need more than the screen has, and then scrolls under the top buttons.
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight - TOP_ROOM)
+                .onSizeChanged { sheetHeight = it.height }.verticalScroll(rememberScrollState()),
+        )
     }
 }
 
@@ -132,7 +143,7 @@ internal fun GpsChip(live: LiveRun, modifier: Modifier = Modifier) {
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(statusColor(live)))
-        Text(status(live), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(status(live), style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -230,6 +241,18 @@ internal fun Meelo(live: LiveRun, modifier: Modifier) {
 private fun SheetNumbers(live: LiveRun, modifier: Modifier) {
     val now = live.snapshot
     val style = MaterialTheme.typography.titleLarge
+    // Three side by side leave no room for large digits.
+    if (LocalDensity.current.fontScale > LARGE_TEXT) {
+        StatRows(
+            listOfNotNull(
+                Stat(Format.duration(now.movingMillis), "Time"),
+                Stat(Format.pace(now.movingMillis, now.distanceM, live.units), "Avg pace", Format.paceUnit(live.units)),
+                live.heart?.let { Stat("$it", "Heart rate", "bpm") },
+            ),
+            modifier,
+        )
+        return
+    }
     Row(modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Metric(Format.duration(now.movingMillis), "Time", Modifier.weight(1f), style = style)
         Line()

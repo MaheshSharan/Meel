@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -116,10 +119,14 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
         }, icon = R.drawable.ic_share_network, isEnabled = state != null, isBusy = isRendering)
     }) {
         state?.let {
-            Card(it, look, Modifier.clip(MaterialTheme.shapes.large).drawWithContent {
-                layer.record { this@drawWithContent.drawContent() }
-                drawLayer(layer)
-            })
+            // A picture has a fixed shape, so its lettering does not follow the text size of the phone.
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
+                Card(it, look, Modifier.clip(MaterialTheme.shapes.large).drawWithContent {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                })
+            }
         }
         Text("Look", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
         Choice(Look.entries.map { it to it.label }, look, { look = it }, Modifier.padding(bottom = 16.dp))

@@ -81,10 +81,10 @@ private fun Header(live: LiveRun, hasVoice: Boolean, actions: LiveActions) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(if (live.type == ActivityType.RUN) "Outdoor run" else "Outdoor walk", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            Text(if (live.type == ActivityType.RUN) "Outdoor run" else "Outdoor walk", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(statusColor(live)))
-                Text(status(live), Modifier.padding(start = 6.dp), colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                Text(status(live), Modifier.padding(start = 6.dp), colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
         }
         RoundIcon(R.drawable.ic_map_trifold, "Map", { actions.onStats(false) })
