@@ -401,8 +401,7 @@ class RecordingService : LifecycleService() {
         val live = state.value ?: return
         val now = run.engine?.snapshot(run.clock.at(tappedElapsed)) ?: return
         if (live.isPaused || live.isSaving) return
-        val last = live.laps.lastOrNull()
-        val lap = Lap((last?.number ?: 0) + 1, now.movingMillis, now.movingMillis - (last?.totalMillis ?: 0), now.distanceM)
+        val lap = Lap.after(live.laps.lastOrNull(), now.movingMillis, now.distanceM)
         mutableState.value = live.copy(laps = live.laps + lap)
         journal.append(current.id, lap)
         if (!isSpoken) return

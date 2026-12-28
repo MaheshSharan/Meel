@@ -63,7 +63,18 @@ data class BestEffort(val activityId: Long, val distanceM: Int, val movingMillis
 
 /** One press of the lap button. [totalMillis] is the clock at that moment, [lapMillis] the time since the lap before. */
 @Serializable
-data class Lap(val number: Int, val totalMillis: Long, val lapMillis: Long, val distanceM: Double)
+data class Lap(val number: Int, val totalMillis: Long, val lapMillis: Long, val distanceM: Double) {
+    companion object {
+        /**
+         * The lap after [last]. An automatic pause takes back the slow seconds before it, so the clock can read less than
+         * it did at the last press. That lap then took no time, and the next one counts from the same reading.
+         */
+        fun after(last: Lap?, movingMillis: Long, distanceM: Double): Lap {
+            val total = maxOf(movingMillis, last?.totalMillis ?: 0)
+            return Lap((last?.number ?: 0) + 1, total, total - (last?.totalMillis ?: 0), distanceM)
+        }
+    }
+}
 
 /** Start, pause, resume and finish of a run. [stepCounter] is steps since boot at that moment. */
 data class RunEvent(val atMillis: Long, val isRunning: Boolean, val stepCounter: Long?)
