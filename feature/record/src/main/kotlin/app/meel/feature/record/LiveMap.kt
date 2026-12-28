@@ -31,6 +31,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
 import app.meel.core.design.Tag
 import app.meel.core.design.glow
+import app.meel.core.map.GrowingTrack
 import app.meel.core.map.MapContent
 import app.meel.core.map.MeelMap
 import app.meel.core.map.distanceMarks
@@ -62,6 +64,8 @@ import app.meel.core.model.Format
 import app.meel.core.model.Position
 import app.meel.core.sensors.LiveRun
 import app.meel.core.tracking.RouteState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val SIDE_WIDTH = 360.dp
@@ -74,8 +78,12 @@ internal fun LiveMap(live: LiveRun, hasVoice: Boolean, actions: LiveActions) {
     val density = LocalDensity.current
     var sheetHeight by remember { mutableIntStateOf(0) }
     val points = live.snapshot.points
-    val content = remember(points.size, live.route, live.units) {
-        MapContent(points.map { Position(it.latitude, it.longitude) }, marks = distanceMarks(points, live.units), route = live.route)
+    val track = remember { GrowingTrack() }
+    // A long run has many thousand points, so they are not gone through on the main thread.
+    val content by produceState(MapContent(route = live.route), points.size, live.route, live.units) {
+        value = withContext(Dispatchers.Default) {
+            MapContent(track.positions(points), marks = distanceMarks(points, live.units), route = live.route)
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Lying on its side a phone has no room below the map.

@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import app.meel.core.model.Position
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.interpolate
@@ -43,6 +45,10 @@ import org.maplibre.geojson.Point
 private const val HEAT = "meel-heat"
 private const val ROUTE = "meel-route"
 private const val TRACK = "meel-track"
+
+/** The older part of a long track, which is sent to the map only when it grows by another [PART] points. */
+private const val DONE = "meel-track-done"
+private const val PART = 500
 private const val ENDS = "meel-ends"
 private const val MARKS = "meel-marks"
 private const val HERE = "meel-here"
@@ -64,7 +70,7 @@ internal class Ink(val line: Int, val edge: Int, val accent: Int, val pill: Int,
 /** Meel's own layers over any base map. */
 internal class MapLayers(private val style: Style, private val ink: Ink) {
     init {
-        listOf(HEAT, ROUTE, TRACK, ENDS, HERE, MARKS).forEach { style.addSource(GeoJsonSource(it)) }
+        listOf(HEAT, ROUTE, DONE, TRACK, ENDS, HERE, MARKS).forEach { style.addSource(GeoJsonSource(it)) }
         // The base map's names come after all its ground and roads. Lines go under them, so streets stay readable.
         // The night style has boundary lines between its road names and place names, so look for road names first.
         val names = (style.layers.firstOrNull { it is SymbolLayer && it.id.startsWith("highway_name") }
@@ -73,7 +79,9 @@ internal class MapLayers(private val style: Style, private val ink: Ink) {
             line(HEAT, HEAT, lineWidth(4f)).withProperties(lineColor(HEAT_COLOR), lineOpacity(0.38f)),
             line("$ROUTE-edge", ROUTE, width(EDGE)).withProperties(lineColor(ink.edge), lineOpacity(0.55f)),
             line(ROUTE, ROUTE, width(ROUTE_FILL)).withProperties(lineColor(ink.accent), lineDasharray(arrayOf(1.2f, 1.6f))),
+            line("$DONE-edge", DONE, width(EDGE)).withProperties(lineColor(ink.edge)),
             line("$TRACK-edge", TRACK, width(EDGE)).withProperties(lineColor(ink.edge)),
+            line(DONE, DONE, width(0f)).withProperties(lineColor(toColor(get(COLOR)))),
             line(TRACK, TRACK, width(0f)).withProperties(lineColor(toColor(get(COLOR)))),
         ).forEach { if (names != null) style.addLayerBelow(it, names) else style.addLayer(it) }
         style.addLayer(dot(ENDS, toColor(get(COLOR)), 5f, 3f))
@@ -86,13 +94,34 @@ internal class MapLayers(private val style: Style, private val ink: Ink) {
         )
     }
 
-    fun draw(content: MapContent) {
-        set(HEAT, content.heat.filter { it.size > 1 }.map { feature(it, null) })
-        set(ROUTE, listOfNotNull(content.route.takeIf { it.size > 1 }?.let { feature(it, null) }))
-        set(TRACK, trackParts(content.track, content.paces).map { (part, pace) -> feature(part, if (pace == null) ink.line else PaceColors[pace]) })
-        set(ENDS, ends(content))
+    /** What is on the map now, so only what changed is prepared and sent again. */
+    private var drawn: MapContent? = null
+
+    /**
+     * Prepares the shapes away from the main thread and then puts them on the map.
+     * [isCurrent] tells whether this map style is still the one on screen.
+     */
+    suspend fun draw(content: MapContent, isCurrent: () -> Boolean) {
+        val before = drawn
+        val changes = withContext(Dispatchers.Default) { changes(before, content) }
+        if (!isCurrent()) return
         content.marks.forEach { if (style.getImage(iconOf(it)) == null) style.addImage(iconOf(it), pill(it)) }
-        set(
+        changes.forEach { (source, features) -> set(source, features) }
+        drawn = content
+    }
+
+    /** The features of every source that differs between [before] and [content]. */
+    private fun changes(before: MapContent?, content: MapContent): Map<String, List<Feature>> = buildMap {
+        if (content.heat != before?.heat) put(HEAT, content.heat.filter { it.size > 1 }.map { feature(it, null) })
+        if (content.route != before?.route) put(ROUTE, listOfNotNull(content.route.takeIf { it.size > 1 }?.let { feature(it, null) }))
+        val done = donePoints(content)
+        if (before == null || done != donePoints(before) || content.track.firstOrNull() != before.track.firstOrNull()) {
+            put(DONE, if (done == 0) emptyList() else listOf(feature(content.track.subList(0, done + 1), ink.line)))
+        }
+        val tail = content.track.drop(done)
+        put(TRACK, trackParts(tail, content.paces).map { (part, pace) -> feature(part, if (pace == null) ink.line else PaceColors[pace]) })
+        put(ENDS, ends(content))
+        put(
             MARKS,
             content.marks.map { mark ->
                 Feature.fromGeometry(mark.position.toPoint()).apply {
@@ -102,6 +131,9 @@ internal class MapLayers(private val style: Style, private val ink: Ink) {
             },
         )
     }
+
+    /** A track coloured by pace does not grow, so it stays in one piece. */
+    private fun donePoints(content: MapContent) = if (content.paces.isEmpty()) sealedPoints(content.track.size) else 0
 
     fun place(here: Position?) = set(HERE, listOfNotNull(here?.let { Feature.fromGeometry(it.toPoint()) }))
 
@@ -161,6 +193,9 @@ internal class MapLayers(private val style: Style, private val ink: Ink) {
 private fun Position.toPoint() = Point.fromLngLat(longitude, latitude)
 
 private fun hex(color: Int) = "#%06X".format(color and 0xFFFFFF)
+
+/** Where the older part of a track of [size] points ends. Both parts share that point, so the line has no gap. */
+internal fun sealedPoints(size: Int, part: Int = PART) = if (size <= part) 0 else (size - 1) / part * part
 
 /** Cuts a track where its pace step changes. Neighbours share a point, so the line has no gaps. */
 internal fun trackParts(track: List<Position>, paces: List<Int>): List<Pair<List<Position>, Int?>> {

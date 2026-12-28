@@ -262,9 +262,11 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
 internal fun MoveCamera(scene: MapScene, content: MapContent, here: Position?, insets: Insets) {
     val edge = with(LocalDensity.current) { 40.dp.roundToPx() }
     LaunchedEffect(scene.layers, content) {
-        scene.layers?.draw(content)
+        val layers = scene.layers ?: return@LaunchedEffect
+        layers.draw(content) { scene.layers === layers }
+        if (here != null || scene.framed == content.framing) return@LaunchedEffect
         val spots = content.track + content.route + content.heat.flatten()
-        if (scene.layers != null && here == null && spots.size > 1 && scene.framed != content.framing) {
+        if (spots.size > 1) {
             scene.framed = content.framing
             scene.frame(spots, insets, edge)
         }
