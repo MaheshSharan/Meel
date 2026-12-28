@@ -48,6 +48,8 @@ data class Profile(
     /** Bluetooth address of the heart rate sensor. Null, the default, keeps Bluetooth unused. */
     val heartSensor: String? = null,
     val heartSensorName: String? = null,
+    /** Beats per minute. Heart rate zones are shares of it, and without it there are none. */
+    val maxHeartRate: Int? = null,
 )
 
 /** A place whose surroundings are cut from shared images and exported files. */

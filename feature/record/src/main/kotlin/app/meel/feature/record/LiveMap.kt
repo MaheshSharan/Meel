@@ -65,6 +65,7 @@ import app.meel.core.map.distanceMarks
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Position
+import app.meel.core.model.Profile
 import app.meel.core.sensors.LiveRun
 import app.meel.core.tracking.RouteState
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ private val WARNING = Color(0xFFF0A63C)
 
 /** The whole screen is the map, with the numbers that matter most in a sheet below. */
 @Composable
-internal fun LiveMap(live: LiveRun, hasVoice: Boolean, actions: LiveActions) {
+internal fun LiveMap(live: LiveRun, me: Profile, actions: LiveActions) {
     val density = LocalDensity.current
     var sheetHeight by remember { mutableIntStateOf(0) }
     val points = live.snapshot.points
@@ -101,11 +102,11 @@ internal fun LiveMap(live: LiveRun, hasVoice: Boolean, actions: LiveActions) {
                 topInset = 80.dp, bottomInset = if (isWide) 0.dp else with(density) { sheetHeight.toDp() },
             )
             Box(Modifier.fillMaxWidth().height(132.dp).background(Fades.veil))
-            TopControls(live, hasVoice, actions, Modifier.statusBarsPadding().padding(12.dp))
+            TopControls(live, me.hasVoice, actions, Modifier.statusBarsPadding().padding(12.dp))
         }
-        if (isWide) Sheet(live, actions, Modifier.align(Alignment.CenterEnd).width(side).fillMaxHeight().verticalScroll(rememberScrollState()))
+        if (isWide) Sheet(live, me.maxHeartRate, actions, Modifier.align(Alignment.CenterEnd).width(side).fillMaxHeight().verticalScroll(rememberScrollState()))
         else Sheet(
-            live, actions,
+            live, me.maxHeartRate, actions,
             // With large text the sheet can need more than the screen has, and then scrolls under the top buttons.
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = this@BoxWithConstraints.maxHeight - TOP_ROOM)
                 .onSizeChanged { sheetHeight = it.height }.verticalScroll(rememberScrollState()),
@@ -178,7 +179,7 @@ internal fun status(live: LiveRun): String {
 }
 
 @Composable
-private fun Sheet(live: LiveRun, actions: LiveActions, modifier: Modifier) {
+private fun Sheet(live: LiveRun, maxHeartRate: Int?, actions: LiveActions, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier.clip(SheetShape).background(colors.surfaceContainer).background(Fades.surface).border(1.dp, colors.outlineVariant, SheetShape)
@@ -192,7 +193,7 @@ private fun Sheet(live: LiveRun, actions: LiveActions, modifier: Modifier) {
             }
             Meelo(live, Modifier.width(112.dp))
         }
-        SheetNumbers(live, Modifier.padding(top = 14.dp))
+        SheetNumbers(live, maxHeartRate, Modifier.padding(top = 14.dp))
         Controls(live, actions, Modifier.padding(top = 16.dp))
     }
 }
@@ -238,7 +239,7 @@ internal fun Meelo(live: LiveRun, modifier: Modifier) {
 }
 
 @Composable
-private fun SheetNumbers(live: LiveRun, modifier: Modifier) {
+private fun SheetNumbers(live: LiveRun, maxHeartRate: Int?, modifier: Modifier) {
     val now = live.snapshot
     val style = MaterialTheme.typography.titleLarge
     // Three side by side leave no room for large digits.
@@ -259,7 +260,7 @@ private fun SheetNumbers(live: LiveRun, modifier: Modifier) {
         Metric(Format.pace(now.movingMillis, now.distanceM, live.units), "Avg pace", Modifier.weight(1f), Format.paceUnit(live.units), style)
         live.heart?.let {
             Line()
-            Metric("$it", "Heart rate", Modifier.weight(1f), "bpm", style)
+            Metric("$it", heartLabel(it, maxHeartRate), Modifier.weight(1f), "bpm", style)
         }
     }
 }

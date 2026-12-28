@@ -28,7 +28,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 
 /** The newest content this app writes and reads. Raise it when an older app would lose something by restoring. */
-private const val FORMAT_VERSION = 3
+private const val FORMAT_VERSION = 4
 
 /** The newest content that came as one document, in [BackupContent]. */
 private const val DOCUMENT_VERSION = 2

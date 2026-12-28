@@ -40,8 +40,8 @@ class OpenedBackupTest {
 
     @Test
     fun `a file from a newer app is refused, also when its shape changed`() {
-        assertThrows(NewerBackupException::class.java) { scan(head(version = 4)) }
-        assertThrows(NewerBackupException::class.java) { scan("""{"type":"something","version":4}""") }
+        assertThrows(NewerBackupException::class.java) { scan(head(version = 5)) }
+        assertThrows(NewerBackupException::class.java) { scan("""{"type":"something","version":5}""") }
         val document = packed("""{"version":3,"profile":{"createdAtMillis":1,"name":"A"},"zones":[],"activities":[],"stepHours":[]}""")
         assertThrows(NewerBackupException::class.java) { recordsOfDocument(document.inputStream()) }
     }

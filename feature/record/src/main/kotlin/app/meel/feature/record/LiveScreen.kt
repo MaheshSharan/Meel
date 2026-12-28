@@ -90,7 +90,7 @@ private fun Live(live: LiveRun, me: Profile, onVoice: () -> Unit, onMinimize: ()
     BackHandler(isStats) { isStats = false }
     // The lock takes every touch, so a screen reader must not reach the buttons under it either.
     Box(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier) {
-        if (isStats) LiveStats(live, me, actions) else LiveMap(live, me.hasVoice, actions)
+        if (isStats) LiveStats(live, me, actions) else LiveMap(live, me, actions)
     }
     if (isDiscarding) {
         ConfirmDialog("Discard this activity?", "Its time, laps, distance and route will be deleted.", "Discard", { RecordingService.discard(context) }, { isDiscarding = false })

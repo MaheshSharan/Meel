@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,11 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.ButtonKind
+import app.meel.core.design.Field
 import app.meel.core.design.ListRow
 import app.meel.core.design.MeelButton
 import app.meel.core.design.MeelCard
@@ -35,6 +39,7 @@ import app.meel.core.design.R
 import app.meel.core.design.SectionTitle
 import app.meel.core.design.rememberPermission
 import app.meel.core.model.Format
+import app.meel.core.model.MAX_HEART_RANGE
 import app.meel.core.sensors.HeartRateSensor
 import app.meel.core.sensors.NearbySensor
 
@@ -45,6 +50,7 @@ internal fun HeartPage(onBack: () -> Unit, model: HeartViewModel = hiltViewModel
     val chosen by model.chosen.collectAsStateWithLifecycle()
     val pulse by model.pulse.collectAsStateWithLifecycle()
     val search by model.search.collectAsStateWithLifecycle()
+    val me by model.profile.collectAsStateWithLifecycle()
     var isOn by remember { mutableStateOf(model.isOn) }
     val permission = rememberPermission(HeartRateSensor.permissions) { if (it && model.isOn) model.find() }
     LifecycleResumeEffect(Unit) {
@@ -53,6 +59,7 @@ internal fun HeartPage(onBack: () -> Unit, model: HeartViewModel = hiltViewModel
     }
     Page("Heart rate sensor", onBack = onBack) {
         Note("Chest straps and watches that share their pulse over Bluetooth. Meel shows it live and keeps it with your run.")
+        me?.let { MaxHeartCard(it.maxHeartRate) { bpm -> model.setMaxHeartRate(bpm) } }
         if (!model.exists) {
             Note("This phone has no Bluetooth for sensors.", Modifier.padding(top = 16.dp))
             return@Page
@@ -65,6 +72,23 @@ internal fun HeartPage(onBack: () -> Unit, model: HeartViewModel = hiltViewModel
         } else {
             Finder(search, { if (permission.isGranted) model.find() else permission.ask() }, model::choose)
         }
+    }
+}
+
+/** Without a maximum there are no zones, so it is asked for here and never guessed. */
+@Composable
+private fun MaxHeartCard(saved: Int?, onSave: (Int?) -> Unit) {
+    val field = rememberTextFieldState(saved?.toString().orEmpty())
+    val text = field.text.toString().trim()
+    val bpm = text.toIntOrNull()?.takeIf { it in MAX_HEART_RANGE }
+    MeelCard(Modifier.padding(top = 16.dp)) {
+        CardTitle("Heart rate zones", Modifier.padding(bottom = 12.dp))
+        Field(
+            field, "Maximum heart rate, bpm", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
+            hint = "220 minus your age is a rough guess. Leave empty for no zones.",
+            error = "Between ${MAX_HEART_RANGE.first} and ${MAX_HEART_RANGE.last}".takeIf { text.isNotEmpty() && bpm == null },
+        )
+        MeelButton("Save", { onSave(bpm) }, Modifier.padding(top = 4.dp), ButtonKind.SECONDARY, isEnabled = (text.isEmpty() || bpm != null) && bpm != saved)
     }
 }
 

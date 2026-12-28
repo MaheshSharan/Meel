@@ -61,7 +61,7 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
         if (holdsLess) return AddResult.ALREADY_HERE
         val merged = activity.copy(
             type = old.type, title = old.title, note = old.note, effort = old.effort, zoneId = old.zoneId, steps = old.steps,
-            averageHeart = old.averageHeart, maxHeart = old.maxHeart,
+            averageHeart = old.averageHeart, maxHeart = old.maxHeart, heartZones = old.heartZones,
         ).keepingEntered(old)
         save(merged, points)
         return AddResult.UPDATED
@@ -107,7 +107,8 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
         val events = journal.events(sessionId).map { it.event }
         val run = Analysis.finish(type, journal.hasAutoPause(sessionId) == true, events, journal.fixes(sessionId).map { it.fix })
         val hasRoute = run.snapshot.points.size > 1
-        val heart = HeartRate.during(events, heart(sessionId))
+        val readings = heart(sessionId)
+        val heart = HeartRate.during(events, readings)
         // Terrain heights fetched before stay, and need no network a second time.
         val terrain = if (hasRoute && old?.climbSource == ClimbSource.TERRAIN) points(sessionId) else emptyList()
         val points = if (terrain.isEmpty()) run.snapshot.points else run.snapshot.points.withHeightsOf(terrain)
@@ -132,6 +133,8 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
             hasRoute = hasRoute,
             averageHeart = HeartRate.average(heart),
             maxHeart = heart.maxOfOrNull { it.bpm },
+            // Without the readings, as after a restore, what was counted before stays.
+            heartZones = HeartRate.zones(events, readings, journal.maxHeartRate()) ?: old?.heartZones,
         ).let { if (old == null) it else it.keepingEntered(old) }
         if (!hasRoute) {
             dao.deleteStream(sessionId)
@@ -140,6 +143,16 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
         save(activity, points)
         journal.finish(sessionId, Analysis.VERSION)
         sessionId
+    }
+
+    /** Counts the zones again after the maximum heart rate changed, wherever the readings are still on this phone. */
+    suspend fun refreshHeartZones() = withContext(Dispatchers.Default) {
+        val max = journal.maxHeartRate()
+        dao.all().first().map { it.activity }.filter { it.averageHeart != null }.forEach { activity ->
+            val zones = HeartRate.zones(journal.events(activity.id).map { it.event }, heart(activity.id), max) ?: return@forEach
+            // Read again, because the person may have edited it meanwhile.
+            dao.observe(activity.id).first()?.activity?.let { dao.save(ActivityEntity(it.copy(heartZones = zones))) }
+        }
     }
 
     /** Computes recordings from an older engine again. What the person wrote or typed stays. */

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
+import app.meel.core.data.ActivityRepository
 import app.meel.core.sensors.HeartRateSensor
 import app.meel.core.sensors.NearbySensor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,11 +30,23 @@ data class Search(val isRunning: Boolean = false, val found: List<NearbySensor> 
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class HeartViewModel @Inject constructor(private val account: Account, private val sensor: HeartRateSensor) : ViewModel() {
+class HeartViewModel @Inject constructor(
+    private val account: Account,
+    private val sensor: HeartRateSensor,
+    private val activities: ActivityRepository,
+) : ViewModel() {
     val exists = sensor.exists
     val isOn get() = sensor.isOn
     val search = MutableStateFlow(Search())
     private var scan: Job? = null
+
+    /** Null until it is read. */
+    val profile = account.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setMaxHeartRate(bpm: Int?) = viewModelScope.launch {
+        account.update { it.copy(maxHeartRate = bpm) }
+        activities.refreshHeartZones()
+    }
 
     /** The chosen sensor, or null. */
     val chosen = account.profile.map { me -> me?.heartSensor?.let { NearbySensor(it, me.heartSensorName ?: "Heart rate sensor") } }

@@ -17,6 +17,7 @@ import app.meel.core.design.R
 import app.meel.core.design.Stat
 import app.meel.core.design.StatGroup
 import app.meel.core.model.Format
+import app.meel.core.model.HeartZone
 import app.meel.core.model.Profile
 import app.meel.core.sensors.LiveRun
 
@@ -49,8 +50,11 @@ private fun effort(live: LiveRun, me: Profile): List<Stat> = buildList {
     val now = live.snapshot
     add(Stat(Format.climb(now.climbM, live.units), "Climb, estimate", Format.climbUnit(live.units)))
     me.weightKg?.let { add(Stat(Format.count(Format.calories(live.type, it, now.distanceM)), "Energy, estimate", "kcal")) }
-    if (me.heartSensor != null) add(Stat(live.heart?.toString() ?: Format.EMPTY, "Heart rate", "bpm"))
+    if (me.heartSensor != null) add(Stat(live.heart?.toString() ?: Format.EMPTY, heartLabel(live.heart, me.maxHeartRate), "bpm"))
 }
+
+/** Names the zone the pulse is in, once a maximum heart rate is set. */
+internal fun heartLabel(bpm: Int?, maxHeartRate: Int?): String = bpm?.let { HeartZone.of(it, maxHeartRate) }?.let { "Zone ${it.number}" } ?: "Heart rate"
 
 /** The kilometre or mile being covered right now. */
 @Composable

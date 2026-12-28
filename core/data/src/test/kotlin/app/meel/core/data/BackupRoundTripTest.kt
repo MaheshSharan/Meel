@@ -7,6 +7,7 @@ import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Fix
 import app.meel.core.model.HeartSample
+import app.meel.core.model.HeartZones
 import app.meel.core.model.Lap
 import app.meel.core.model.Plan
 import app.meel.core.model.PrivacyZone
@@ -38,6 +39,7 @@ class BackupRoundTripTest {
     private val activity = Activity(
         id = midnight, type = ActivityType.RUN, title = "Loop", note = "Windy", effort = 6, endedAtMillis = midnight + 60_000,
         zoneId = "Asia/Kolkata", distanceM = 200.0, movingMillis = 55_000, hasRoute = true, hasEnteredMeasures = true,
+        heartZones = HeartZones(listOf(1_000, 2_000, 0, 0, 3_000)),
     )
     private val points = listOf(
         TrackPoint(midnight, 12.0, 77.0, 900f, 0.0, 0, 0f),

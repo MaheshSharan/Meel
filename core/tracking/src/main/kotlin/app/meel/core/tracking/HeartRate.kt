@@ -1,11 +1,32 @@
 package app.meel.core.tracking
 
 import app.meel.core.model.HeartSample
+import app.meel.core.model.HeartZone
+import app.meel.core.model.HeartZones
 import app.meel.core.model.RunEvent
 import kotlin.math.roundToInt
 
 object HeartRate {
     private val POSSIBLE = 25..250
+
+    /** A reading counts until the next one, but no longer than this after a sensor went quiet. */
+    private const val MOST_HELD_MILLIS = 5_000L
+
+    /** Time in each zone while the run was going. Null without a maximum or without readings. */
+    fun zones(events: List<RunEvent>, samples: List<HeartSample>, maxHeartRate: Int?): HeartZones? {
+        if (maxHeartRate == null) return null
+        val millis = LongArray(HeartZone.entries.size)
+        var readings = 0
+        events.zipWithNext().filter { (from, to) -> from.isRunning && !to.isRunning }.forEach { (from, to) ->
+            val stretch = samples.filter { it.atMillis in from.atMillis..to.atMillis }
+            readings += stretch.size
+            stretch.forEachIndexed { i, sample ->
+                val until = minOf(stretch.getOrNull(i + 1)?.atMillis ?: to.atMillis, sample.atMillis + MOST_HELD_MILLIS)
+                HeartZone.of(sample.bpm, maxHeartRate)?.let { millis[it.ordinal] += until - sample.atMillis }
+            }
+        }
+        return HeartZones(millis.toList()).takeIf { readings > 0 }
+    }
 
     /** Reads the Bluetooth Heart Rate Measurement value. Null when it is broken or the strap has no skin contact. */
     fun parse(value: ByteArray): Int? {

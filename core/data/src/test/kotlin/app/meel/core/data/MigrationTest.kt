@@ -80,6 +80,12 @@ class MigrationTest {
     }
 
     @Test
+    fun `from version 7`() = migrated(7) { db ->
+        assertNull(db.profile().get()!!.profile.maxHeartRate)
+        assertNull(db.activities().observe(ID).first()!!.activity.heartZones)
+    }
+
+    @Test
     fun `an update marks what computing again must keep`() {
         fun session(id: Int, engine: Int, plan: String, isFinished: Int) =
             "INSERT INTO live_session (id, type, isFinished, engineVersion, plan) VALUES ($id, 'RUN', $isFinished, $engine, $plan)"
@@ -173,14 +179,19 @@ class MigrationTest {
                 "hasAppLock, units, stepGoal, weeklyGoalM, theme, hasVoice, hasAutoPause, keepsScreenOn$added) " +
                 "VALUES (1, 'Asha', '', 1, 1, 0, 0, 0, 'METRIC', 8000, 20000, 'SYSTEM', 1, 1, 1$values)",
         )
+        if (version >= 7) {
+            db.execSQL("UPDATE profile SET hasAutoPause = 1")
+        }
         db.execSQL("INSERT INTO privacy_zone VALUES (2, 'Home', 12.0, 77.0, 200)")
+        val (entered, enteredValue) = if (version >= 7) ", hasEnteredMeasures" to ", 0" else "" to ""
         db.execSQL(
-            "INSERT INTO activity (id, type, title, note, endedAtMillis, zoneId, distanceM, movingMillis, climbSource, hasRoute) " +
-                "VALUES ($ID, 'RUN', 'Morning', '', 9000, 'UTC', 1000, 600, 'GPS', 1)",
+            "INSERT INTO activity (id, type, title, note, endedAtMillis, zoneId, distanceM, movingMillis, climbSource, hasRoute$entered) " +
+                "VALUES ($ID, 'RUN', 'Morning', '', 9000, 'UTC', 1000, 600, 'GPS', 1$enteredValue)",
         )
         db.execSQL("INSERT INTO activity_stream VALUES ($ID, x'0102')")
         val (engine, engineValue) = if (version >= 2) ", engineVersion" to ", 2" else "" to ""
-        db.execSQL("INSERT INTO live_session (id, type, isFinished$engine) VALUES ($ID, 'RUN', 0$engineValue)")
+        val (auto, autoValue) = if (version >= 7) ", hasAutoPause" to ", 0" else "" to ""
+        db.execSQL("INSERT INTO live_session (id, type, isFinished$engine$auto) VALUES ($ID, 'RUN', 0$engineValue$autoValue)")
         db.execSQL("INSERT INTO step_hour VALUES (3600000, 500)")
         if (version < 3) {
             db.execSQL("UPDATE live_session SET targetM = 5000")

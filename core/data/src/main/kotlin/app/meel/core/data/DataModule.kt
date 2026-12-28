@@ -85,8 +85,17 @@ private object EnteredMeasuresAndAutoPause : Migration(6, 7) {
     }
 }
 
+private object HeartZonesColumns : Migration(7, 8) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE profile ADD COLUMN maxHeartRate INTEGER")
+        connection.execSQL("ALTER TABLE activity ADD COLUMN heartZones TEXT")
+    }
+}
+
 /** Every step from the first version to the current one. */
-internal val MIGRATIONS = arrayOf(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause)
+internal val MIGRATIONS = arrayOf(
+    LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause, HeartZonesColumns,
+)
 
 @Module
 @InstallIn(SingletonComponent::class)

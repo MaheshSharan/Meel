@@ -1,5 +1,6 @@
 package app.meel.core.data
 
+import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Embedded
@@ -33,8 +34,9 @@ import kotlinx.coroutines.flow.Flow
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
         HeartSampleEntity::class, SavedRouteEntity::class,
     ],
-    version = 7,
+    version = 8,
 )
+@ColumnTypeConverters(HeartZonesColumn::class)
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
     abstract fun activities(): ActivityDao
@@ -229,6 +231,9 @@ internal interface JournalDao {
 
     @Query("SELECT * FROM live_session WHERE NOT isFinished ORDER BY id DESC LIMIT 1")
     suspend fun unfinished(): LiveSessionEntity?
+
+    @Query("SELECT maxHeartRate FROM profile LIMIT 1")
+    suspend fun maxHeartRate(): Int?
 
     @Query("SELECT hasAutoPause FROM live_session WHERE id = :id")
     suspend fun hasAutoPause(id: Long): Boolean?
