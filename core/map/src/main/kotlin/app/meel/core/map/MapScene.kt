@@ -1,5 +1,7 @@
 package app.meel.core.map
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -12,11 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.toArgb
@@ -52,7 +56,7 @@ internal data class Insets(val top: Int, val bottom: Int)
 
 /** One map on the screen: its view, what is loaded and whether it follows the person. */
 @Stable
-internal class MapScene(val view: MapView) {
+internal class MapScene(val view: MapView) : RememberObserver {
     var map by mutableStateOf<MapLibreMap?>(null)
     var layers by mutableStateOf<MapLayers?>(null)
     var google by mutableStateOf<GoogleTiles.Session?>(null)
@@ -85,6 +89,19 @@ internal class MapScene(val view: MapView) {
     var stops by mutableIntStateOf(0)
     var hasFramed = false
 
+    override fun onRemembered() = Unit
+
+    // Also when the screen is dropped before it was ever shown, where no effect runs to clean up.
+    override fun onForgotten() = view.onDestroy()
+
+    override fun onAbandoned() = view.onDestroy()
+
+    /** What is needed to show the same part of the map again. */
+    fun camera(): DoubleArray? = map?.cameraPosition?.let { camera ->
+        val target = camera.target ?: return null
+        doubleArrayOf(target.latitude, target.longitude, camera.zoom, if (isFollowing) 1.0 else 0.0, if (hasFramed) 1.0 else 0.0)
+    }
+
     fun frame(spots: List<Position>, insets: Insets, edge: Int) {
         val map = map ?: return
         val bounds = LatLngBounds.Builder().apply { spots.forEach { include(LatLng(it.latitude, it.longitude)) } }.build()
@@ -108,7 +125,10 @@ internal class MapScene(val view: MapView) {
 @Composable
 internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScene {
     val context = LocalContext.current
+    // Kept while the screen is rebuilt, for example when the phone is turned or the app comes back after being closed.
+    var saved by rememberSaveable { mutableStateOf<DoubleArray?>(null) }
     val scene = remember {
+        val kept = saved
         MapLibre.getInstance(context)
         val options = MapLibreMapOptions.createFromAttributes(context)
             .textureMode(!isInteractive)
@@ -116,14 +136,23 @@ internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScen
             .compassEnabled(false)
             .attributionGravity(Gravity.BOTTOM or Gravity.START)
             .attributionTintColor(Color.GRAY)
-            .camera(CameraPosition.Builder().target(LatLng(22.0, 79.0)).zoom(if (isEmpty) 3.0 else 15.5).build())
+            .camera(
+                CameraPosition.Builder().target(LatLng(kept?.get(0) ?: 22.0, kept?.get(1) ?: 79.0))
+                    .zoom(kept?.get(2) ?: if (isEmpty) 3.0 else 15.5).build(),
+            )
         val network = context.getSystemService(ConnectivityManager::class.java)
         MapScene(
             MapView(context, options).apply {
                 onCreate(null)
                 setMaximumFps(30) // smooth enough for a map, and much easier on the battery during a run
             },
-        ).apply { isOnline = network.getNetworkCapabilities(network.activeNetwork)?.reachesInternet() == true }
+        ).apply {
+            isOnline = network.getNetworkCapabilities(network.activeNetwork)?.reachesInternet() == true
+            if (kept != null) {
+                isFollowing = kept[3] == 1.0
+                hasFramed = kept[4] == 1.0
+            }
+        }
     }
     DisposableEffect(scene) {
         val listener = MapView.OnDidFailLoadingMapListener { message ->
@@ -138,7 +167,10 @@ internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScen
             map.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) scene.isFollowing = false
             }
-            map.addOnCameraIdleListener { scene.stops++ }
+            map.addOnCameraIdleListener {
+                scene.stops++
+                saved = scene.camera()
+            }
             scene.map = map
         }
         onDispose { scene.view.removeOnDidFailLoadingMapListener(listener) }
@@ -296,11 +328,22 @@ private fun ForwardLifecycle(view: MapView) {
             }
         }
         lifecycle.addObserver(observer)
+        val memory = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) view.onLowMemory()
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Still sent by older Android versions")
+            override fun onLowMemory() = view.onLowMemory()
+        }
+        view.context.registerComponentCallbacks(memory)
         onDispose {
+            view.context.unregisterComponentCallbacks(memory)
             lifecycle.removeObserver(observer)
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onPause()
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) view.onStop()
-            view.onDestroy()
         }
     }
 }
