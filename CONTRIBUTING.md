@@ -41,6 +41,16 @@ Dependencies point one way: app, feature, core. Features never depend on each ot
 
 Contributions are accepted under the project's [license](LICENSE), including its [additional permission](LICENSE-EXCEPTION.md).
 
+## Dependencies
+
+Gradle checks every dependency against `gradle/verification-metadata.xml` and stops on one that is missing or differs. After adding or updating one, regenerate the file and review the diff:
+
+```
+./gradlew --no-configuration-cache --write-verification-metadata sha256 test lintDebug assembleDebug assembleRelease bundleRelease
+```
+
+This records only the build tools of the computer it runs on. CI runs on Linux, so after updating the Android Gradle plugin, also set the `aapt2-*-linux.jar` entry to the checksum Google publishes next to the file (the same address with `.sha256` added).
+
 ## Release
 
 For maintainers. Versions are `x.y.z`: patch for fixes, minor for features, major for breaking changes. `meel.version` in `gradle.properties` is the only place it is written.
@@ -49,6 +59,6 @@ For maintainers. Versions are `x.y.z`: patch for fixes, minor for features, majo
 2. Commit to `main`. CI fails when the version has no notes.
 3. `git tag -a vx.y.z -m "Meel x.y.z"`, then `git push origin vx.y.z`.
 
-The tag builds a signed APK and AAB and publishes them with the changelog notes, the R8 mapping and checksums. It needs two secrets, set once with `scripts/set-release-secrets.ps1`.
+The tag builds a signed APK and AAB and publishes them with the changelog notes, the R8 mapping and checksums. It needs two secrets, set once with `scripts/set-release-secrets.ps1`. The build job has neither; a second job signs, and only that one can write to the repository.
 
 A local build is `./gradlew assembleRelease bundleRelease`, signed when `keystore.properties` exists (`file`, `alias`, `password`).
