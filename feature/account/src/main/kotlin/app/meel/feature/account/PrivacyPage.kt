@@ -35,8 +35,12 @@ fun PrivacyPage(onBack: () -> Unit, onLicenses: (() -> Unit)? = null) {
             "Maps come from OpenFreeMap, building shapes from Source Cooperative, satellite pictures from EOX and ground heights from Mapterhorn. " +
                 "Their servers see which area is asked for and your internet address, never your name or your account. " +
                 "A map that follows you asks for the area you are in, and opening an activity can ask for the heights along its route.\n\n" +
-                "Your position comes from Google Play services. If Google Location Accuracy is on in Android settings, Google may receive your location " +
-                "and details of nearby networks. Steps while Meel is closed are counted by Google Play services on this phone.\n\n" +
+                if (build.hasPlayServices) {
+                    "Your position comes from Google Play services. If Google Location Accuracy is on in Android settings, Google may receive your location " +
+                        "and details of nearby networks. Steps while Meel is closed are counted by Google Play services on this phone.\n\n"
+                } else {
+                    "Your position comes from the phone's own GPS. Steps are read from the phone's step counter and, if you allow it, from Health Connect.\n\n"
+                } +
                 "If you add an ArcGIS key, satellite pictures come from Esri, which sees the key and the area you look at.\n\n" +
                 "If you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.\n\n" +
                 (if (build.hasGoogle) "If you sign in with Google, Google learns that you use Meel.\n\n" else "") +

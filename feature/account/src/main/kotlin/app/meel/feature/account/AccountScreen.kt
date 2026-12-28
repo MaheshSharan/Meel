@@ -69,7 +69,7 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
         }
     }
     if (isLeaving) {
-        ConfirmDialog("Log out?", "Your data stays on this phone. You need your password or Google to get back in.", "Log out", { model.logOut() }, { isLeaving = false }, isDanger = false)
+        ConfirmDialog("Log out?", "Your data stays on this phone. You need your password${if (model.hasGoogle) " or Google" else ""} to get back in.", "Log out", { model.logOut() }, { isLeaving = false }, isDanger = false)
     }
     if (isDeleting) {
         ConfirmDialog(

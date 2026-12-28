@@ -10,20 +10,15 @@ import android.util.Log
 import androidx.core.location.LocationListenerCompat
 import app.meel.core.model.Fix
 import app.meel.core.tracking.RunClock
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 
 private const val TAG = "LocationSource"
 private const val INTERVAL_MILLIS = 1_000L
@@ -40,37 +35,24 @@ fun gpsExpiresIn(fixElapsedNanos: Long, nowElapsedMillis: Long): Long = fixElaps
 internal fun recordingInterval(pausedForMillis: Long?): Long =
     if (pausedForMillis != null && pausedForMillis >= LONG_PAUSE_MILLIS) RESTING_INTERVAL_MILLIS else INTERVAL_MILLIS
 
-/** Precise positions, one per second unless asked for fewer, from Google Play services or, on phones without it, straight from the GPS chip. */
+/** Precise positions, one per second unless asked for fewer, from Google Play services or, without them, straight from the GPS chip. */
 @SuppressLint("MissingPermission") // the recording service starts only after precise location is granted
-class LocationSource @Inject constructor(@ApplicationContext private val context: Context) {
-    private val client by lazy { LocationServices.getFusedLocationProviderClient(context) }
+class LocationSource @Inject constructor(@ApplicationContext private val context: Context, service: Optional<ServiceLocation>) {
+    private val service = service.getOrNull()
     private val manager = context.getSystemService(LocationManager::class.java)
-
-    private val hasPlayServices
-        get() = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
 
     val positions: Flow<Location> get() = positions(INTERVAL_MILLIS)
 
     fun positions(intervalMillis: Long): Flow<Location> = callbackFlow {
-        val callback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) = result.locations.forEach { trySend(it) }
-        }
         val listener = LocationListenerCompat { trySend(it) }
-        val usesPlayServices = hasPlayServices
-        if (usesPlayServices) {
-            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMillis)
-                .setMinUpdateIntervalMillis(intervalMillis)
-                .build()
-            client.requestLocationUpdates(request, callback, Looper.getMainLooper()).addOnFailureListener {
-                Log.w(TAG, "Play services gave no location, using GPS directly", it)
-                // It can fail after the last listener has gone. Starting GPS then would never be stopped.
-                if (!isClosedForSend) listen(listener, intervalMillis)
-            }
-        } else {
-            listen(listener, intervalMillis)
+        val stopService = service?.takeIf { it.isAvailable }?.request(intervalMillis, { trySend(it) }) {
+            Log.w(TAG, "Play services gave no location, using GPS directly", it)
+            // It can fail after the last listener has gone. Starting GPS then would never be stopped.
+            if (!isClosedForSend) listen(listener, intervalMillis)
         }
+        if (stopService == null) listen(listener, intervalMillis)
         awaitClose {
-            if (usesPlayServices) client.removeLocationUpdates(callback)
+            stopService?.invoke()
             manager.removeUpdates(listener)
         }
     }.buffer(Channel.UNLIMITED)

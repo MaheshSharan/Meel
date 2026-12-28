@@ -35,7 +35,7 @@ jobs:
         with:
           # A release is built from the sources, not from what an earlier run left behind.
           cache-disabled: true
-      - run: ./gradlew test lintDebug assembleRelease bundlePlayRelease
+      - run: ./gradlew test lintDebug lintGithubDebug assembleRelease bundlePlayRelease
       - name: Collect what is to be signed
         run: |
           # The APK on GitHub updates itself. The bundle is for Google Play, which does that there.

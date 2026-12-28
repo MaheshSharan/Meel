@@ -53,7 +53,7 @@ private fun PasswordCard(model: AccountViewModel, hasPassword: Boolean, onDone: 
     if (hasPassword) {
         Field(old, "Current password", isPassword = true)
     } else {
-        Note("You confirm with your fingerprint or Google first.", Modifier.padding(bottom = 12.dp))
+        Note("You confirm with your fingerprint${if (model.hasGoogle) " or Google" else ""} first.", Modifier.padding(bottom = 12.dp))
     }
     Field(new, "New password", hint = "At least $SHORTEST_PASSWORD characters", isPassword = true)
     Problem(message)

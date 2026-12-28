@@ -1,7 +1,13 @@
 package app.meel.feature.account
 
 /** Something the app ships that someone else made. [texts] are the notices that have to travel with it. */
-internal class Component(val name: String, val license: String, val texts: List<Int> = emptyList())
+internal class Component(
+    val name: String,
+    val license: String,
+    val texts: List<Int> = emptyList(),
+    /** Left out of builds without Google's libraries. */
+    val isGoogles: Boolean = false,
+)
 
 /** Checked against the release dependency graph. Update it when a dependency changes. */
 internal val components = listOf(
@@ -25,5 +31,5 @@ internal val components = listOf(
     ),
     Component("Building footprints", "Google Open Buildings and Microsoft, combined by VIDA. Open Database License (ODbL) 1.0"),
     Component("Esri World Imagery", "Optional, with your own key. Proprietary service under Esri's terms. Powered by Esri"),
-    Component("Google Play services and Google ID", "Not open source. Android Software Development Kit License: developer.android.com/studio/terms"),
+    Component("Google Play services and Google ID", "Not open source. Android Software Development Kit License: developer.android.com/studio/terms", isGoogles = true),
 )

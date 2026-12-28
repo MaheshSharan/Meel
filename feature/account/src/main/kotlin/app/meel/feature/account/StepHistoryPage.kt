@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.MeelButton
 import app.meel.core.design.MeelCard
@@ -25,8 +26,10 @@ internal fun StepHistoryPage(model: AccountViewModel, onBack: () -> Unit) {
     val isAllowed by model.readsHealthConnect.collectAsStateWithLifecycle()
     val ask = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { model.importSteps() }
     LaunchedEffect(Unit) { model.checkHealthConnect() }
+    val googlesLog = "Google's log".takeIf { hiltViewModel<BuildViewModel>().hasPlayServices }
+    val counters = listOfNotNull("the step sensor", googlesLog).joinToString()
     Page("Step history", onBack = onBack) {
-        Note("Meel uses every counter it can read on this phone and shows the highest number for each day: the step sensor, Google's log and Health Connect.")
+        Note("Meel uses every counter it can read on this phone and shows the highest number for each day: $counters and Health Connect.")
         MeelCard(Modifier.padding(top = 16.dp)) {
             CardTitle("Health Connect")
             if (!model.hasHealthConnect) {

@@ -33,6 +33,8 @@ android {
         }
         // Google Play does the updating.
         create("play") { dimension = "store" }
+        // F-Droid and others that take free software only: no Google libraries, and they do the updating.
+        create("foss") { dimension = "store" }
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
@@ -47,6 +49,8 @@ android {
 
 dependencies {
     "githubImplementation"(project(":core:selfupdate"))
+    "githubImplementation"(project(":core:playservices"))
+    "playImplementation"(project(":core:playservices"))
     // Without a client id there is nothing to sign in to, so its libraries stay out too.
     if (!providers.gradleProperty("meel.googleClientId").orNull.isNullOrEmpty()) {
         "githubImplementation"(project(":core:googlesignin"))

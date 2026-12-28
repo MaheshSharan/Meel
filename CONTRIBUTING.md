@@ -7,7 +7,7 @@ Bug reports, ideas and pull requests are welcome. For anything large, open an is
 Needs JDK 21 and Android SDK 37.2.
 
 ```
-./gradlew test lintDebug assembleDebug
+./gradlew test lintDebug lintGithubDebug assembleDebug
 ./gradlew installGithubDebug
 ```
 
@@ -17,6 +17,7 @@ The app is built once for each place it is handed out. `assembleDebug` and `asse
 |---|---|---|
 | `github` | the APK on GitHub, the default | updates itself (`core/selfupdate`) |
 | `play` | Google Play | no updater and no permission to install apps |
+| `foss` | F-Droid | no Google libraries (GPS and step counter straight from Android, no Google sign-in) and no updater |
 
 CI also runs `./gradlew assembleRelease`, so a change that breaks only the R8-shrunk build shows up before a tag.
 
@@ -38,6 +39,7 @@ Google sign-in and its libraries are left out until `meel.googleClientId` holds 
 | `core/update` | what the screens know about updates |
 | `core/selfupdate` | finding, downloading and installing releases |
 | `core/googlesignin` | Google sign-in, only in builds with a client id |
+| `core/playservices` | fused location and the step log of Google Play services |
 | `build-logic` | shared Gradle setup |
 
 Dependencies point one way: app, feature, core. Features never depend on each other.
@@ -58,7 +60,7 @@ Contributions are accepted under the project's [license](LICENSE), including its
 Gradle checks every dependency against `gradle/verification-metadata.xml` and stops on one that is missing or differs. After adding or updating one, regenerate the file and review the diff:
 
 ```
-./gradlew --no-configuration-cache --write-verification-metadata sha256 test lintDebug assembleDebug assembleRelease bundlePlayRelease
+./gradlew --no-configuration-cache --write-verification-metadata sha256 test lintDebug lintGithubDebug assembleDebug assembleRelease bundlePlayRelease
 ```
 
 This records only the build tools of the computer it runs on. CI runs on Linux, so after updating the Android Gradle plugin, also set the `aapt2-*-linux.jar` entry to the checksum Google publishes next to the file (the same address with `.sha256` added).

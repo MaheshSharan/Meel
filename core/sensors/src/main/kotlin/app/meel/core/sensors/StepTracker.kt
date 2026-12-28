@@ -10,7 +10,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -18,14 +20,16 @@ import kotlin.time.Duration.Companion.seconds
 class StepTracker @Inject constructor(
     @ApplicationContext private val context: Context,
     private val sensor: StepSensor,
-    private val playLog: PlayStepLog,
+    stepLog: Optional<StepLog>,
     private val healthConnect: HealthConnect,
     private val repository: StepRepository,
 ) {
+    private val stepLog = stepLog.getOrNull()
+
     /** Runs while a Meel screen is visible. */
     suspend fun track(activity: Activity) = coroutineScope {
         launch {
-            playLog.subscribe(activity)
+            stepLog?.subscribe(activity)
             while (true) {
                 sync()
                 delay(1.minutes)
@@ -47,7 +51,7 @@ class StepTracker @Inject constructor(
     /** Everything that can be read without the sensor, so the widget can call it too. */
     suspend fun sync() {
         val today = LocalDate.now()
-        repository.save(playLog.recentHours())
+        stepLog?.let { repository.save(it.recentHours()) }
         healthConnect.days(today.minusDays(7), today)?.let { repository.raise(it) }
     }
 
