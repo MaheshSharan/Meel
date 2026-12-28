@@ -79,14 +79,16 @@ internal fun OfflinePage(onBack: () -> Unit, model: OfflineViewModel = hiltViewM
             model.save(name, area)
         }
     } else {
-        SavedAreas(state, onBack, { isChoosing = true }, model::cancel) { model.delete(it) }
+        SavedAreas(state, onBack, { isChoosing = true }, model::cancel, model::resume) { model.delete(it) }
     }
 }
 
 @Composable
-internal fun SavedAreas(state: OfflineState, onBack: () -> Unit, onAdd: () -> Unit, onCancel: () -> Unit, onDelete: (OfflineArea) -> Unit) {
+internal fun SavedAreas(
+    state: OfflineState, onBack: () -> Unit, onAdd: () -> Unit, onCancel: () -> Unit, onResume: (OfflineArea) -> Unit, onDelete: (OfflineArea) -> Unit,
+) {
     var leaving by remember { mutableStateOf<OfflineArea?>(null) }
-    val areas = state.areas ?: return
+    val areas = state.listed ?: return
     Page("Offline maps", onBack = onBack, bottom = {
         MeelButton("Add an area", onAdd, icon = R.drawable.ic_plus, isEnabled = state.progress == null)
     }) {
@@ -96,7 +98,7 @@ internal fun SavedAreas(state: OfflineState, onBack: () -> Unit, onAdd: () -> Un
             MeelCard(Modifier.padding(top = 16.dp)) {
                 Text("Saving, ${(share * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
                 ProgressTrack(share, Modifier.padding(vertical = 12.dp))
-                Note("Keep this page open until it is done.")
+                Note("You can leave this page. Keep Meel open until it is done.")
                 MeelButton("Cancel", onCancel, Modifier.padding(top = 12.dp), ButtonKind.SECONDARY)
             }
         }
@@ -106,7 +108,13 @@ internal fun SavedAreas(state: OfflineState, onBack: () -> Unit, onAdd: () -> Un
         areas.forEach { area ->
             val size = Format.megabytes(area.bytes)
             ListRow(area.name, subtitle = if (area.isComplete) size else "$size, not complete", icon = R.drawable.ic_map_trifold) {
-                RoundIcon(R.drawable.ic_trash, "Delete ${area.name}", { leaving = area })
+                // Nothing is changed beside a running download.
+                if (state.active == null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!area.isComplete) RoundIcon(R.drawable.ic_download_simple, "Resume ${area.name}", { onResume(area) })
+                        RoundIcon(R.drawable.ic_trash, "Delete ${area.name}", { leaving = area })
+                    }
+                }
             }
         }
     }
