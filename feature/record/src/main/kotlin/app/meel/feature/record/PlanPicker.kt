@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.Choice
+import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.Note
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
@@ -146,6 +147,7 @@ private fun RoutePicker(routes: List<SavedRoute>, units: Units, selected: Long?,
 
 @Composable
 internal fun Routes(routes: List<SavedRoute>, units: Units, onSelect: (Long) -> Unit, onDelete: (Long) -> Unit) {
+    var leaving by remember { mutableStateOf<SavedRoute?>(null) }
     LazyColumn(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 12.dp, bottom = 16.dp)) {
         item { Text("Saved routes", Modifier.semantics { heading() }.padding(bottom = 8.dp), style = MaterialTheme.typography.titleLarge) }
         if (routes.isEmpty()) item { Note("None yet. Open a finished activity and tap Save as route.", Modifier.padding(bottom = 16.dp)) }
@@ -158,8 +160,11 @@ internal fun Routes(routes: List<SavedRoute>, units: Units, onSelect: (Long) -> 
                     Text(route.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Note("${Format.distance(route.distanceM, units, 1)} ${Format.distanceUnit(units)}")
                 }
-                RoundIcon(R.drawable.ic_trash, "Delete ${route.name}", { onDelete(route.id) })
+                RoundIcon(R.drawable.ic_trash, "Delete ${route.name}", { leaving = route })
             }
         }
+    }
+    leaving?.let { route ->
+        ConfirmDialog("Delete ${route.name}?", "The saved route will be gone for good. Your activities stay.", "Delete", { onDelete(route.id) }, { leaving = null })
     }
 }
