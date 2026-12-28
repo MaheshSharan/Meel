@@ -12,6 +12,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Google's map tiles, opened with the person's own key. Google allows 100,000 tiles a month for free. */
 object GoogleTiles {
@@ -36,13 +37,17 @@ object GoogleTiles {
 
     private const val HOST = "https://tile.googleapis.com"
     private const val TILES = "$HOST/v1"
-    private val sessions = mutableMapOf<List<Any>, Session>()
+    private val sessions = ConcurrentHashMap<List<Any>, Session>()
+
+    /** A session opened before that still holds, so there is nothing to wait for. */
+    fun earlier(key: String, look: MapLook, isDark: Boolean): Session? = sessions[id(key, look, isDark)]?.takeIf { it.isFresh }
+
+    private fun id(key: String, look: MapLook, isDark: Boolean) = listOf(key, look, isDark && look == MapLook.STANDARD)
 
     /** Fails with Google's own words when the key is wrong or the Map Tiles API is off. */
     suspend fun open(key: String, look: MapLook, isDark: Boolean): Result<Session> = withContext(Dispatchers.IO) {
         val isNight = isDark && look == MapLook.STANDARD
-        val id = listOf(key, look, isNight)
-        sessions[id]?.takeIf { it.isFresh }?.let { return@withContext Result.success(it) }
+        earlier(key, look, isDark)?.let { return@withContext Result.success(it) }
         val locale = Locale.getDefault()
         val request = JSONObject()
             .put("mapType", if (look == MapLook.STANDARD) "roadmap" else look.name.lowercase())
@@ -56,7 +61,7 @@ object GoogleTiles {
         try {
             val answer = call("$TILES/createSession?key=$key", request.toString())
             val session = Session(key, answer.getString("session"), answer.getString("expiry").toLong())
-            sessions[id] = session
+            sessions[id(key, look, isDark)] = session
             Result.success(session)
         } catch (e: IOException) {
             warn("session", e)

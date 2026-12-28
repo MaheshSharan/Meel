@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +27,8 @@ import app.meel.core.model.MapLook
 import app.meel.core.model.MapSource
 import app.meel.core.model.Position
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -57,6 +60,12 @@ internal class MapScene(val view: MapView) {
 
     /** No signal and no saved copy of the style, so only the route is drawn. */
     var isBare by mutableStateOf(false)
+
+    /** Set while Google or Esri has not answered and the free map stands in. */
+    var isAsking = false
+
+    /** The stand-in did not load. */
+    var hasStandInFailed by mutableStateOf(false)
     var isFollowing by mutableStateOf(true)
 
     /** Goes up each time the camera comes to rest. */
@@ -105,7 +114,8 @@ internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScen
     DisposableEffect(scene) {
         val listener = MapView.OnDidFailLoadingMapListener { message ->
             Log.w("MeelMap", "Map style did not load: $message")
-            scene.isBare = true
+            // Google or Esri may still answer.
+            if (scene.isAsking) scene.hasStandInFailed = true else scene.isBare = true
         }
         scene.view.addOnDidFailLoadingMapListener(listener)
         scene.view.getMapAsync { map ->
@@ -124,7 +134,10 @@ internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScen
     return scene
 }
 
-/** Loads the ground: Google with a key, otherwise the open map, otherwise nothing but a colour. */
+/**
+ * Loads the ground: Google with a key, otherwise the open map, otherwise nothing but a colour. While Google or Esri
+ * still has to answer, the open map is shown, so the map and the route do not wait for them on a weak signal.
+ */
 @Composable
 internal fun LoadGround(scene: MapScene, choice: MapChoice) {
     val isDark = LocalIsDark.current
@@ -134,33 +147,57 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
     val map = scene.map
     LaunchedEffect(map, isDark, choice.source, choice.look, choice.googleKey, choice.esriKey, scene.isBare) {
         if (map == null) return@LaunchedEffect
-        val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE && !scene.isBare }
+        val isBare = scene.isBare
+        fun show(session: GoogleTiles.Session?, imagery: Imagery, withoutMap: Boolean = isBare) {
+            scene.google = session
+            scene.imagery = imagery
+            scene.layers = null
+            map.uiSettings.isAttributionEnabled = session == null
+            val builder = when {
+                withoutMap -> Style.Builder().fromJson(OpenStyle.bare(ground))
+                session != null -> Style.Builder().fromJson(session.style)
+                else -> Style.Builder().fromUri(OpenStyle.url(isDark, choice.look))
+            }
+            map.setStyle(builder) { style ->
+                if (session == null && !withoutMap) OpenStyle.dress(style, isDark, choice.look, imagery)
+                val isWhite = isDark || choice.look == MapLook.SATELLITE && !withoutMap
+                val ink = Ink(
+                    line = if (isWhite) Color.WHITE else 0xFF14161C.toInt(), edge = if (isWhite) 0xFF2B64C4.toInt() else Color.WHITE,
+                    accent = colors.secondary.toArgb(), pill = if (isWhite) 0xFF2A2F3C.toInt() else 0xFF14161C.toInt(), onPill = Color.WHITE, scale = scale,
+                )
+                scene.layers = MapLayers(style, ink)
+            }
+        }
+        val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE && !isBare }
+        val sharpKey = choice.esriKey?.takeIf { choice.look == MapLook.SATELLITE && !isBare }
+        // Answers from earlier are used at once, without showing the open map first.
+        val earlier = key?.let { GoogleTiles.earlier(it, choice.look, isDark) }
+        val earlierSharp = sharpKey?.takeIf { key == null }?.let(EsriImagery::earlier)
+        scene.problem = null
+        scene.hasStandInFailed = false
+        scene.isAsking = earlier == null && earlierSharp == null && (key != null || sharpKey != null)
+        if (!scene.isAsking) {
+            show(earlier, earlierSharp ?: FREE_IMAGERY)
+            return@LaunchedEffect
+        }
+        show(null, FREE_IMAGERY)
+        // With no signal the open map fails long before Google or Esri gives up, and the route is still wanted.
+        val fallback = launch {
+            snapshotFlow { scene.hasStandInFailed }.first { it }
+            show(null, FREE_IMAGERY, withoutMap = true)
+        }
         val answer = key?.let { GoogleTiles.open(it, choice.look, isDark) }
         val session = answer?.getOrNull()
-        scene.google = session
-        val sharpKey = choice.esriKey?.takeIf { session == null && choice.look == MapLook.SATELLITE && !scene.isBare }
-        val sharp = sharpKey?.let { EsriImagery.open(it) }
-        val imagery = sharp?.getOrNull() ?: FREE_IMAGERY
-        scene.imagery = imagery
+        val sharp = sharpKey?.takeIf { session == null }?.let { EsriImagery.open(it) }
+        val imagery = sharp?.getOrNull()
+        fallback.cancel()
         // Without Google's or Esri's answer the free map still works.
         // No signal is not worth a message here, a refused key is.
         scene.problem = answer?.exceptionOrNull()?.message ?: (sharp?.exceptionOrNull() as? EsriRefusal)?.message
-        scene.layers = null
-        map.uiSettings.isAttributionEnabled = session == null
-        val builder = when {
-            scene.isBare -> Style.Builder().fromJson(OpenStyle.bare(ground))
-            session != null -> Style.Builder().fromJson(session.style)
-            else -> Style.Builder().fromUri(OpenStyle.url(isDark, choice.look))
-        }
-        val isBare = scene.isBare
-        map.setStyle(builder) { style ->
-            if (session == null && !isBare) OpenStyle.dress(style, isDark, choice.look, imagery)
-            val isWhite = isDark || choice.look == MapLook.SATELLITE && !isBare
-            val ink = Ink(
-                line = if (isWhite) Color.WHITE else 0xFF14161C.toInt(), edge = if (isWhite) 0xFF2B64C4.toInt() else Color.WHITE,
-                accent = colors.secondary.toArgb(), pill = if (isWhite) 0xFF2A2F3C.toInt() else 0xFF14161C.toInt(), onPill = Color.WHITE, scale = scale,
-            )
-            scene.layers = MapLayers(style, ink)
+        scene.isAsking = false
+        when {
+            session != null || imagery != null -> show(session, imagery ?: FREE_IMAGERY)
+            scene.hasStandInFailed -> scene.isBare = true
         }
     }
 }
