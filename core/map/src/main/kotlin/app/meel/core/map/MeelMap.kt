@@ -1,5 +1,6 @@
 package app.meel.core.map
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,8 +66,12 @@ fun MeelMap(
     val report by rememberUpdatedState(onArea)
     LaunchedEffect(scene, scene.stops) { if (scene.stops > 0) scene.area()?.let { report?.invoke(it) } }
 
-    Box(modifier) {
-        AndroidView({ scene.view }, Modifier.fillMaxSize())
+    val isLocked = LocalMapLocked.current
+    Box(if (isLocked) modifier.clearAndSetSemantics {} else modifier) {
+        AndroidView({ scene.view }, Modifier.fillMaxSize()) { view ->
+            view.importantForAccessibility =
+                if (isLocked) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
         Credits(scene, choice, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 76.dp, bottom = bottomInset + 10.dp))
         Problem(scene)
         if (isInteractive) Controls(scene, choice, here != null, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottomInset + 12.dp))

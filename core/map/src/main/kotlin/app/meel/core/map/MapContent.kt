@@ -41,6 +41,12 @@ class MapChoice(
 
 val LocalMapChoice = compositionLocalOf { MapChoice() }
 
+/**
+ * True while touch is locked. The map's own buttons are Android views, which a screen reader still reaches
+ * when only the Compose content around the map is cleared, so the map has to hide them itself.
+ */
+val LocalMapLocked = compositionLocalOf { false }
+
 /** A label on the route. */
 data class MapMark(val position: Position, val text: String, val isStrong: Boolean = false)
 
