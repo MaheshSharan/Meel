@@ -69,7 +69,9 @@ class RecordingService : LifecycleService() {
     @Inject lateinit var routes: RouteRepository
     @Inject lateinit var heartSensor: HeartRateSensor
 
-    private val voice by lazy { Voice(this) }
+    /** Kept apart so that a service that said nothing does not start a speech engine just to close it. */
+    private val speech = lazy { Voice(this) }
+    private val voice by speech
     private val coach by lazy { RunCoach(this, voice) }
     private val notification by lazy { RecordingNotification(this, ::command) }
     /** One run's own state, so that nothing carries over to the next run of the same service instance. */
@@ -169,7 +171,7 @@ class RecordingService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        voice.close()
+        if (speech.isInitialized()) voice.close()
         super.onDestroy()
     }
 

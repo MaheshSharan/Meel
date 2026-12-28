@@ -51,6 +51,16 @@ class FormatTest {
     }
 
     @Test
+    fun `spoken distances are rounded`() {
+        assertEquals("400 metres", Format.spokenDistance(397.4, Units.METRIC))
+        assertEquals("1 kilometre", Format.spokenDistance(996.0, Units.METRIC))
+        assertEquals("1.2 kilometres", Format.spokenDistance(1_234.0, Units.METRIC))
+        assertEquals("200 metres", Format.spokenDistance(200.0, Units.IMPERIAL))
+        assertEquals("0.5 miles", Format.spokenDistance(800.0, Units.IMPERIAL))
+        assertEquals("1 mile", Format.spokenDistance(1_600.0, Units.IMPERIAL))
+    }
+
+    @Test
     fun `hours read in the phone's style`() {
         val before = Locale.getDefault()
         Locale.setDefault(Locale.US)

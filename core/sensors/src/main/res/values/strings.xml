@@ -5,6 +5,7 @@
     <string name="recording_lap">Lap</string>
     <string name="recording_finish">Finish</string>
     <string name="recording_paused">Paused</string>
+    <string name="recording_gps_lost">GPS signal lost</string>
     <string name="recording_interrupted">Your activity was interrupted</string>
     <string name="recording_tap_to_resume">Tap to carry on. Everything so far is saved.</string>
     <string name="recording_not_started">Recording did not start</string>

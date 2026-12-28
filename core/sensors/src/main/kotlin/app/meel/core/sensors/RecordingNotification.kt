@@ -44,8 +44,13 @@ internal class RecordingNotification(private val context: Context, private val c
         val distance = "${Format.distance(now.distanceM, units)} ${Format.distanceUnit(units)}"
         val pace = "${Format.pace(now.movingMillis, now.distanceM, units)} ${Format.paceUnit(units)}"
         val isPaused = live?.isPaused == true
+        val state = when {
+            isPaused -> R.string.recording_paused
+            live?.isMissingGps == true -> R.string.recording_gps_lost
+            else -> null
+        }
         val builder = builder()
-            .setContentTitle(if (isPaused) "${context.getString(R.string.recording_paused)} · $distance" else distance)
+            .setContentTitle(state?.let { "${context.getString(it)} · $distance" } ?: distance)
             .setContentText("${Format.duration(now.movingMillis)} · $pace")
             .setShortCriticalText(distance)
             .setOngoing(true)
