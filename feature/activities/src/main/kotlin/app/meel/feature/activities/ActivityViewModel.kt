@@ -50,7 +50,7 @@ class ActivityState(
     val hasMap = trace.track.size > 1
     /** One kilometre or mile, or several on a very long way. */
     val splitM = Analysis.splitLength(trace.lengthM, profile.units.splitM)
-    val splits: List<Split> = Analysis.splits(trace.points, splitM)
+    val splits: List<Split> = Analysis.splits(trace.points, splitM, activity.climbSource)
     val map = MapContent(trace.track, trace.paces, distanceMarks(trace.points, profile.units), isFinished = true)
 }
 

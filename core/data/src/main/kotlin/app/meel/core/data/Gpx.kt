@@ -112,6 +112,7 @@ object Gpx {
             ?: (last.distanceM / (last.movingMillis / 1_000.0).coerceAtLeast(1.0) < WALK_BELOW_MPS)
         val kind = if (isWalk) ActivityType.WALK else ActivityType.RUN
         val altitudes = points.mapNotNull { it.altitudeM?.toDouble() }
+        val climbSource = climbSourceOfFile(points)
         val activity = Activity(
             id = points[0].atMillis,
             type = kind,
@@ -120,8 +121,8 @@ object Gpx {
             zoneId = ZoneId.systemDefault().id,
             distanceM = last.distanceM,
             movingMillis = last.movingMillis,
-            climbM = Analysis.climb(altitudes).takeIf { altitudes.isNotEmpty() },
-            climbSource = climbSourceOfFile(points),
+            climbM = Analysis.climb(altitudes, climbSource).takeIf { altitudes.isNotEmpty() },
+            climbSource = climbSource,
             hasRoute = true,
         )
         return activity to points

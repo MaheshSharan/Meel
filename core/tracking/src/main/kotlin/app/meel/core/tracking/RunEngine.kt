@@ -1,6 +1,7 @@
 package app.meel.core.tracking
 
 import app.meel.core.model.ActivityType
+import app.meel.core.model.ClimbSource
 import app.meel.core.model.Fix
 import app.meel.core.model.RunEvent
 import app.meel.core.model.TrackPoint
@@ -12,7 +13,6 @@ private const val STILL_MPS = 0.4
 /** After this long without a position, the speed of the next one says nothing about the time between. */
 internal const val SIGNAL_GAP_MILLIS = 10_000L
 private const val PACE_WINDOW_MILLIS = 15_000.0
-private const val GPS_CLIMB_THRESHOLD_M = 10.0
 
 /** The counter reports in bursts, so this long without a step means standing. */
 internal const val STEPLESS_MILLIS = 12_000L
@@ -61,7 +61,7 @@ data class RunSnapshot(
 class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private val isSmoothed: Boolean = false) {
     private val slowestMps = if (type == ActivityType.RUN) 1.0 else 0.5
     private val points = mutableListOf<TrackPoint>()
-    private val climb = ClimbMeter(GPS_CLIMB_THRESHOLD_M)
+    private val climb = ClimbMeter(Analysis.climbThreshold(ClimbSource.GPS))
     private var filter = TrackFilter()
     private var previous: Fix? = null
     private var isRunning = false

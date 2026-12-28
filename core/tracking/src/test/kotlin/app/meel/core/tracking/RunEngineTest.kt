@@ -1,6 +1,7 @@
 package app.meel.core.tracking
 
 import app.meel.core.model.ActivityType
+import app.meel.core.model.ClimbSource
 import app.meel.core.model.Fix
 import app.meel.core.model.RunEvent
 import org.junit.Assert.assertEquals
@@ -123,6 +124,21 @@ class RunEngineTest {
             assertEquals(0.0, fix.speedMps!!.toDouble(), 0.1)
             assertEquals(0.0, Geo.distance(latitude, last.longitude, fix.latitude, fix.longitude), 3.0)
         }
+    }
+
+    @Test
+    fun `splits climb what the whole run climbed`() {
+        // Uphill 8 m a kilometre, less than one split would count on its own, with 4 m of wobble on top.
+        val hill = fixes(1_000).mapIndexed { i, fix -> fix.copy(altitudeM = 900.0 + i * 0.024 + if (i % 2 == 0) 0.0 else 4.0) }
+        val events = listOf(RunEvent(0, true, null), RunEvent(1_000_000, false, null))
+        val run = Analysis.finish(ActivityType.RUN, false, events, hill).snapshot
+
+        assertTrue(run.climbM > 15)
+        assertEquals(run.climbM, Analysis.splits(run.points, 1_000.0).sumOf { it.climbM }, 0.01)
+        // Wobble smaller than the threshold of GPS heights is no climb, on terrain heights it would be.
+        val flat = run.points.mapIndexed { i, point -> point.copy(altitudeM = 900f + if (i % 2 == 0) 0 else 4) }
+        assertEquals(0.0, Analysis.splits(flat, 1_000.0, ClimbSource.FILE).sumOf { it.climbM }, 0.0)
+        assertTrue(Analysis.splits(flat, 1_000.0, ClimbSource.TERRAIN).sumOf { it.climbM } > 100)
     }
 
     @Test

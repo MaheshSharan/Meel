@@ -2,6 +2,7 @@ package app.meel.core.tracking
 
 import kotlin.math.ceil
 import app.meel.core.model.ActivityType
+import app.meel.core.model.ClimbSource
 import app.meel.core.model.Fix
 import app.meel.core.model.RunEvent
 import app.meel.core.model.Split
@@ -46,6 +47,9 @@ object Analysis {
     /** Shorter than this is GPS noise, not a route. */
     private const val LEAST_ROUTE_M = 25.0
 
+    /** A poor but usable reading, as a saved point no longer says how good it was. */
+    private const val LEAP_ACCURACY_M = 20f
+
     /** Goes up when the maths improves, so older recordings are computed again. */
     const val VERSION = 4
 
@@ -81,25 +85,42 @@ object Analysis {
     /** What one split covers: one [unitM], or several on a way so long that there would be too many rows. */
     fun splitLength(distanceM: Double, unitM: Double) = unitM * ceil(distanceM / unitM / MOST_SPLITS).coerceAtLeast(1.0)
 
-    fun splits(points: List<TrackPoint>, splitM: Double): List<Split> {
+    /**
+     * The climb of the splits adds up to the climb of the whole way, because one meter runs along all of it and each
+     * split gets what it counted there. Starting afresh in every split would lose climbs that cross a boundary.
+     */
+    fun splits(points: List<TrackPoint>, splitM: Double, source: ClimbSource = ClimbSource.GPS): List<Split> {
         val result = mutableListOf<Split>()
-        var climb = ClimbMeter(TERRAIN_THRESHOLD_M)
+        val climb = ClimbMeter(climbThreshold(source))
+        points.firstOrNull()?.altitudeM?.let { climb.add(it.toDouble()) }
+        var climbedM = 0.0
         var startMillis = 0L
         for ((a, b) in points.zipWithNext()) {
+            // Over a jump to a new place there is no climb, as while recording.
+            if (isLeap(a, b)) climb.restart()
             b.altitudeM?.let { climb.add(it.toDouble()) }
             while (b.distanceM >= (result.size + 1) * splitM) {
                 val at = timeAt(a, b, (result.size + 1) * splitM)
-                result += Split(result.size + 1, splitM, at - startMillis, climb.climbM)
+                result += Split(result.size + 1, splitM, at - startMillis, climb.climbM - climbedM)
                 startMillis = at
-                climb = ClimbMeter(TERRAIN_THRESHOLD_M)
-                b.altitudeM?.let { climb.add(it.toDouble()) }
+                climbedM = climb.climbM
             }
         }
         val last = points.lastOrNull() ?: return result
         val rest = last.distanceM - result.size * splitM
-        if (rest >= 50) result += Split(result.size + 1, rest, last.movingMillis - startMillis, climb.climbM)
+        if (rest >= 50) {
+            result += Split(result.size + 1, rest, last.movingMillis - startMillis, climb.climbM - climbedM)
+        } else if (result.isNotEmpty()) {
+            // Too short for a row of its own.
+            result[result.lastIndex] = result.last().let { it.copy(climbM = it.climbM + climb.climbM - climbedM) }
+        }
         return result
     }
+
+    /** Only a jump moves on the map while adding no distance, further than anyone could have run. */
+    private fun isLeap(a: TrackPoint, b: TrackPoint) = a.distanceM == b.distanceM && isJump(
+        Geo.distance(a.latitude, a.longitude, b.latitude, b.longitude), (b.atMillis - a.atMillis) / 1_000.0, LEAP_ACCURACY_M,
+    )
 
     /** Fastest moving time over [distanceM] anywhere in the run, or null when the run is shorter. */
     fun fastest(points: List<TrackPoint>, distanceM: Int): Long? {
@@ -115,14 +136,18 @@ object Analysis {
         return best
     }
 
-    /** Climb over terrain heights, which are steadier than GPS heights. */
-    fun climb(altitudes: List<Double>): Double = ClimbMeter(TERRAIN_THRESHOLD_M).apply { altitudes.forEach(::add) }.climbM
+    /**
+     * The smallest rise that counts. Terrain heights are steady. GPS heights wobble, and so can those in an imported
+     * file, which does not say where it has them from.
+     */
+    fun climbThreshold(source: ClimbSource) = if (source == ClimbSource.TERRAIN) 3.0 else 10.0
+
+    fun climb(altitudes: List<Double>, source: ClimbSource): Double =
+        ClimbMeter(climbThreshold(source)).apply { altitudes.forEach(::add) }.climbM
 
     private fun timeAt(a: TrackPoint, b: TrackPoint, distanceM: Double): Long {
         val gap = b.distanceM - a.distanceM
         val share = if (gap <= 0) 0.0 else ((distanceM - a.distanceM) / gap).coerceIn(0.0, 1.0)
         return a.movingMillis + ((b.movingMillis - a.movingMillis) * share).toLong()
     }
-
-    private const val TERRAIN_THRESHOLD_M = 3.0
 }
