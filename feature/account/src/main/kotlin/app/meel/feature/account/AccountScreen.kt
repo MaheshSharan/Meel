@@ -49,7 +49,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, ZONES, BACKUP, RESTORE, UPDATES, ABOUT, LICENSES }
+enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, LINK_GOOGLE, ZONES, BACKUP, RESTORE, UPDATES, ABOUT, LICENSES }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -143,6 +143,7 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.PERMISSIONS -> PermissionsPage(model, onBack, onOpen)
         AccountPage.SECURITY -> SecurityPage(model, onBack, onOpen)
         AccountPage.CODES -> NewCodesPage(model, onBack)
+        AccountPage.LINK_GOOGLE -> LinkGooglePage(model, onBack)
         AccountPage.ZONES -> ZonesPage(model, onBack)
         AccountPage.BACKUP -> BackupPage(model, onBack) { onOpen(AccountPage.RESTORE) }
         AccountPage.RESTORE -> RestorePage(model, "Restore a backup", onBack)

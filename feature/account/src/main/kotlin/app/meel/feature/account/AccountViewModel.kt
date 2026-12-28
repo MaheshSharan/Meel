@@ -12,6 +12,7 @@ import app.meel.core.data.BackupTooLargeException
 import app.meel.core.data.LoginResult
 import app.meel.core.data.NewerBackupException
 import app.meel.core.data.OpenedBackup
+import app.meel.core.data.Proof
 import app.meel.core.map.GoogleTiles
 import app.meel.core.model.MapLook
 import app.meel.core.model.MapSource
@@ -75,9 +76,10 @@ class AccountViewModel @Inject constructor(
         }
     }
 
-    fun linkGoogle(activity: Activity) = work {
-        val person = signInWithGoogle(activity) ?: return@work
-        account.update { it.copy(email = person.email) }
+    fun linkGoogle(activity: Activity, password: String, onDone: () -> Unit) = work {
+        var isLinked = false
+        val result = account.linkGoogle(password) { signInWithGoogle(activity)?.email.also { isLinked = it != null } }
+        show(result, "Wrong password") { if (isLinked) onDone() }
     }
 
     fun logIn(password: String, onDone: () -> Unit) = work { show(account.logIn(password), "Wrong password", onDone) }
@@ -93,7 +95,17 @@ class AccountViewModel @Inject constructor(
         work { show(account.resetPassword(code, password), "That code is not valid or was used before", onDone) }
 
     fun changePassword(old: String, new: String, onDone: () -> Unit) =
-        work { show(account.changePassword(old, new), "Your current password is wrong", onDone) }
+        work { show(account.changePassword(Proof.Password(old), new), "Your current password is wrong", onDone) }
+
+    /** For an account without a password: the fingerprint, or else its Google account, comes first. */
+    fun setFirstPassword(activity: Activity, new: String, onDone: () -> Unit) = work {
+        val proof = when {
+            activity.hasFingerprint() -> Proof.Fingerprint.takeIf { confirmFingerprint(activity, "Confirm it is you", "Cancel") }
+            hasGoogle && profile.value?.email != null -> signInWithGoogle(activity)?.let { Proof.Google(it.email) }
+            else -> null.also { message.value = "Add a fingerprint in the phone's settings first" }
+        } ?: return@work
+        show(account.changePassword(proof, new), "That is a different Google account", onDone)
+    }
 
     /** The new codes show by themselves, see [codes]. */
     fun renewCodes(password: String) = work { show(account.renewCodes(password), "Wrong password") {} }

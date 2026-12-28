@@ -30,8 +30,8 @@ internal fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (
                 Note("Set a password below to lock the app.")
             }
             if (me.passwordHash != null) ListRow("New recovery codes", subtitle = "The old ones stop working", icon = R.drawable.ic_key, onClick = { onOpen(AccountPage.CODES) })
-            if (hasGoogle && me.email == null) {
-                ListRow("Link Google", subtitle = "A second way in if you forget your password", icon = R.drawable.ic_google_logo, onClick = { model.linkGoogle(activity) })
+            if (hasGoogle && me.email == null && me.passwordHash != null) {
+                ListRow("Link Google", subtitle = "A second way in if you forget your password", icon = R.drawable.ic_google_logo, onClick = { onOpen(AccountPage.LINK_GOOGLE) })
             }
         }
         PasswordCard(model, me.passwordHash != null, onBack)
@@ -45,11 +45,23 @@ private fun PasswordCard(model: AccountViewModel, hasPassword: Boolean, onDone: 
     val old = rememberTextFieldState()
     val new = rememberTextFieldState()
     CardTitle(if (hasPassword) "Change password" else "Set a password", Modifier.padding(bottom = 12.dp))
-    if (hasPassword) Field(old, "Current password", isPassword = true)
+    val activity = LocalActivity.current ?: return@MeelCard
+    if (hasPassword) {
+        Field(old, "Current password", isPassword = true)
+    } else {
+        Note("You confirm with your fingerprint or Google first.", Modifier.padding(bottom = 12.dp))
+    }
     Field(new, "New password", hint = "At least $SHORTEST_PASSWORD characters", isPassword = true)
     Problem(message)
     MeelButton(
-        "Save password", { model.changePassword(old.text.toString(), new.text.toString(), onDone) },
+        "Save password",
+        {
+            if (hasPassword) {
+                model.changePassword(old.text.toString(), new.text.toString(), onDone)
+            } else {
+                model.setFirstPassword(activity, new.text.toString(), onDone)
+            }
+        },
         isEnabled = new.text.length >= SHORTEST_PASSWORD && (!hasPassword || old.text.isNotEmpty()), isBusy = isBusy,
     )
 }
@@ -65,5 +77,20 @@ internal fun NewCodesPage(model: AccountViewModel, onBack: () -> Unit) {
         Field(password, "Current password", isPassword = true)
         Problem(message)
         MeelButton("Make new codes", { model.renewCodes(password.text.toString()) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
+    }
+}
+
+/** Behind the password, because the linked account can open Meel. */
+@Composable
+internal fun LinkGooglePage(model: AccountViewModel, onBack: () -> Unit) {
+    val activity = LocalActivity.current ?: return
+    val isBusy by model.isBusy.collectAsStateWithLifecycle()
+    val message by model.message.collectAsStateWithLifecycle()
+    val password = rememberTextFieldState()
+    Page("Link Google", onBack = onBack) {
+        Note("The Google account you choose can then open Meel.", Modifier.padding(bottom = 20.dp))
+        Field(password, "Current password", isPassword = true)
+        Problem(message)
+        MeelButton("Choose Google account", { model.linkGoogle(activity, password.text.toString(), onBack) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
     }
 }

@@ -23,6 +23,17 @@ sealed interface LoginResult {
     data class Wait(val millis: Long) : LoginResult
 }
 
+/** How the person shows, again, that the account is theirs before adding a way into it. */
+sealed interface Proof {
+    data class Password(val password: String) : Proof
+
+    /** Fresh from Google's sign-in sheet. */
+    data class Google(val email: String) : Proof
+
+    /** After a fingerprint check by Android. */
+    data object Fingerprint : Proof
+}
+
 /** Sign-up, login and settings of the one local account. */
 @Singleton
 class Account internal constructor(
@@ -79,9 +90,15 @@ class Account internal constructor(
         return result
     }
 
-    suspend fun changePassword(old: String, new: String): LoginResult {
+    /** A password can only be replaced with the old one. The first one needs [Proof.Google] or [Proof.Fingerprint]. */
+    suspend fun changePassword(proof: Proof, new: String): LoginResult {
         val hasPassword = current()?.passwordHash != null
-        val result = if (hasPassword) logIn(old) else LoginResult.Success
+        if (hasPassword && proof !is Proof.Password) return LoginResult.Wrong
+        val result = when (proof) {
+            is Proof.Password -> logIn(proof.password)
+            is Proof.Google -> logInWithGoogle(proof.email)
+            Proof.Fingerprint -> LoginResult.Success.also { unlock() }
+        }
         if (result == LoginResult.Success) {
             val hash = passwords.hash(new)
             if (hasPassword) {
@@ -92,6 +109,11 @@ class Account internal constructor(
             }
         }
         return result
+    }
+
+    /** [chooseEmail] is asked only after the password was right. Null leaves the account as it was. */
+    suspend fun linkGoogle(password: String, chooseEmail: suspend () -> String?): LoginResult = logIn(password).also { result ->
+        if (result == LoginResult.Success) chooseEmail()?.let { email -> update { it.copy(email = email) } }
     }
 
     /** Asks for the password: whoever holds new codes can reset it later. */

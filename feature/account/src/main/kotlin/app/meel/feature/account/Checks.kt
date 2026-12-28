@@ -36,12 +36,12 @@ internal fun Context.hasFingerprint(): Boolean {
     return result == BiometricManager.BIOMETRIC_SUCCESS
 }
 
-internal suspend fun confirmFingerprint(activity: Activity, title: String): Boolean = suspendCancellableCoroutine { answer ->
+internal suspend fun confirmFingerprint(activity: Activity, title: String, dismiss: String = "Use password"): Boolean = suspendCancellableCoroutine { answer ->
     val cancel = CancellationSignal()
     answer.invokeOnCancellation { cancel.cancel() }
     BiometricPrompt.Builder(activity)
         .setTitle(title)
-        .setNegativeButton("Use password", activity.mainExecutor) { _, _ -> if (answer.isActive) answer.resume(false) }
+        .setNegativeButton(dismiss, activity.mainExecutor) { _, _ -> if (answer.isActive) answer.resume(false) }
         .build()
         .authenticate(
             cancel, activity.mainExecutor,
