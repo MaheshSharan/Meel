@@ -127,13 +127,19 @@ private fun TopBar(isFresh: Boolean, isLoaded: Boolean, actions: ActivityActions
     }
 }
 
+/** How far the fade into the page reaches up the map. The credits of the map start above it. */
+private val MapFade = 40.dp
+
+/** The strip at the foot of the map with its credits and info button, which the tap to open the map leaves free. */
+private val MapCredits = 96.dp
+
 /** The route in pace colours, running into the page below. A tap opens the big map. */
 @Composable
 private fun MapHeader(state: ActivityState, onMap: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(400.dp)) {
-        MeelMap(state.map, Modifier.fillMaxSize(), topInset = 72.dp, bottomInset = 40.dp, isInteractive = false)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(96.dp).background(Fades.floor))
-        Box(Modifier.fillMaxSize().pressable(onClick = onMap).clearAndSetSemantics {})
+        MeelMap(state.map, Modifier.fillMaxSize(), topInset = 72.dp, bottomInset = MapFade, isInteractive = false)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(MapFade).background(Fades.floor))
+        Box(Modifier.fillMaxSize().padding(bottom = MapCredits).pressable(onClick = onMap).clearAndSetSemantics {})
         RoundIcon(
             R.drawable.ic_arrows_out, "Open the map", onMap, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
             fill = MaterialTheme.colorScheme.surfaceContainerLow,
