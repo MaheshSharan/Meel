@@ -9,6 +9,7 @@ import app.meel.core.data.Account
 import app.meel.core.data.ActivityRepository
 import app.meel.core.data.Gpx
 import app.meel.core.data.RouteRepository
+import app.meel.core.data.outside
 import app.meel.core.map.MapContent
 import app.meel.core.map.Terrain
 import app.meel.core.map.distanceMarks
@@ -123,6 +124,10 @@ class ActivityViewModel @AssistedInject constructor(
     fun exportGpx(context: Context) = viewModelScope.launch {
         val shown = state.value ?: return@launch
         val zones = account.zones.first()
+        if (withContext(Dispatchers.Default) { shown.trace.points.outside(zones).isEmpty() }) {
+            Toast.makeText(context, "Your privacy zones cover this whole route, so there is nothing to export", Toast.LENGTH_LONG).show()
+            return@launch
+        }
         try {
             val file = withContext(Dispatchers.IO) {
                 sharedFile(context, "meel-${shown.activity.date}.gpx").apply { writeText(Gpx.write(shown.activity, shown.trace.points, zones)) }

@@ -1,6 +1,8 @@
 package app.meel.feature.activities
 
 import android.graphics.Bitmap
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -56,9 +58,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import kotlin.math.cos
 
 internal class ShareState(val activity: Activity, val units: Units, val route: SharedRoute)
@@ -72,7 +76,7 @@ class ShareViewModel @AssistedInject constructor(@Assisted id: Long, repository:
 
     internal val state = combine(repository.activity(id), account.profile, account.zones) { activity, profile, zones ->
         activity?.let { ShareState(it, profile?.units ?: Units.METRIC, sharedRoute(repository.points(id), zones)) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
 private enum class Look(val label: String, val ground: Color, val ink: Color, val line: Color) {
@@ -94,12 +98,20 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
         MeelButton("Share picture", {
             isRendering = true
             scope.launch {
-                val bitmap = layer.toImageBitmap().asAndroidBitmap()
-                val file = withContext(Dispatchers.IO) {
-                    sharedFile(context, "meel.png").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                try {
+                    val bitmap = layer.toImageBitmap().asAndroidBitmap()
+                    val file = withContext(Dispatchers.IO) {
+                        sharedFile(context, "meel.png").apply {
+                            outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException() }
+                        }
+                    }
+                    context.share(file, "image/png")
+                } catch (e: IOException) {
+                    Log.w("ShareScreen", "Picture not written: ${e.javaClass.simpleName}")
+                    Toast.makeText(context, "The picture could not be written", Toast.LENGTH_LONG).show()
+                } finally {
+                    isRendering = false
                 }
-                context.share(file, "image/png")
-                isRendering = false
             }
         }, icon = R.drawable.ic_share_network, isEnabled = state != null, isBusy = isRendering)
     }) {
