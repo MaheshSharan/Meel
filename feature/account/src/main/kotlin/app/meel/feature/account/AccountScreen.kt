@@ -179,7 +179,7 @@ private fun MapPage(model: AccountViewModel, onBack: () -> Unit) {
                 "4. Under Quotas, set a daily limit of 3,000 tiles, which keeps you inside the free amount.",
         )
         ListRow("Open Google Cloud", icon = R.drawable.ic_globe_hemisphere_west, onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/library/tile.googleapis.com")))
+            context.openScreen(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/library/tile.googleapis.com")))
         })
         Field(key, "Your API key", Modifier.padding(top = 8.dp), isPassword = true)
         message?.let { Text(it, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleSmall) }

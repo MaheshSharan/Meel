@@ -1,6 +1,7 @@
 package app.meel.core.update
 
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
@@ -21,10 +22,16 @@ private const val BUFFER_BYTES = 64 * 1024
 internal class ApkInstaller @Inject constructor(@ApplicationContext private val context: Context) {
     fun isAllowed() = context.packageManager.canRequestPackageInstalls()
 
-    /** The system page where installing from Meel is switched on. */
-    fun openPermissionSettings() {
+    /** The system page where installing from Meel is switched on. False on a phone without it. */
+    fun openPermissionSettings(): Boolean {
         val page = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
-        context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return try {
+            context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Update", "No page for allowing installs: ${e.javaClass.simpleName}")
+            false
+        }
     }
 
     /** False for a file that would install beside this app instead of over it. */

@@ -68,7 +68,7 @@ internal fun HeartPage(onBack: () -> Unit, model: HeartViewModel = hiltViewModel
         if (mine != null) {
             Chosen(mine, pulse) { model.forget() }
         } else if (permission.isGranted && !isOn) {
-            MeelButton("Turn on Bluetooth", { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, Modifier.padding(top = 20.dp), icon = R.drawable.ic_bluetooth)
+            MeelButton("Turn on Bluetooth", { context.openScreen(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, Modifier.padding(top = 20.dp), icon = R.drawable.ic_bluetooth)
         } else {
             Finder(search, { if (permission.isGranted) model.find() else permission.ask() }, model::choose)
         }

@@ -4,8 +4,8 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
-import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -73,13 +73,9 @@ internal fun BatteryRow() {
     )
 }
 
-/** vivo and iQOO phones have their own switch. Everyone else gets Android's list. */
-private fun openBatterySettings(context: Context) {
-    val vivo = Intent().setComponent(ComponentName("com.iqoo.powersaving", "com.iqoo.powersaving.BackgroundHighUsageActivity"))
-    try {
-        context.startActivity(vivo)
-    } catch (e: RuntimeException) { // not installed, or not open to other apps
-        Log.i("BatterySettings", "No vendor page: ${e.javaClass.simpleName}")
-        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-    }
-}
+/** vivo and iQOO phones have their own switch. Everyone else gets Android's list, or else Meel's settings page. */
+private fun openBatterySettings(context: Context) = context.openScreen(
+    Intent().setComponent(ComponentName("com.iqoo.powersaving", "com.iqoo.powersaving.BackgroundHighUsageActivity")),
+    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+)

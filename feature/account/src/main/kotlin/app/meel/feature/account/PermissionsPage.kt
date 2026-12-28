@@ -47,7 +47,7 @@ private fun LiveCardRow() {
     }
     if (!isOff) return
     AllowRow("Live lock screen card", "Live updates are off for Meel", R.drawable.ic_timer, isAllowed = false, action = "Turn on") {
-        context.startActivity(
+        context.openScreen(
             Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
         )
     }

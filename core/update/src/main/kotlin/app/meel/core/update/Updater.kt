@@ -1,6 +1,7 @@
 package app.meel.core.update
 
 import android.app.ActivityManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -116,7 +117,7 @@ class Updater @Inject internal constructor(
                 if (!isInFront()) return@launch step(InstallStep.Offered)
                 if (!installer.isAllowed()) {
                     step(InstallStep.NeedsPermission)
-                    installer.openPermissionSettings()
+                    if (!installer.openPermissionSettings()) fail("Allow installs from Meel in your phone's settings, then try again.")
                     return@launch
                 }
                 step(InstallStep.Installing)
@@ -177,7 +178,13 @@ class Updater @Inject internal constructor(
     fun confirm() {
         val intent = question ?: return
         isQuestionShown = true
-        context.startActivity(intent)
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No screen for the install question: ${e.javaClass.simpleName}")
+            abandonInstall()
+            fail("Android could not start the install.")
+        }
     }
 
     /** Stops a download or an install and hides the offer until the next check. */
