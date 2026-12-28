@@ -13,4 +13,9 @@ class DurationTest {
         assertNull(durationMillis("1", "-5", ""))
         assertNull(durationMillis("0", "", "0"))
     }
+
+    @Test
+    fun `no time at all is taken only where the activity had none`() {
+        assertEquals(0L, durationMillis("0", "0", "0", least = 0))
+    }
 }
