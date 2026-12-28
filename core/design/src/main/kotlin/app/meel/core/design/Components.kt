@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -258,44 +259,52 @@ fun Field(
     val cursor = SolidColor(colors.secondary)
     // Compose hands the unmasked text of a password field to accessibility services, so dots replace it here.
     val mask = if (isPassword && isHidden) AnnotatedString("\u2022".repeat(state.text.length)) else null
-    Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Text(label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
-        Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(colors.surfaceContainer)
-                .border(2.dp, edge, MaterialTheme.shapes.small).heightIn(min = 54.dp).padding(start = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val input = Modifier.weight(1f).padding(vertical = 14.dp).semantics {
-                contentDescription = label
-                if (error != null) error(error)
-                if (autofill != null) contentType = autofill
-                if (mask != null) editableText = mask
+    // Label, box and note are the decoration of the field, so a screen reader reads them with it. A content
+    // description would be read instead of what has been typed.
+    val decorator = TextFieldDecorator { text ->
+        Column {
+            Text(label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(colors.surfaceContainer)
+                    .border(2.dp, edge, MaterialTheme.shapes.small).heightIn(min = 54.dp).padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).padding(vertical = 14.dp)) { text() }
+                if (isPassword) {
+                    RoundIcon(
+                        if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
+                        if (isHidden) "Show password" else "Hide password",
+                        { isHidden = !isHidden }, fill = Color.Transparent,
+                    )
+                } else {
+                    Spacer(Modifier.width(16.dp))
+                }
             }
-            if (isPassword) {
-                BasicSecureTextField(
-                    state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor,
-                    textObfuscationMode = if (isHidden) TextObfuscationMode.System else TextObfuscationMode.Visible,
+            val below = error ?: hint
+            if (below != null) {
+                Text(
+                    below, Modifier.padding(top = 6.dp),
+                    if (error != null) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                 )
-                RoundIcon(
-                    if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
-                    if (isHidden) "Show password" else "Hide password",
-                    { isHidden = !isHidden }, fill = Color.Transparent,
-                )
-            } else {
-                BasicTextField(
-                    state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor, keyboardOptions = keyboard,
-                    lineLimits = if (isSingleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(3, 8),
-                )
-                Spacer(Modifier.width(16.dp))
             }
         }
-        val below = error ?: hint
-        if (below != null) {
-            Text(
-                below, Modifier.padding(top = 6.dp),
-                if (error != null) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-            )
-        }
+    }
+    val input = modifier.fillMaxWidth().padding(bottom = 16.dp).semantics {
+        if (error != null) error(error)
+        if (autofill != null) contentType = autofill
+        if (mask != null) editableText = mask
+    }
+    if (isPassword) {
+        BasicSecureTextField(
+            state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor, decorator = decorator,
+            textObfuscationMode = if (isHidden) TextObfuscationMode.System else TextObfuscationMode.Visible,
+        )
+    } else {
+        BasicTextField(
+            state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor, keyboardOptions = keyboard,
+            lineLimits = if (isSingleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(3, 8),
+            decorator = decorator,
+        )
     }
 }
 

@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -122,7 +124,8 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
             // A picture has a fixed shape, so its lettering does not follow the text size of the phone.
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
-                Card(it, look, Modifier.clip(MaterialTheme.shapes.large).drawWithContent {
+                val spoken = describe(it)
+                Card(it, look, Modifier.clearAndSetSemantics { contentDescription = spoken }.clip(MaterialTheme.shapes.large).drawWithContent {
                     layer.record { this@drawWithContent.drawContent() }
                     drawLayer(layer)
                 })
@@ -135,6 +138,15 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
             privacy.note?.let { Text(it, color = if (privacy.isWarning) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
         }
     }
+}
+
+/** What the picture shows, for a screen reader. */
+private fun describe(state: ShareState): String {
+    val activity = state.activity
+    val units = state.units
+    return "Picture to share: ${Format.date(activity.date)}, ${Format.distance(activity.distanceM, units)} ${Format.distanceUnit(units)}, " +
+        "time ${Format.duration(activity.movingMillis)}, pace ${Format.pace(activity.movingMillis, activity.distanceM, units)} " +
+        "${Format.paceUnit(units)}, ${if (state.route.isDrawn) "with the shape of the route" else "without the route"}"
 }
 
 @Composable

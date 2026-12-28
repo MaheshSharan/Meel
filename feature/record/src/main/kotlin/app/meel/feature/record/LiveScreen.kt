@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -87,7 +88,10 @@ private fun Live(live: LiveRun, me: Profile, onVoice: () -> Unit, onMinimize: ()
     var isLocked by rememberSaveable { mutableStateOf(false) }
     val actions = LiveActions({ isStats = it }, onVoice, onMinimize, { isLocked = true }, { isDiscarding = true })
     BackHandler(isStats) { isStats = false }
-    if (isStats) LiveStats(live, me, actions) else LiveMap(live, me.hasVoice, actions)
+    // The lock takes every touch, so a screen reader must not reach the buttons under it either.
+    Box(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier) {
+        if (isStats) LiveStats(live, me, actions) else LiveMap(live, me.hasVoice, actions)
+    }
     if (isDiscarding) {
         ConfirmDialog("Discard this activity?", "Its time, laps, distance and route will be deleted.", "Discard", { RecordingService.discard(context) }, { isDiscarding = false })
     }

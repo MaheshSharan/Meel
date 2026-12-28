@@ -18,7 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,10 +52,19 @@ internal fun Splits(state: ActivityState) = MeelCard {
         Text("Climb", Modifier.width(numberWidth), colors.onSurfaceVariant, textAlign = TextAlign.End, style = head)
     }
     state.splits.forEachIndexed { i, split ->
+        val isWhole = split.distanceM == state.splitM
+        val unit = Format.distanceUnit(units)
+        // Said as one sentence, since the column names are not read with each row.
+        val spoken = listOfNotNull(
+            if (isWhole) "$unit ${split.index * perRow}" else "Last ${Format.distance(split.distanceM, units, 1)} $unit",
+            "pace ${Format.pace(split.movingMillis, split.distanceM, units)} ${Format.paceUnit(units)}",
+            "climb ${Format.climb(split.climbM, units)} ${Format.climbUnit(units)}",
+            "fastest".takeIf { split == quickest },
+        ).joinToString()
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).clearAndSetSemantics { contentDescription = spoken },
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            val isWhole = split.distanceM == state.splitM
             Text(if (isWhole) "${split.index * perRow}" else Format.distance(split.distanceM, units, 1), Modifier.width(labelWidth), style = MaterialTheme.typography.titleSmall)
             if (!showsBars) Spacer(Modifier.weight(1f)) else Box(Modifier.weight(1f).height(26.dp)) {
                 Box(
