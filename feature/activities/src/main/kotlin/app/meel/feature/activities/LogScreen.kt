@@ -26,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -54,6 +56,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import app.meel.feature.activities.R as Strings
 
 internal class LogActions(
     val onOpen: (Long) -> Unit,
@@ -89,11 +92,14 @@ internal fun LogPage(log: LogState, isImporting: Boolean, message: String?, acti
         if (log.activities.isEmpty()) {
             item { Nothing(isImporting, actions) }
         } else {
-            item { Choice(listOf(null to "All", ActivityType.RUN to "Runs", ActivityType.WALK to "Walks"), filter, { filter = it }, Modifier.padding(top = 16.dp)) }
-            item { Field(search, "Search title or note", Modifier.padding(top = 12.dp)) }
+            item {
+                val kinds = listOf(null to Strings.string.filter_all, ActivityType.RUN to Strings.string.filter_runs, ActivityType.WALK to Strings.string.filter_walks)
+                Choice(kinds.map { (kind, name) -> kind to stringResource(name) }, filter, { filter = it }, Modifier.padding(top = 16.dp))
+            }
+            item { Field(search, stringResource(Strings.string.log_search), Modifier.padding(top = 12.dp)) }
             if (months.isEmpty()) {
                 item {
-                    if (query.isBlank()) NoneOfKind(filter == ActivityType.RUN, actions.onStart) else Note("Nothing matches.", Modifier.padding(top = 24.dp, start = 4.dp))
+                    if (query.isBlank()) NoneOfKind(filter == ActivityType.RUN, actions.onStart) else Note(stringResource(Strings.string.log_no_match), Modifier.padding(top = 24.dp, start = 4.dp))
                 }
             }
         }
@@ -107,23 +113,26 @@ internal fun LogPage(log: LogState, isImporting: Boolean, message: String?, acti
 }
 
 /** "Tue 12, 6:40 AM". */
+@Composable
 private fun moment(activity: Activity): String {
     val started = Instant.ofEpochMilli(activity.startedAtMillis).atZone(ZoneId.of(activity.zoneId))
-    return "${started.format(DateTimeFormatter.ofPattern("EEE d"))}, ${started.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))}"
+    val day = started.format(DateTimeFormatter.ofPattern("EEE d"))
+    return stringResource(Strings.string.log_moment, day, started.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)))
 }
 
 @Composable
 private fun Header(isImporting: Boolean, actions: LogActions) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text("Activity", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        Text(stringResource(Strings.string.log_title), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
         if (isImporting) {
-            Box(Modifier.size(48.dp).semantics { contentDescription = "Importing" }, Alignment.Center) {
+            val importing = stringResource(Strings.string.log_importing)
+            Box(Modifier.size(48.dp).semantics { contentDescription = importing }, Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
             }
         } else {
-            RoundIcon(R.drawable.ic_download_simple, "Import activity files", actions.onImport)
+            RoundIcon(R.drawable.ic_download_simple, stringResource(Strings.string.log_import), actions.onImport)
         }
-        RoundIcon(R.drawable.ic_plus, "Add by hand", actions.onAdd)
+        RoundIcon(R.drawable.ic_plus, stringResource(Strings.string.log_add), actions.onAdd)
     }
 }
 
@@ -134,25 +143,25 @@ private fun Result(message: String, onDismiss: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(message, Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.titleSmall)
-        RoundIcon(R.drawable.ic_x, "Dismiss", onDismiss)
+        RoundIcon(R.drawable.ic_x, stringResource(Strings.string.log_dismiss), onDismiss)
     }
 }
 
 @Composable
 private fun Nothing(isImporting: Boolean, actions: LogActions) {
     EmptyState(
-        PandaPose.SLEEP, "Nothing here yet", "Record a run or walk and it lands here. You can also import GPX, TCX or FIT files from Strava or any watch.",
-        action = "Record the first one", onAction = { actions.onStart(false) },
+        PandaPose.SLEEP, stringResource(Strings.string.empty_title), stringResource(Strings.string.log_empty_text),
+        action = stringResource(Strings.string.log_record_first), onAction = { actions.onStart(false) },
     )
-    MeelButton("Import activity files", actions.onImport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_download_simple, isEnabled = !isImporting)
+    MeelButton(stringResource(Strings.string.log_import), actions.onImport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_download_simple, isEnabled = !isImporting)
 }
 
 @Composable
 private fun NoneOfKind(isRun: Boolean, onStart: (isWalk: Boolean) -> Unit) {
     EmptyState(
-        if (isRun) PandaPose.RUN else PandaPose.WAVE, if (isRun) "No runs recorded yet" else "No walks recorded yet",
-        if (isRun) "Your runs will show up here with distance, pace and laps." else "Your walks will show up here with distance, steps and route.",
-        action = if (isRun) "Start a run" else "Start a walk", onAction = { onStart(!isRun) },
+        if (isRun) PandaPose.RUN else PandaPose.WAVE, stringResource(if (isRun) Strings.string.log_no_runs else Strings.string.log_no_walks),
+        stringResource(if (isRun) Strings.string.log_no_runs_text else Strings.string.log_no_walks_text),
+        action = stringResource(if (isRun) Strings.string.log_start_run else Strings.string.log_start_walk), onAction = { onStart(!isRun) },
     )
 }
 
@@ -160,8 +169,8 @@ private fun NoneOfKind(isRun: Boolean, onStart: (isWalk: Boolean) -> Unit) {
 private fun MonthHeader(month: YearMonth, activities: List<Activity>, units: Units) {
     Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp, start = 4.dp, end = 4.dp).semantics(mergeDescendants = true) { heading() }) {
         Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleLarge)
-        val count = "${activities.size} ${if (activities.size == 1) "activity" else "activities"}"
-        val distance = "${Format.distance(activities.sumOf { it.distanceM }, units, 1)} ${Format.distanceUnit(units)}"
-        Note("$count · $distance · ${Format.hoursMinutes(activities.sumOf { it.movingMillis })}")
+        val count = pluralStringResource(Strings.plurals.log_month_count, activities.size, activities.size)
+        val distance = stringResource(Strings.string.value_unit, Format.distance(activities.sumOf { it.distanceM }, units, 1), Format.distanceUnit(units))
+        Note(stringResource(Strings.string.log_month_line, count, distance, Format.hoursMinutes(activities.sumOf { it.movingMillis })))
     }
 }

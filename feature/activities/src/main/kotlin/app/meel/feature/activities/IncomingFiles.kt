@@ -64,7 +64,7 @@ class IncomingViewModel @Inject constructor(
             val readable = read.filter { (_, inside) -> inside.orEmpty().any { it is FileActivity.Found } }
             val activities = readable.flatMap { (_, inside) -> inside.orEmpty().filterIsInstance<FileActivity.Found>().map { it.activity } }
             // With nothing to ask about, say why: unreadable, or another sport.
-            if (activities.isEmpty()) outcome.value = summary(read.flatMap { (_, inside) -> inside?.map { Imported.OtherSport } ?: listOf(null) })
+            if (activities.isEmpty()) outcome.value = summary(context.resources, read.flatMap { (_, inside) -> inside?.map { Imported.OtherSport } ?: listOf(null) })
             else found.value = Incoming(files, readable.map { it.first }, activities, units)
         }
     }
@@ -75,6 +75,7 @@ class IncomingViewModel @Inject constructor(
         viewModelScope.launch {
             // Read again, as keeping every point of every file while asking could take much memory.
             outcome.value = summary(
+                context.resources,
                 incoming.readable.flatMap { uri ->
                     read(uri)?.map {
                         when (it) {

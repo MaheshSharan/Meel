@@ -30,4 +30,52 @@
     <string name="cut_drops_heart">The heart rate is dropped, as its readings are not on this phone.</string>
     <string name="cut_keeps_route">The route you saved from it keeps the whole way.</string>
     <string name="cut_failed">This activity could not be changed</string>
+    <string name="value_unit">%1$s %2$s</string>
+    <string name="empty_title">Nothing here yet</string>
+    <string name="filter_all">All</string>
+    <string name="filter_runs">Runs</string>
+    <string name="filter_walks">Walks</string>
+    <string name="log_search">Search title or note</string>
+    <string name="log_no_match">Nothing matches.</string>
+    <string name="log_moment">%1$s, %2$s</string>
+    <string name="log_title">Activity</string>
+    <string name="log_importing">Importing</string>
+    <string name="log_import">Import activity files</string>
+    <string name="log_add">Add by hand</string>
+    <string name="log_dismiss">Dismiss</string>
+    <string name="log_empty_text">Record a run or walk and it lands here. You can also import GPX, TCX or FIT files from Strava or any watch.</string>
+    <string name="log_record_first">Record the first one</string>
+    <string name="log_no_runs">No runs recorded yet</string>
+    <string name="log_no_walks">No walks recorded yet</string>
+    <string name="log_no_runs_text">Your runs will show up here with distance, pace and laps.</string>
+    <string name="log_no_walks_text">Your walks will show up here with distance, steps and route.</string>
+    <string name="log_start_run">Start a run</string>
+    <string name="log_start_walk">Start a walk</string>
+    <plurals name="log_month_count">
+        <item quantity="one">%1$d activity</item>
+        <item quantity="other">%1$d activities</item>
+    </plurals>
+    <string name="log_month_line">%1$s · %2$s · %3$s</string>
+    <string name="import_nothing_found">No GPX, TCX or FIT track with times found</string>
+    <string name="import_other_sports_only">Only runs and walks can be imported. Cycling and other sports are left out.</string>
+    <plurals name="import_added">
+        <item quantity="one">Imported %1$d</item>
+        <item quantity="other">Imported %1$d</item>
+    </plurals>
+    <plurals name="import_updated">
+        <item quantity="one">%1$d updated</item>
+        <item quantity="other">%1$d updated</item>
+    </plurals>
+    <plurals name="import_already_here">
+        <item quantity="one">%1$d already here</item>
+        <item quantity="other">%1$d already here</item>
+    </plurals>
+    <plurals name="import_other_sport">
+        <item quantity="one">%1$d not a run or walk, so left out</item>
+        <item quantity="other">%1$d not a run or walk, so left out</item>
+    </plurals>
+    <plurals name="import_unreadable">
+        <item quantity="one">%1$d could not be read</item>
+        <item quantity="other">%1$d could not be read</item>
+    </plurals>
 </resources>

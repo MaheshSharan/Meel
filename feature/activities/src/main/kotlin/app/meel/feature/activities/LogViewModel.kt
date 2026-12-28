@@ -1,6 +1,7 @@
 package app.meel.feature.activities
 
 import android.content.Context
+import android.content.res.Resources
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -67,27 +68,28 @@ class LogViewModel @Inject constructor(
                 listOf(null)
             }
         }
-        message.value = summary(results)
+        message.value = summary(context.resources, results)
         isImporting.value = false
     }
 }
 
 /** How an import went, null standing for a file that could not be read. */
-internal fun summary(results: List<Imported?>): String {
+internal fun summary(resources: Resources, results: List<Imported?>): String {
     val saved = results.filterIsInstance<Imported.Saved>().map { it.result }
     val added = saved.count { it == AddResult.ADDED }
     val updated = saved.count { it == AddResult.UPDATED }
     val kept = saved.count { it == AddResult.ALREADY_HERE }
     val other = results.count { it == Imported.OtherSport }
     val failed = results.count { it == null }
-    if (failed == results.size) return "No GPX, TCX or FIT track with times found"
-    if (other == results.size) return "Only runs and walks can be imported. Cycling and other sports are left out."
+    if (failed == results.size) return resources.getString(R.string.import_nothing_found)
+    if (other == results.size) return resources.getString(R.string.import_other_sports_only)
+    fun part(text: Int, count: Int) = if (count > 0) resources.getQuantityString(text, count, count) else null
     return listOfNotNull(
-        "Imported $added".takeIf { added > 0 },
-        "$updated updated".takeIf { updated > 0 },
-        "$kept already here".takeIf { kept > 0 },
-        "$other not a run or walk, so left out".takeIf { other > 0 },
-        "$failed could not be read".takeIf { failed > 0 },
+        part(R.plurals.import_added, added),
+        part(R.plurals.import_updated, updated),
+        part(R.plurals.import_already_here, kept),
+        part(R.plurals.import_other_sport, other),
+        part(R.plurals.import_unreadable, failed),
     ).joinToString(", ")
 }
 
