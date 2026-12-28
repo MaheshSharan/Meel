@@ -42,7 +42,10 @@ data class MapContent(
     val heat: List<List<Position>> = emptyList(),
     /** Puts a dot at the end of the track. */
     val isFinished: Boolean = false,
-)
+) {
+    /** Stays the same while a track only grows or its labels change, and differs for another set of tracks or route. */
+    internal val framing: Int get() = listOf(heat, route, track.firstOrNull()).hashCode()
+}
 
 const val PACE_STEPS = 5
 private const val PACE_WINDOW = 7

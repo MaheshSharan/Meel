@@ -87,7 +87,9 @@ internal class MapScene(val view: MapView) : RememberObserver {
 
     /** Goes up each time the camera comes to rest. */
     var stops by mutableIntStateOf(0)
-    var hasFramed = false
+
+    /** Which drawing the camera was last fitted to, see [MapContent.framing]. */
+    var framed: Int? = null
 
     override fun onRemembered() = Unit
 
@@ -99,7 +101,7 @@ internal class MapScene(val view: MapView) : RememberObserver {
     /** What is needed to show the same part of the map again. */
     fun camera(): DoubleArray? = map?.cameraPosition?.let { camera ->
         val target = camera.target ?: return null
-        doubleArrayOf(target.latitude, target.longitude, camera.zoom, if (isFollowing) 1.0 else 0.0, if (hasFramed) 1.0 else 0.0)
+        doubleArrayOf(target.latitude, target.longitude, camera.zoom, if (isFollowing) 1.0 else 0.0, framed?.toDouble() ?: Double.NaN)
     }
 
     fun frame(spots: List<Position>, insets: Insets, edge: Int) {
@@ -150,7 +152,7 @@ internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScen
             isOnline = network.getNetworkCapabilities(network.activeNetwork)?.reachesInternet() == true
             if (kept != null) {
                 isFollowing = kept[3] == 1.0
-                hasFramed = kept[4] == 1.0
+                framed = kept[4].takeUnless { it.isNaN() }?.toInt()
             }
         }
     }
@@ -255,15 +257,15 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
     }
 }
 
-/** Frames the whole drawing once, or follows [here] until the map is dragged. */
+/** Frames the whole drawing when it is another one, or follows [here] until the map is dragged. */
 @Composable
 internal fun MoveCamera(scene: MapScene, content: MapContent, here: Position?, insets: Insets) {
     val edge = with(LocalDensity.current) { 40.dp.roundToPx() }
     LaunchedEffect(scene.layers, content) {
         scene.layers?.draw(content)
         val spots = content.track + content.route + content.heat.flatten()
-        if (scene.layers != null && here == null && !scene.hasFramed && spots.size > 1) {
-            scene.hasFramed = true
+        if (scene.layers != null && here == null && spots.size > 1 && scene.framed != content.framing) {
+            scene.framed = content.framing
             scene.frame(spots, insets, edge)
         }
     }
