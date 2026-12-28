@@ -32,7 +32,7 @@ internal fun PermissionSetup(model: AccountViewModel, onDone: () -> Unit) {
             TextButton(onDone, Modifier.padding(bottom = 4.dp)) { Text("Not now", style = MaterialTheme.typography.titleSmall) }
         }
     }) {
-        Note("Step 2 of 2. Your data stays on this phone.")
+        Note("Step 2 of 2. Your activities are saved on this phone.")
         states.forEach { (permission, state) -> PermissionRow(permission, state) }
         SectionTitle("Optional")
         HealthConnectRow(model)

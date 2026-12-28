@@ -184,7 +184,7 @@ private fun LocationHint(isOnlyRough: Boolean, onAsk: () -> Unit) {
     if (isOnlyRough) {
         Hint("Switch on Precise", "Rough location cannot measure distance or pace. Choose Precise for Meel.", "Use precise location", onAsk)
     } else {
-        Hint("Let Meel see your route", "Precise location measures distance and pace, only while you record. It never leaves this phone.", "Allow location", onAsk)
+        Hint("Let Meel see your route", "Precise location measures distance and pace. Routes are saved on this phone, but map servers and Google's location service can learn where you are. See Account, Privacy and credits.", "Allow location", onAsk)
     }
 }
 

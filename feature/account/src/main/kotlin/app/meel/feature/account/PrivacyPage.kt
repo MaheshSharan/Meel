@@ -22,15 +22,24 @@ fun PrivacyPage(onBack: () -> Unit, onLicenses: (() -> Unit)? = null) {
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Page("Privacy and credits", onBack = onBack) {
         Note("Meel $version")
-        AboutCard("What stays here", "Everything. Your account, routes, steps and settings are in an encrypted database on this phone. Meel has no server, no ads and no tracking.")
+        AboutCard(
+            "What stays here",
+            "Your account, activities, routes, steps and settings are in an encrypted database on this phone. Meel has no server, no ads and no tracking. " +
+                "Backups, GPX files and pictures go where you save or send them.\n\n" +
+                "Two things are kept without encryption: map pictures you have looked at or saved, and shared files until Meel clears them.",
+        )
         AboutCard(
             "What goes out",
-            "Map pictures come from OpenFreeMap, building shapes from Source Cooperative, satellite pictures from EOX and ground heights from Mapterhorn. " +
-                "Their servers can see which area you look at and your internet address, never your name or your activities. " +
-                "Steps while Meel is closed are counted by Google Play services on this phone.\n\n" +
+            "Maps come from OpenFreeMap, building shapes from Source Cooperative, satellite pictures from EOX and ground heights from Mapterhorn. " +
+                "Their servers see which area is asked for and your internet address, never your name or your account. " +
+                "A map that follows you asks for the area you are in, and opening an activity can ask for the heights along its route.\n\n" +
+                "Your position comes from Google Play services. If Google Location Accuracy is on in Android settings, Google may receive your location " +
+                "and details of nearby networks. Steps while Meel is closed are counted by Google Play services on this phone.\n\n" +
                 "If you add an ArcGIS key, satellite pictures come from Esri, which sees the key and the area you look at.\n\n" +
                 "If you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.\n\n" +
-                "To look for a new version Meel asks GitHub, which sees your internet address. You can switch this off under Account, Updates.",
+                (if (hasGoogle) "If you sign in with Google, Google learns that you use Meel.\n\n" else "") +
+                "To look for a new version Meel asks GitHub, and downloads an update from there if you choose it. GitHub sees your internet address. " +
+                "You can switch the check off under Account, Updates.",
         )
         AboutCard("Health data", "A heart rate sensor is used only after you pick one, and only while you record or look at its page. Readings stay on this phone. Backups keep the average and the highest, not every reading.\n\nMeel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
         AboutCard("Limits", "Someone with your unlocked phone can open Meel unless app lock is on. A rooted phone can be read by other apps with root access.")

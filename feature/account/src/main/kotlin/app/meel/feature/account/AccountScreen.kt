@@ -117,7 +117,7 @@ private fun Settings(me: Profile, zones: Int, onOpen: (AccountPage) -> Unit) {
         Item("Permissions", "What Meel may access", R.drawable.ic_shield_check, AccountPage.PERMISSIONS)
         Item("Password and app lock", "App lock ${onOff(me.hasAppLock)}", R.drawable.ic_lock, AccountPage.SECURITY)
         Item("Privacy zones", if (zones == 0) "None yet" else "$zones ${if (zones == 1) "zone" else "zones"}", R.drawable.ic_map_pin, AccountPage.ZONES)
-        Item("Privacy and credits", "What stays on this phone", R.drawable.ic_eye, AccountPage.ABOUT)
+        Item("Privacy and credits", "What stays here and what goes out", R.drawable.ic_eye, AccountPage.ABOUT)
     }
     Group("Your data") {
         Item("Backup and restore", "One encrypted file", R.drawable.ic_upload_simple, AccountPage.BACKUP)
