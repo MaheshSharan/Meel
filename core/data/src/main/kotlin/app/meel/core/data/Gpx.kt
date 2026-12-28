@@ -25,6 +25,9 @@ private fun TrackPoint.isInside(zones: List<PrivacyZone>) =
     zones.any { Geo.distance(latitude, longitude, it.latitude, it.longitude) <= it.radiusM }
 
 object Gpx {
+    private val OTHER_SPORTS = listOf(
+        "cycl", "bik", "ride", "swim", "rowing", "ski", "snowboard", "skat", "kayak", "canoe", "paddl", "surf", "sail", "golf", "driving", "motor",
+    )
     private const val WALK_BELOW_MPS = 1.9
     private const val STILL_MPS = 0.5
     internal const val MAX_POINTS = 200_000
@@ -83,10 +86,10 @@ object Gpx {
     }
 
     /** Reads the tracks of one file as one activity. Throws when it holds no timed track. */
-    fun read(input: InputStream): Pair<Activity, List<TrackPoint>> = read(Xml.newPullParser().apply { setInput(input, null) })
+    fun read(input: InputStream): FileActivity = read(Xml.newPullParser().apply { setInput(input, null) })
 
     /** For a test, which has no Android parser. */
-    internal fun read(parser: XmlPullParser): Pair<Activity, List<TrackPoint>> {
+    internal fun read(parser: XmlPullParser): FileActivity {
         val stamps = mutableListOf<Stamp>()
         var part = 0
         var name: String? = null
@@ -132,10 +135,15 @@ object Gpx {
                 "type" -> if (parent == "trk" && type == null) type = text().lowercase()
             }
         }
-        val sport = type?.let { if ("walk" in it || "hik" in it) Sport.WALK else Sport.RUN }
-        val read = activity(stamps, name?.takeIf { it.isNotEmpty() } ?: fileName?.takeIf { it.isNotEmpty() }, sport)
-        val found = read as FileActivity.Found
-        return found.activity to found.points
+        return activity(stamps, name?.takeIf { it.isNotEmpty() } ?: fileName?.takeIf { it.isNotEmpty() }, type?.let(::sportOf))
+    }
+
+    /** A type is free text, or a number in some exports, so only words that clearly name another sport refuse a file. */
+    private fun sportOf(type: String) = when {
+        "walk" in type || "hik" in type -> Sport.WALK
+        "run" in type || "jog" in type -> Sport.RUN
+        OTHER_SPORTS.any { it in type } -> Sport.FOREIGN
+        else -> Sport.RUN
     }
 
     /**

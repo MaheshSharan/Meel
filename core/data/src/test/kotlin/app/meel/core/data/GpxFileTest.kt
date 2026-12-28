@@ -25,12 +25,25 @@ class GpxFileTest {
         )
     }
 
-    private fun read(text: String) = Gpx.read(
+    private fun parse(text: String) = Gpx.read(
         KXmlParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             setInput(text.reader())
         },
     )
+
+    private fun read(text: String) = (parse(text) as FileActivity.Found).let { it.activity to it.points }
+
+    @Test
+    fun `another sport named in the file is refused`() {
+        val text = Gpx.write(activity, points)
+        for (type in listOf("cycling", "Ride", "swimming", "e_bike_ride")) {
+            assertEquals(FileActivity.OtherSport, parse(text.replace("<type>walking</type>", "<type>$type</type>")))
+        }
+        for (type in listOf("trail_running", "9")) {
+            assertEquals(ActivityType.RUN, read(text.replace("<type>walking</type>", "<type>$type</type>")).first.type)
+        }
+    }
 
     private fun segments(text: String) = text.split("<trkseg>").size - 1
 

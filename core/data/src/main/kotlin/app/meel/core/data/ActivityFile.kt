@@ -28,7 +28,7 @@ object ActivityFile {
         return when {
             Fit.isFit(head) -> listOf(Fit.read(file))
             "TrainingCenterDatabase" in head.decodeToString() -> Tcx.read(Xml.newPullParser().apply { setInput(file, null) })
-            else -> Gpx.read(file).let { (activity, points) -> listOf(FileActivity.Found(activity, points)) }
+            else -> listOf(Gpx.read(file))
         }
     }
 
