@@ -17,7 +17,7 @@ sealed interface FileActivity {
     data object OtherSport : FileActivity
 }
 
-/** Reads a GPX or TCX file, told apart by what is in it, since a picked file may have any name. */
+/** Reads a GPX, TCX or FIT file, told apart by what is in it, since a picked file may have any name. */
 object ActivityFile {
     private const val HEAD_BYTES = 4_096
 
@@ -26,6 +26,7 @@ object ActivityFile {
         val file = BufferedInputStream(input)
         val head = head(file)
         return when {
+            Fit.isFit(head) -> listOf(Fit.read(file))
             "TrainingCenterDatabase" in head.decodeToString() -> Tcx.read(Xml.newPullParser().apply { setInput(file, null) })
             else -> Gpx.read(file).let { (activity, points) -> listOf(FileActivity.Found(activity, points)) }
         }

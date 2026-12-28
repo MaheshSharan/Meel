@@ -141,7 +141,7 @@ private fun Result(message: String, onDismiss: () -> Unit) {
 @Composable
 private fun Nothing(isImporting: Boolean, actions: LogActions) {
     EmptyState(
-        PandaPose.SLEEP, "Nothing here yet", "Record a run or walk and it lands here. You can also import GPX or TCX files from Strava or any watch.",
+        PandaPose.SLEEP, "Nothing here yet", "Record a run or walk and it lands here. You can also import GPX, TCX or FIT files from Strava or any watch.",
         action = "Record the first one", onAction = { actions.onStart(false) },
     )
     MeelButton("Import activity files", actions.onImport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_download_simple, isEnabled = !isImporting)
