@@ -79,7 +79,7 @@ internal class TrackFilter {
         var x = last.x.predict(dt)
         var y = last.y.predict(dt)
         val origin = last.origin
-        val zx = (fix.longitude - origin.longitude) * origin.lonScale
+        val zx = Geo.wrapLongitude(fix.longitude - origin.longitude) * origin.lonScale
         val zy = (fix.latitude - origin.latitude) * Geo.METERS_PER_DEGREE
         // A runner cannot jump. After three misses in a row the new place is believed, and the track starts afresh there.
         if (isJump(hypot(zx - last.x.p, zy - last.y.p), dt, fix.accuracyM)) return if (++rejected < 3) null else begin(fix)
@@ -121,7 +121,7 @@ internal class TrackFilter {
 
     private fun Step.toFix() = fix.copy(
         latitude = origin.latitude + y.p / Geo.METERS_PER_DEGREE,
-        longitude = origin.longitude + x.p / origin.lonScale,
+        longitude = Geo.wrapLongitude(origin.longitude + x.p / origin.lonScale),
         speedMps = hypot(x.v, y.v).toFloat(),
     )
 }

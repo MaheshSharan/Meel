@@ -9,6 +9,12 @@ import kotlin.math.sqrt
 object Geo {
     const val METERS_PER_DEGREE = 111_195.08
 
+    /**
+     * The same angle from -180 up to 180. For a difference of longitudes it is the short way round, also across the
+     * line in the Pacific where 180 turns into -180.
+     */
+    fun wrapLongitude(degrees: Double): Double = if (degrees >= -180 && degrees < 180) degrees else (degrees + 180).mod(360.0) - 180
+
     fun distance(latA: Double, lonA: Double, latB: Double, lonB: Double): Double {
         val dLat = Math.toRadians(latB - latA)
         val dLon = Math.toRadians(lonB - lonA)

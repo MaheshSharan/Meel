@@ -31,7 +31,7 @@ class RouteGuide(private val route: List<Position>) {
     /** Metres to the nearest stretch of the route. Flat maths is exact enough over such short distances. */
     fun gap(here: Position): Double {
         val east = Geo.METERS_PER_DEGREE * cos(Math.toRadians(here.latitude))
-        fun x(p: Position) = (p.longitude - here.longitude) * east
+        fun x(p: Position) = Geo.wrapLongitude(p.longitude - here.longitude) * east
         fun y(p: Position) = (p.latitude - here.latitude) * Geo.METERS_PER_DEGREE
         if (route.size == 1) return hypot(x(route[0]), y(route[0]))
         var nearest = Double.MAX_VALUE
