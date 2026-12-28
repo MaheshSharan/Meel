@@ -129,7 +129,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
         when {
             !location.isGranted -> LocationHint(isOnlyRough, model.hasPlayServices, location::ask)
             !isLocationOn -> Hint(stringResource(RecordR.string.record_location_off), stringResource(RecordR.string.record_location_off_text), stringResource(RecordR.string.record_open_location_settings)) {
-                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                context.openScreen(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
             else -> {
                 if (isSavingPower) PowerWarning()
@@ -195,7 +195,7 @@ private fun PowerWarning() {
     val context = LocalContext.current
     Column {
         Note(stringResource(RecordR.string.record_battery_saver))
-        TextButton({ context.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }) { Text(stringResource(RecordR.string.record_battery_saver_settings)) }
+        TextButton({ context.openScreen(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }) { Text(stringResource(RecordR.string.record_battery_saver_settings)) }
     }
 }
 
