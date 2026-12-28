@@ -6,4 +6,23 @@
     <string name="widget_text">Your steps and a start button</string>
     <string name="widget_steps">steps today</string>
     <string name="widget_start">Start</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_activity">Activity</string>
+    <string name="tab_progress">Progress</string>
+    <string name="tab_account">Account</string>
+    <string name="unfinished_title">Unfinished activity</string>
+    <string name="unfinished_text">Meel was closed while recording. Everything up to then is saved.</string>
+    <string name="unfinished_carry_on">Carry on</string>
+    <string name="unfinished_save">Save it</string>
+    <string name="update_ready">Meel %1$s is ready</string>
+    <string name="update_continue">Continue</string>
+    <string name="update_try_again">Try again</string>
+    <string name="update_now">Update</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_later">Later</string>
+    <string name="update_data_stays">Your data stays as it is.</string>
+    <string name="update_downloading">Downloading, %1$s%%</string>
+    <string name="update_allow_installs">Allow installs from Meel, then come back.</string>
+    <string name="update_installing">Installing. Meel closes when it is done.</string>
+    <string name="update_android_asks">Android asks before it installs.</string>
 </resources>

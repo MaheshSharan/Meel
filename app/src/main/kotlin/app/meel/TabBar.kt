@@ -1,6 +1,7 @@
 package app.meel
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,18 +27,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import app.meel.core.design.R as DesignR
 
-private class Tab(val key: NavKey, val label: String, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int)
+private class Tab(val key: NavKey, @StringRes val label: Int, @DrawableRes val icon: Int, @DrawableRes val selectedIcon: Int)
 
 private val tabs = listOf(
-    Tab(HomeKey, "Home", DesignR.drawable.ic_house, DesignR.drawable.ic_house_fill),
-    Tab(LogKey, "Activity", DesignR.drawable.ic_list_bullets, DesignR.drawable.ic_list_bullets_fill),
-    Tab(ProgressKey, "Progress", DesignR.drawable.ic_chart_bar, DesignR.drawable.ic_chart_bar_fill),
-    Tab(AccountKey, "Account", DesignR.drawable.ic_user, DesignR.drawable.ic_user_fill),
+    Tab(HomeKey, R.string.tab_home, DesignR.drawable.ic_house, DesignR.drawable.ic_house_fill),
+    Tab(LogKey, R.string.tab_activity, DesignR.drawable.ic_list_bullets, DesignR.drawable.ic_list_bullets_fill),
+    Tab(ProgressKey, R.string.tab_progress, DesignR.drawable.ic_chart_bar, DesignR.drawable.ic_chart_bar_fill),
+    Tab(AccountKey, R.string.tab_account, DesignR.drawable.ic_user, DesignR.drawable.ic_user_fill),
 )
 
 @Composable
@@ -57,7 +59,7 @@ internal fun TabBar(current: NavKey, onSelect: (NavKey) -> Unit) {
                     Box(Modifier.size(56.dp, 32.dp).clip(CircleShape).background(pill), Alignment.Center) {
                         Icon(painterResource(if (isSelected) tab.selectedIcon else tab.icon), null, Modifier.size(24.dp), color)
                     }
-                    Text(tab.label, Modifier.padding(top = 4.dp), color, style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(tab.label), Modifier.padding(top = 4.dp), color, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

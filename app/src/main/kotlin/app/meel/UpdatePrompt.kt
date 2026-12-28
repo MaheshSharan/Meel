@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -59,7 +60,7 @@ internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
     AlertDialog(
         // A tap beside the dialog must not throw a download away.
         onDismissRequest = { if (!isBusy) updater.dismiss() },
-        title = { Text("Meel ${release.version} is ready", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(stringResource(R.string.update_ready, release.version.toString()), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
                 Column(Modifier.weight(1f, fill = false).heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
@@ -70,19 +71,19 @@ internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
         },
         confirmButton = {
             if (step == InstallStep.Confirming) {
-                TextButton(onClick = updater::confirm) { Text("Continue") }
+                TextButton(onClick = updater::confirm) { Text(stringResource(R.string.update_continue)) }
             } else if (!isBusy) {
-                TextButton(onClick = updater::install) { Text(if (step is InstallStep.Failed) "Try again" else "Update") }
+                TextButton(onClick = updater::install) { Text(stringResource(if (step is InstallStep.Failed) R.string.update_try_again else R.string.update_now)) }
             }
         },
         dismissButton = {
             // Always there, so a missing answer from Android cannot trap the dialog.
             TextButton(onClick = updater::dismiss) {
                 Text(
-                    when (step) {
-                        is InstallStep.Downloading, InstallStep.Installing, InstallStep.Confirming -> "Cancel"
-                        else -> "Later"
-                    },
+                    stringResource(when (step) {
+                        is InstallStep.Downloading, InstallStep.Installing, InstallStep.Confirming -> R.string.update_cancel
+                        else -> R.string.update_later
+                    }),
                 )
             }
         },
@@ -108,11 +109,11 @@ private fun NoteLine(block: NoteBlock) {
 @Composable
 private fun StepStatus(step: InstallStep) {
     val text = when (step) {
-        InstallStep.Offered -> "Your data stays as it is."
-        is InstallStep.Downloading -> "Downloading, ${(step.share * 100).toInt()}%"
-        InstallStep.NeedsPermission -> "Allow installs from Meel, then come back."
-        InstallStep.Installing -> "Installing. Meel closes when it is done."
-        InstallStep.Confirming -> "Android asks before it installs."
+        InstallStep.Offered -> stringResource(R.string.update_data_stays)
+        is InstallStep.Downloading -> stringResource(R.string.update_downloading, (step.share * 100).toInt().toString())
+        InstallStep.NeedsPermission -> stringResource(R.string.update_allow_installs)
+        InstallStep.Installing -> stringResource(R.string.update_installing)
+        InstallStep.Confirming -> stringResource(R.string.update_android_asks)
         is InstallStep.Failed -> step.reason
     }
     val color = if (step is InstallStep.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
