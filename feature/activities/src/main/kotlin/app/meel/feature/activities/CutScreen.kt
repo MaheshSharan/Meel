@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ private const val STEP_POINTS = 5
 private enum class Mode(val label: Int, val hint: Int, val question: Int, val confirm: Int) {
     TRIM(R.string.cut_trim, R.string.cut_hint, R.string.cut_confirm_title, R.string.cut_confirm),
     CROP(R.string.cut_crop, R.string.cut_hint_crop, R.string.cut_crop_title, R.string.cut_crop_confirm),
+    SPLIT(R.string.cut_split, R.string.cut_hint_split, R.string.cut_split_title, R.string.cut_split_confirm),
 }
 
 /** Takes parts off an activity with a route. Nothing changes before the question at the end. */
@@ -64,6 +66,7 @@ internal fun CutScreen(state: ActivityState, onBack: () -> Unit, onCut: (Cut) ->
     val cut: Cut = when (mode) {
         Mode.TRIM -> Cut.Trim(from, to)
         Mode.CROP -> Cut.Crop(from, to)
+        Mode.SPLIT -> Cut.Split(from)
     }
     val isTrim = mode == Mode.TRIM
     val pieces = remember(cut, state.activity) { Cutting.apply(cut, state.activity, points, state.trace.laps, state.trace.heart) }
@@ -75,28 +78,45 @@ internal fun CutScreen(state: ActivityState, onBack: () -> Unit, onCut: (Cut) ->
             Choice(Mode.entries.map { it to stringResource(it.label) }, mode, {
                 mode = it
                 // Each starts where it takes nothing, or a middle part that is easy to move.
-                from = if (it == Mode.TRIM) 0 else last / 3
-                to = if (it == Mode.TRIM) last else last * 2 / 3
+                from = when (it) {
+                    Mode.TRIM -> 0
+                    Mode.CROP -> last / 3
+                    Mode.SPLIT -> last / 2
+                }
+                to = if (it == Mode.CROP) last * 2 / 3 else last
             })
-            Way(points, if (isTrim) listOf(from..to) else listOf(0..from, to..last), listOf(from, to))
+            val kept = when (mode) {
+                Mode.TRIM -> listOf(from..to)
+                Mode.CROP -> listOf(0..from, to..last)
+                Mode.SPLIT -> listOf(0..from)
+            }
+            Way(points, kept, if (mode == Mode.SPLIT) listOf(from) else listOf(from, to))
             Note(stringResource(mode.hint))
             val colors = MaterialTheme.colorScheme
-            RangeSlider(
-                value = from.toFloat()..to.toFloat(),
-                onValueChange = {
-                    from = it.start.roundToInt()
-                    to = it.endInclusive.roundToInt()
-                },
-                valueRange = 0f..last.toFloat(),
-                // Blue is what stays, between the ends for a trim and outside them for a crop.
-                colors = SliderDefaults.colors(
-                    thumbColor = colors.primary,
-                    activeTrackColor = if (isTrim) colors.secondary else colors.surfaceContainerHigh,
-                    inactiveTrackColor = if (isTrim) colors.surfaceContainerHigh else colors.secondary,
-                ),
-            )
-            End(state, points[from], stringResource(R.string.cut_start), from, 0..to - 1) { from = it }
-            End(state, points[to], stringResource(R.string.cut_end), to, from + 1..last) { to = it }
+            if (mode == Mode.SPLIT) {
+                Slider(
+                    from.toFloat(), { from = it.roundToInt() }, valueRange = 0f..last.toFloat(),
+                    colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.secondary, inactiveTrackColor = colors.surfaceContainerHigh),
+                )
+                End(state, points[from], stringResource(R.string.cut_point), from, 1..<last) { from = it }
+            } else {
+                RangeSlider(
+                    value = from.toFloat()..to.toFloat(),
+                    onValueChange = {
+                        from = it.start.roundToInt()
+                        to = it.endInclusive.roundToInt()
+                    },
+                    valueRange = 0f..last.toFloat(),
+                    // Blue is what stays, between the ends for a trim and outside them for a crop.
+                    colors = SliderDefaults.colors(
+                        thumbColor = colors.primary,
+                        activeTrackColor = if (isTrim) colors.secondary else colors.surfaceContainerHigh,
+                        inactiveTrackColor = if (isTrim) colors.surfaceContainerHigh else colors.secondary,
+                    ),
+                )
+                End(state, points[from], stringResource(R.string.cut_start), from, 0..to - 1) { from = it }
+                End(state, points[to], stringResource(R.string.cut_end), to, from + 1..last) { to = it }
+            }
             Result(state, pieces)
         }
     }
@@ -126,10 +146,9 @@ private fun Result(state: ActivityState, pieces: List<Piece>) {
         return
     }
     MeelCard {
-        pieces.forEach {
-            Line(stringResource(R.string.cut_kept), amount(state, it.activity.distanceM, it.activity.movingMillis))
-        }
-        Line(stringResource(R.string.cut_removed), removed(state, pieces))
+        val names = if (pieces.size > 1) listOf(R.string.cut_first, R.string.cut_second) else listOf(R.string.cut_kept)
+        pieces.zip(names).forEach { (piece, name) -> Line(stringResource(name), amount(state, piece.activity.distanceM, piece.activity.movingMillis)) }
+        if (pieces.size == 1) Line(stringResource(R.string.cut_removed), removed(state, pieces))
     }
 }
 
@@ -158,7 +177,7 @@ private fun removed(state: ActivityState, pieces: List<Piece>): String = amount(
 private fun warning(state: ActivityState, pieces: List<Piece>): String {
     val activity = state.activity
     return listOfNotNull(
-        stringResource(R.string.cut_gone, removed(state, pieces)),
+        if (pieces.size > 1) stringResource(R.string.cut_split_gone) else stringResource(R.string.cut_gone, removed(state, pieces)),
         stringResource(R.string.cut_drops_steps).takeIf { activity.steps != null },
         stringResource(R.string.cut_drops_heart).takeIf { activity.averageHeart != null && state.trace.heart.isEmpty() },
         stringResource(R.string.cut_keeps_route).takeIf { state.isRouteSaved },

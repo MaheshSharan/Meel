@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cut_open">Trim or crop</string>
-    <string name="cut_title">Trim or crop</string>
-    <string name="cut_trim">Trim ends</string>
-    <string name="cut_crop">Crop middle</string>
+    <string name="cut_open">Trim, crop or split</string>
+    <string name="cut_title">Edit the way</string>
+    <string name="cut_trim">Trim</string>
+    <string name="cut_crop">Crop</string>
+    <string name="cut_split">Split</string>
     <string name="cut_hint">The blue part stays. Drag its ends, or step them.</string>
     <string name="cut_hint_crop">The blue parts stay and are joined. The dots mark what is cut out.</string>
+    <string name="cut_hint_split">The dot marks where the second activity starts.</string>
     <string name="cut_start">start</string>
     <string name="cut_end">end</string>
     <string name="cut_at">At %1$s</string>
+    <string name="cut_point">split point</string>
+    <string name="cut_first">First activity</string>
+    <string name="cut_second">Second activity</string>
     <string name="cut_kept">Stays</string>
     <string name="cut_removed">Removed</string>
     <string name="cut_amount">%1$s %2$s · %3$s</string>
@@ -17,6 +22,9 @@
     <string name="cut_confirm">Trim</string>
     <string name="cut_crop_title">Crop this activity?</string>
     <string name="cut_crop_confirm">Crop</string>
+    <string name="cut_split_title">Split into two activities?</string>
+    <string name="cut_split_confirm">Split</string>
+    <string name="cut_split_gone">This activity is replaced by two. The raw GPS log of a recording is removed for good.</string>
     <string name="cut_gone">%1$s is removed for good, and so is the raw GPS log of a recording.</string>
     <string name="cut_drops_steps">The step count is dropped, as it cannot be divided.</string>
     <string name="cut_drops_heart">The heart rate is dropped, as its readings are not on this phone.</string>

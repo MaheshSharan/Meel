@@ -68,6 +68,20 @@ class CuttingTest {
     }
 
     @Test
+    fun `two parts share out everything once`() {
+        val (first, second) = cut(Cut.Split(40))
+        assertEquals(START, first.activity.id)
+        assertEquals(START + 40_000, second.activity.id)
+        assertEquals(activity.distanceM, first.activity.distanceM + second.activity.distanceM, 1e-6)
+        assertEquals(activity.movingMillis, first.activity.movingMillis + second.activity.movingMillis)
+        assertEquals(100.0, first.activity.climbM!! + second.activity.climbM!!, 1e-6)
+        assertEquals(heart, first.heart + second.heart)
+        assertEquals(listOf(Lap(1, 10_000, 10_000, 30.0)), first.laps)
+        assertEquals(listOf(Lap(1, 10_000, 10_000, 30.0), Lap(2, 50_000, 40_000, 150.0)), second.laps)
+        assertTrue(cut(Cut.Split(2)).isEmpty())
+    }
+
+    @Test
     fun `nothing to take away or too little left is refused`() {
         assertTrue(cut(Cut.Trim(0, 100)).isEmpty())
         assertTrue(cut(Cut.Trim(50, 55)).isEmpty())

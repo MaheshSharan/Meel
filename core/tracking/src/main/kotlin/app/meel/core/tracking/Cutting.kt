@@ -26,6 +26,7 @@ object Cutting {
             emptyList()
         }
         is Cut.Crop -> if (cut.from > 0 && cut.to < last && cut.from < cut.to) listOf(listOf(0..cut.from, cut.to..last)) else emptyList()
+        is Cut.Split -> if (cut.at in 1..<last) listOf(listOf(0..cut.at), listOf(cut.at..last)) else emptyList()
     }
 
     /**
@@ -57,7 +58,8 @@ object Cutting {
             }
             val since = if (isHead) activity.startedAtMillis else first.atMillis
             val until = if (isTail) activity.endedAtMillis else last.atMillis
-            heart.filterTo(beats) { it.atMillis in since..until }
+            // A reading at the point where two parts meet belongs to the earlier one only.
+            heart.filterTo(beats) { (if (isHead) it.atMillis >= since else it.atMillis > since) && it.atMillis <= until }
             distanceM += toM - fromM
             movingMillis += toMillis - fromMillis
         }
