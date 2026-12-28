@@ -1,5 +1,7 @@
 package app.meel.feature.account
 
+import dagger.hilt.android.qualifiers.ApplicationContext
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +33,7 @@ data class Search(val isRunning: Boolean = false, val found: List<NearbySensor> 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HeartViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val account: Account,
     private val sensor: HeartRateSensor,
     private val activities: ActivityRepository,
@@ -49,7 +52,7 @@ class HeartViewModel @Inject constructor(
     }
 
     /** The chosen sensor, or null. */
-    val chosen = account.profile.map { me -> me?.heartSensor?.let { NearbySensor(it, me.heartSensorName ?: "Heart rate sensor") } }
+    val chosen = account.profile.map { me -> me?.heartSensor?.let { NearbySensor(it, me.heartSensorName ?: context.getString(R.string.account_heart_sensor)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The pulse right now, to see that the sensor works. */
@@ -63,11 +66,11 @@ class HeartViewModel @Inject constructor(
             withTimeoutOrNull(SCAN_TIME) {
                 sensor.nearby().catch {
                     Log.w("HeartViewModel", "Search failed: ${it.javaClass.simpleName}")
-                    search.value = search.value.copy(message = "The search did not start. Check that Bluetooth is on.")
+                    search.value = search.value.copy(message = context.getString(R.string.account_search_failed))
                 }.collect { search.value = search.value.copy(found = it) }
             }
             val end = search.value
-            search.value = end.copy(isRunning = false, message = end.message ?: "Nothing found. Wear the sensor and try again.".takeIf { end.found.isEmpty() })
+            search.value = end.copy(isRunning = false, message = end.message ?: context.getString(R.string.account_nothing_found).takeIf { end.found.isEmpty() })
         }
     }
 

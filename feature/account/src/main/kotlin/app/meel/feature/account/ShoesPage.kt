@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -33,12 +34,13 @@ import app.meel.core.model.Format
 import app.meel.core.model.Shoe
 import app.meel.core.model.Units
 import app.meel.core.model.distanceByShoe
+import app.meel.feature.account.R as AccountR
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /** [meters] by shoe id. */
 internal class ShoesState(val shoes: List<Shoe>, val meters: Map<Long, Double>, val units: Units)
@@ -64,17 +66,17 @@ internal fun ShoesPage(onBack: () -> Unit, model: ShoesViewModel = hiltViewModel
     val state by model.state.collectAsStateWithLifecycle()
     var leaving by remember { mutableStateOf<Shoe?>(null) }
     val name = rememberTextFieldState()
-    Page("Shoes", onBack = onBack) {
-        Note("Choose the shoes on an activity's page, and their distance adds up here.")
+    Page(stringResource(AccountR.string.account_shoes), onBack = onBack) {
+        Note(stringResource(AccountR.string.account_shoes_text))
         state?.let { shown ->
             shown.shoes.forEach { shoe ->
                 val distance = "${Format.distance(shown.meters[shoe.id] ?: 0.0, shown.units, 1)} ${Format.distanceUnit(shown.units)}"
-                ListRow(shoe.name, subtitle = distance) { RoundIcon(R.drawable.ic_trash, "Delete ${shoe.name}", { leaving = shoe }) }
+                ListRow(shoe.name, subtitle = distance) { RoundIcon(R.drawable.ic_trash, stringResource(AccountR.string.account_delete_named, shoe.name), { leaving = shoe }) }
             }
         }
-        Field(name, "Name of the pair", Modifier.padding(top = 16.dp), keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+        Field(name, stringResource(AccountR.string.account_pair_name), Modifier.padding(top = 16.dp), keyboard = KeyboardOptions(KeyboardCapitalization.Words))
         MeelButton(
-            "Add shoes", {
+            stringResource(AccountR.string.account_add_shoes), {
                 model.add(name.text.toString())
                 name.clearText()
             },
@@ -82,6 +84,6 @@ internal fun ShoesPage(onBack: () -> Unit, model: ShoesViewModel = hiltViewModel
         )
     }
     leaving?.let { shoe ->
-        ConfirmDialog("Delete ${shoe.name}?", "Its activities stay, without shoes.", "Delete", { model.delete(shoe.id) }, { leaving = null })
+        ConfirmDialog(stringResource(AccountR.string.account_delete_question, shoe.name), stringResource(AccountR.string.account_activities_stay), stringResource(AccountR.string.account_delete), { model.delete(shoe.id) }, { leaving = null })
     }
 }

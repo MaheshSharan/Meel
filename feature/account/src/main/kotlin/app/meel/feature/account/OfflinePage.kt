@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -61,6 +62,7 @@ import app.meel.core.map.MeelMap
 import app.meel.core.map.OfflineArea
 import app.meel.core.model.Format
 import app.meel.core.model.Position
+import app.meel.feature.account.R as AccountR
 
 private const val NAME_LENGTH = 40
 
@@ -89,44 +91,44 @@ internal fun SavedAreas(
 ) {
     var leaving by remember { mutableStateOf<OfflineArea?>(null) }
     val areas = state.listed ?: return
-    Page("Offline maps", onBack = onBack, bottom = {
-        MeelButton("Add an area", onAdd, icon = R.drawable.ic_plus, isEnabled = state.progress == null)
+    Page(stringResource(AccountR.string.account_offline_maps), onBack = onBack, bottom = {
+        MeelButton(stringResource(AccountR.string.account_add_area), onAdd, icon = R.drawable.ic_plus, isEnabled = state.progress == null)
     }) {
-        Note("Saved areas show the standard open map without a signal. Satellite, terrain and Google need the internet.")
+        Note(stringResource(AccountR.string.account_offline_text))
         state.message?.let { Text(it, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall) }
         state.progress?.let { share ->
             MeelCard(Modifier.padding(top = 16.dp)) {
-                Text("Saving, ${(share * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(AccountR.string.account_saving_percent, (share * 100).toInt()), style = MaterialTheme.typography.titleMedium)
                 ProgressTrack(share, Modifier.padding(vertical = 12.dp))
-                Note("You can leave this page. Keep Meel open until it is done.")
-                MeelButton("Cancel", onCancel, Modifier.padding(top = 12.dp), ButtonKind.SECONDARY)
+                Note(stringResource(AccountR.string.account_keep_open))
+                MeelButton(stringResource(AccountR.string.account_cancel), onCancel, Modifier.padding(top = 12.dp), ButtonKind.SECONDARY)
             }
         }
         if (areas.isEmpty() && state.progress == null) {
-            EmptyState(PandaPose.SLEEP, "No areas yet", "Save the streets where you run, while you have a signal.")
+            EmptyState(PandaPose.SLEEP, stringResource(AccountR.string.account_no_areas), stringResource(AccountR.string.account_no_areas_text))
         }
         areas.forEach { area ->
             val size = Format.megabytes(area.bytes)
-            ListRow(area.name, subtitle = if (area.isComplete) size else "$size, not complete", icon = R.drawable.ic_map_trifold) {
+            ListRow(area.name, subtitle = if (area.isComplete) size else stringResource(AccountR.string.account_not_complete, size), icon = R.drawable.ic_map_trifold) {
                 // Nothing is changed beside a running download.
                 if (state.active == null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!area.isComplete) RoundIcon(R.drawable.ic_download_simple, "Resume ${area.name}", { onResume(area) })
-                        RoundIcon(R.drawable.ic_trash, "Delete ${area.name}", { leaving = area })
+                        if (!area.isComplete) RoundIcon(R.drawable.ic_download_simple, stringResource(AccountR.string.account_resume_named, area.name), { onResume(area) })
+                        RoundIcon(R.drawable.ic_trash, stringResource(AccountR.string.account_delete_named, area.name), { leaving = area })
                     }
                 }
             }
         }
     }
     leaving?.let { area ->
-        ConfirmDialog("Delete ${area.name}?", "You can save it again whenever you have a signal.", "Delete", { onDelete(area) }, { leaving = null })
+        ConfirmDialog(stringResource(AccountR.string.account_delete_question, area.name), stringResource(AccountR.string.account_delete_area_text), stringResource(AccountR.string.account_delete), { onDelete(area) }, { leaving = null })
     }
 }
 
 /** What the map shows is what gets saved. */
 @Composable
 internal fun AreaChooser(here: Position?, onBack: () -> Unit, onSave: (String, MapArea) -> Unit) {
-    val name = rememberTextFieldState("My area")
+    val name = rememberTextFieldState(stringResource(AccountR.string.account_my_area))
     var area by remember { mutableStateOf<MapArea?>(null) }
     val density = LocalDensity.current
     var formHeight by remember { mutableIntStateOf(0) }
@@ -137,14 +139,15 @@ internal fun AreaChooser(here: Position?, onBack: () -> Unit, onSave: (String, M
             MeelMap(remember { MapContent() }, Modifier.fillMaxSize(), here, bottomInset = with(density) { formHeight.toDp() }, onArea = { area = it })
         }
         Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
-            Text("Choose an area", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            RoundIcon(R.drawable.ic_arrow_left, stringResource(AccountR.string.account_back), onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
+            Text(stringResource(AccountR.string.account_choose_area), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
         Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { formHeight = it.height }.navigationBarsPadding().imePadding().padding(12.dp).fillMaxWidth().card().padding(16.dp)) {
-            Note(if (fits) "Everything on the screen is saved, down to small streets." else "Zoom in until a town fits on the screen.", Modifier.padding(bottom = 12.dp))
-            Field(name, "Name", keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+            Note(stringResource(if (fits) AccountR.string.account_area_fits else AccountR.string.account_area_zoom), Modifier.padding(bottom = 12.dp))
+            Field(name, stringResource(AccountR.string.account_name), keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+            val unnamed = stringResource(AccountR.string.account_area)
             MeelButton(
-                "Save this area", { area?.let { onSave(name.text.toString().trim().ifEmpty { "Area" }.take(NAME_LENGTH), it) } },
+                stringResource(AccountR.string.account_save_area), { area?.let { onSave(name.text.toString().trim().ifEmpty { unnamed }.take(NAME_LENGTH), it) } },
                 icon = R.drawable.ic_download_simple, isEnabled = fits,
             )
         }

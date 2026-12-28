@@ -21,7 +21,7 @@ internal fun Context.hasScreenLock() = getSystemService(KeyguardManager::class.j
 
 internal fun Context.lockCheck(hasPassword: Boolean) = lockCheck(hasPassword, hasFingerprint(), hasScreenLock())
 
-internal suspend fun confirmFingerprint(activity: Activity, title: String, dismiss: String = "Use password"): Boolean =
+internal suspend fun confirmFingerprint(activity: Activity, title: String, dismiss: String = activity.getString(R.string.account_use_password)): Boolean =
     confirm(activity, title) { answer -> setNegativeButton(dismiss, activity.mainExecutor) { _, _ -> answer(false) } }
 
 /** Fingerprint, PIN or pattern, whichever opens the phone. Android allows no button of our own beside it. */

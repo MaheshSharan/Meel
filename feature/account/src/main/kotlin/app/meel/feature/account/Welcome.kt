@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -39,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -48,10 +52,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.data.BackupResult
 import app.meel.core.data.OpenedBackup
-import app.meel.core.design.GoogleButton
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.Field
+import app.meel.core.design.GoogleButton
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
 import app.meel.core.design.Page
@@ -60,6 +64,7 @@ import app.meel.core.design.PandaPose
 import app.meel.core.design.R
 import app.meel.core.design.rememberSecretState
 import app.meel.core.model.Format
+import app.meel.feature.account.R as AccountR
 import java.time.Instant
 import java.time.ZoneId
 
@@ -67,9 +72,11 @@ internal const val SHORTEST_PASSWORD = 8
 private const val LONGEST_NAME = 40
 
 /** What is wrong with a typed name, or null when it can be used. */
-internal fun nameProblem(name: CharSequence) = when {
-    name.isBlank() -> "Enter your name"
-    name.length > LONGEST_NAME -> "Use $LONGEST_NAME characters or fewer"
+/** The message takes [LONGEST_NAME] as its number. */
+@StringRes
+internal fun nameProblem(name: CharSequence): Int? = when {
+    name.isBlank() -> AccountR.string.account_name_missing
+    name.length > LONGEST_NAME -> AccountR.string.account_name_too_long
     else -> null
 }
 
@@ -87,16 +94,16 @@ fun WelcomeFlow(startsWithRestore: Boolean = false, model: AccountViewModel = hi
     when (step) {
         WelcomeStep.INTRO -> Intro({ open(WelcomeStep.SIGN_UP) }, { open(WelcomeStep.RESTORE) })
         WelcomeStep.SIGN_UP -> SignUp(model) { open(WelcomeStep.INTRO) }
-        WelcomeStep.RESTORE -> RestorePage(model, "Restore a backup") { open(WelcomeStep.INTRO) }
+        WelcomeStep.RESTORE -> RestorePage(model, stringResource(AccountR.string.account_restore_title)) { open(WelcomeStep.INTRO) }
     }
 }
 
-private class IntroPage(val pose: PandaPose, val title: String, val text: String)
+private class IntroPage(val pose: PandaPose, @StringRes val title: Int, @StringRes val text: Int)
 
 private val introPages = listOf(
-    IntroPage(PandaPose.RUN, "Run with Meelo", "Live map, distance, pace and climb. Start with one tap."),
-    IntroPage(PandaPose.WAVE, "Every step counts", "Daily steps, goals and streaks, without a watch or band."),
-    IntroPage(PandaPose.CHEER, "Free, and yours alone", "No ads and no subscription. Your runs stay on this phone, encrypted."),
+    IntroPage(PandaPose.RUN, AccountR.string.account_intro_run, AccountR.string.account_intro_run_text),
+    IntroPage(PandaPose.WAVE, AccountR.string.account_intro_steps, AccountR.string.account_intro_steps_text),
+    IntroPage(PandaPose.CHEER, AccountR.string.account_intro_free, AccountR.string.account_intro_free_text),
 )
 
 @Composable
@@ -111,9 +118,9 @@ private fun Intro(onSignUp: () -> Unit, onRestore: () -> Unit) {
                     Panda(page.pose, Modifier.width(280.dp), isMoving = pager.currentPage == index)
                 }
                 Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp).height(150.dp)) {
-                    Text(page.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+                    Text(stringResource(page.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)
                     Spacer(Modifier.height(10.dp))
-                    Text(page.text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(page.text), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
@@ -125,8 +132,8 @@ private fun Intro(onSignUp: () -> Unit, onRestore: () -> Unit) {
             }
         }
         Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp)) {
-            MeelButton("Get started", onSignUp)
-            TextButton(onRestore, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("I have a backup", style = MaterialTheme.typography.titleSmall) }
+            MeelButton(stringResource(AccountR.string.account_get_started), onSignUp)
+            TextButton(onRestore, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(stringResource(AccountR.string.account_have_backup), style = MaterialTheme.typography.titleSmall) }
         }
     }
 }
@@ -141,8 +148,8 @@ private fun SignUp(model: AccountViewModel, onBack: () -> Unit) {
     var isTried by rememberSaveable { mutableStateOf(false) }
     val nameProblem = nameProblem(name.text)
     val isPasswordGood = password.text.length >= SHORTEST_PASSWORD
-    Page("Create your account", onBack = onBack, bottom = {
-        MeelButton("Create account", {
+    Page(stringResource(AccountR.string.account_create_title), onBack = onBack, bottom = {
+        MeelButton(stringResource(AccountR.string.account_create), {
             isTried = true
             if (nameProblem == null && isPasswordGood) model.signUp(name.text.toString(), password.text.toString())
         }, isBusy = isBusy)
@@ -150,13 +157,13 @@ private fun SignUp(model: AccountViewModel, onBack: () -> Unit) {
             GoogleButton({ model.google(activity) }, isEnabled = !isBusy)
         }
     }) {
-        Field(name, "Your name", error = nameProblem.takeIf { isTried }, keyboard = KeyboardOptions(KeyboardCapitalization.Words), autofill = ContentType.PersonFullName)
+        Field(name, stringResource(AccountR.string.account_your_name), error = nameProblem?.let { stringResource(it, LONGEST_NAME) }.takeIf { isTried }, keyboard = KeyboardOptions(KeyboardCapitalization.Words), autofill = ContentType.PersonFullName)
         Field(
-            password, "Password", error = "Use at least $SHORTEST_PASSWORD characters".takeIf { isTried && !isPasswordGood },
-            hint = "At least $SHORTEST_PASSWORD characters", isPassword = true, autofill = ContentType.NewPassword,
+            password, stringResource(AccountR.string.account_password), error = stringResource(AccountR.string.account_use_at_least, SHORTEST_PASSWORD).takeIf { isTried && !isPasswordGood },
+            hint = stringResource(AccountR.string.account_at_least, SHORTEST_PASSWORD), isPassword = true, autofill = ContentType.NewPassword,
         )
         Problem(message)
-        Note("The account lives on this phone. No email, no server, nothing to confirm.")
+        Note(stringResource(AccountR.string.account_lives_here))
     }
 }
 
@@ -183,17 +190,17 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
     val hasAppLock = model.profile.collectAsStateWithLifecycle().value?.hasAppLock == true
     val picker = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) model.openBackup(it, password.text.toString()) }
     Page(title, onBack = onBack, bottom = {
-        MeelButton("Choose backup file", { picker.launch(arrayOf("*/*")) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy || work.isRunning)
+        MeelButton(stringResource(AccountR.string.account_choose_file), { picker.launch(arrayOf("*/*")) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy || work.isRunning)
     }) {
         Panda(PandaPose.WAVE, Modifier.width(150.dp).align(Alignment.CenterHorizontally))
-        Note("Enter the password you chose for the backup, then pick the file. You see what it holds before anything is replaced.", Modifier.padding(vertical = 20.dp))
-        Field(password, "Backup password", isPassword = true, autofill = ContentType.Password)
+        Note(stringResource(AccountR.string.account_restore_text), Modifier.padding(vertical = 20.dp))
+        Field(password, stringResource(AccountR.string.account_backup_password), isPassword = true, autofill = ContentType.Password)
         BackupProgress(work)
-        Problem(message ?: work.result?.takeIf { isAsked }?.problem)
+        Problem(message ?: work.result?.takeIf { isAsked }?.problem?.let { stringResource(it) })
     }
     opened?.let { backup ->
         ConfirmDialog(
-            "Restore this backup?", summary(backup, hasAppLock), "Replace everything",
+            stringResource(AccountR.string.account_restore_question), summary(backup, hasAppLock), stringResource(AccountR.string.account_replace_everything),
             onConfirm = {
                 isAsked = true
                 model.restore(backup)
@@ -202,14 +209,18 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
     }
 }
 
+@Composable
 private fun summary(backup: OpenedBackup, hasAppLock: Boolean): String {
-    fun count(number: Int, one: String, many: String) = "${Format.count(number.toLong())} ${if (number == 1) one else many}"
-    val made = backup.createdAtMillis?.let { "Made on ${Format.date(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate())}." }
-        ?: "Its date was not saved."
-    val holds = "It holds ${count(backup.activities, "activity", "activities")}, ${count(backup.routes, "saved route", "saved routes")}, " +
-        "${count(backup.stepDays, "day", "days")} of steps and ${count(backup.zones, "privacy zone", "privacy zones")}."
-    val lock = " App lock will be off afterwards.".takeIf { hasAppLock || backup.hasAppLock }.orEmpty()
-    return "$made $holds\n\nEverything on this phone is replaced.$lock"
+    @Composable
+    fun count(@PluralsRes words: Int, number: Int) = pluralStringResource(words, number, Format.count(number.toLong()))
+    val made = backup.createdAtMillis?.let { stringResource(AccountR.string.account_made_on, Format.date(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate())) }
+        ?: stringResource(AccountR.string.account_date_unknown)
+    val holds = stringResource(
+        AccountR.string.account_holds, count(AccountR.plurals.account_activities, backup.activities), count(AccountR.plurals.account_routes, backup.routes),
+        count(AccountR.plurals.account_step_days, backup.stepDays), count(AccountR.plurals.account_zones, backup.zones),
+    )
+    val replaced = stringResource(if (hasAppLock || backup.hasAppLock) AccountR.string.account_replaced_lock_off else AccountR.string.account_replaced)
+    return "$made $holds\n\n$replaced"
 }
 
 /** Shown until confirmed. Only hashes are kept, so after the app has ended new codes take their place. */
@@ -219,15 +230,15 @@ fun CodesScreen(model: AccountViewModel = hiltViewModel()) {
     LaunchedEffect(codes == null) { if (codes == null) model.reissueCodes() }
     val shown = codes ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
-    Page("Save your recovery codes", bottom = {
-        MeelButton("I saved them", model::codesSaved)
-        MeelButton("Save or send a copy", {
+    Page(stringResource(AccountR.string.account_save_codes), bottom = {
+        MeelButton(stringResource(AccountR.string.account_saved_them), model::codesSaved)
+        MeelButton(stringResource(AccountR.string.account_send_copy), {
             val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(android.content.Intent.EXTRA_TEXT, "Meel recovery codes. Each works once.\n\n" + shown.joinToString("\n"))
+                .putExtra(android.content.Intent.EXTRA_TEXT, context.getString(AccountR.string.account_codes_copy, shown.joinToString("\n")))
             context.startActivity(android.content.Intent.createChooser(send, null))
         }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_share_network)
     }) {
-        Note("If you forget your password, one of these lets you in. Each works once, and only the ones shown here. There is no server, so nobody else can reset it for you.")
+        Note(stringResource(AccountR.string.account_codes_text))
         Column(
             Modifier.padding(top = 24.dp).fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 20.dp),
             Arrangement.spacedBy(18.dp),

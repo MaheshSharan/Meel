@@ -20,5 +20,5 @@ internal fun Context.openScreen(vararg screens: Intent) {
             Log.i(TAG, "Screen not open to other apps: ${e.javaClass.simpleName}")
         }
     }
-    Toast.makeText(this, "This phone cannot open that page", Toast.LENGTH_LONG).show()
+    Toast.makeText(this, R.string.account_cannot_open_page, Toast.LENGTH_LONG).show()
 }

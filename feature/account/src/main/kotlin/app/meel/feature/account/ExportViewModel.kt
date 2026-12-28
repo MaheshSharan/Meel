@@ -45,7 +45,7 @@ class ExportViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) { // storage providers fail in many ways
                 Log.w(TAG, "Export failed: ${e.javaClass.simpleName}")
-                state.value = ExportState(message = "The files could not be saved. Check your free space and try again.")
+                state.value = ExportState(message = context.getString(R.string.account_export_failed))
             } finally {
                 // A half written or empty zip would pass for a complete one.
                 if (!isDone) discard(target)
@@ -59,8 +59,8 @@ class ExportViewModel @Inject constructor(
     }
 
     private fun said(result: Exported): String {
-        if (result.written == 0) return "No activity has a route to export"
-        val left = if (result.withoutRoute == 0) "" else ", ${result.withoutRoute} without a route left out"
-        return "Exported ${result.written}$left"
+        if (result.written == 0) return context.getString(R.string.account_nothing_to_export)
+        if (result.withoutRoute == 0) return context.getString(R.string.account_exported, result.written)
+        return context.getString(R.string.account_exported_left_out, result.written, result.withoutRoute)
     }
 }

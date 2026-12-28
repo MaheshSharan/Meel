@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,10 +51,10 @@ internal fun weightEntry(text: String, units: Units): WeightEntry {
 internal fun GoalFields(me: Profile, onChange: ((Profile) -> Profile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         MeelCard {
-            Heading("Units")
+            Heading(stringResource(R.string.account_units))
             // The weekly goal keeps its round number in the new unit.
             Choice(
-                listOf(Units.METRIC to "Kilometres", Units.IMPERIAL to "Miles"), me.units,
+                listOf(Units.METRIC to stringResource(R.string.account_kilometres), Units.IMPERIAL to stringResource(R.string.account_miles)), me.units,
                 { units -> onChange { it.copy(units = units, weeklyGoalM = Goals.weekly(it) * units.splitM) } },
             )
         }
@@ -68,16 +69,16 @@ private fun Heading(text: String, modifier: Modifier = Modifier) =
 
 @Composable
 private fun GoalSteppers(me: Profile, onChange: ((Profile) -> Profile) -> Unit) = MeelCard {
-    Heading("Steps a day")
+    Heading(stringResource(R.string.account_steps_a_day))
     Stepper(
-        Format.count(me.stepGoal.toLong()), "steps a day",
+        Format.count(me.stepGoal.toLong()), stringResource(R.string.account_steps_a_day_name),
         { onChange { Goals.changeSteps(it, -1) } }.takeIf { me.stepGoal > Goals.STEPS.first },
         { onChange { Goals.changeSteps(it, 1) } }.takeIf { me.stepGoal < Goals.STEPS.last },
     )
-    Heading("Distance a week", Modifier.padding(top = 20.dp))
+    Heading(stringResource(R.string.account_distance_a_week), Modifier.padding(top = 20.dp))
     val weekly = Goals.weekly(me)
     Stepper(
-        "$weekly ${Format.distanceUnit(me.units)}", "distance a week",
+        "$weekly ${Format.distanceUnit(me.units)}", stringResource(R.string.account_distance_a_week_name),
         { onChange { Goals.changeWeekly(it, -1) } }.takeIf { weekly > Goals.WEEKLY.first },
         { onChange { Goals.changeWeekly(it, 1) } }.takeIf { weekly < Goals.WEEKLY.last },
     )
@@ -93,9 +94,9 @@ private fun WeightField(me: Profile, onChange: ((Profile) -> Profile) -> Unit) {
     val before = remember(me.units) { me.weightKg }
     val isRejected = weightEntry(weight.text.toString(), me.units) == WeightEntry.Rejected
     Field(
-        weight, if (me.units == Units.METRIC) "Weight in kg, optional" else "Weight in pounds, optional",
-        error = if (me.units == Units.METRIC) "Enter 20 to 400 kg".takeIf { isRejected } else "Enter 45 to 880 pounds".takeIf { isRejected },
-        hint = "Only used to estimate energy", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
+        weight, stringResource(if (me.units == Units.METRIC) R.string.account_weight_kg else R.string.account_weight_pounds),
+        error = stringResource(if (me.units == Units.METRIC) R.string.account_weight_range_kg else R.string.account_weight_range_pounds).takeIf { isRejected },
+        hint = stringResource(R.string.account_weight_hint), keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
     LaunchedEffect(weight.text) {
         // Saving the rounded number just for opening the page would change the weight.

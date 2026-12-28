@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import app.meel.core.design.Note
 import app.meel.core.design.Page
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
+import app.meel.feature.account.R as AccountR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -44,7 +46,7 @@ internal fun LicensesPage(onBack: () -> Unit) {
         LicenseText(component) { open = null }
         return
     }
-    Page("Open source licenses", onBack = onBack) {
+    Page(stringResource(AccountR.string.account_licenses), onBack = onBack) {
         shipped.forEachIndexed { i, it ->
             ListRow(it.name, subtitle = it.license, onClick = { open = i }.takeIf { _ -> it.texts.isNotEmpty() })
         }
@@ -61,7 +63,7 @@ private fun LicenseText(component: Component, onBack: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
-        RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
+        RoundIcon(R.drawable.ic_arrow_left, stringResource(AccountR.string.account_back), onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
             item { Text(component.name, Modifier.padding(bottom = 16.dp).semantics { heading() }, MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge) }
             items(paragraphs) { Note(it, Modifier.padding(bottom = 12.dp)) }

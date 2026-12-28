@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -28,23 +29,25 @@ import app.meel.core.design.ListRow
 import app.meel.core.design.PermissionState
 import app.meel.core.design.R
 import app.meel.core.design.has
+import app.meel.feature.account.R as AccountR
 
 @Composable
 internal fun PermissionRow(permission: AppPermission, state: PermissionState) {
     val context = LocalContext.current
     // Android lets the person share a rough position only, which cannot measure a route.
     val isRough = permission == AppPermission.LOCATION && !state.isGranted && context.has(Manifest.permission.ACCESS_COARSE_LOCATION)
-    val text = if (isRough) "Switch on Precise to measure distance" else permission.reason
+    val text = if (isRough) stringResource(AccountR.string.account_switch_precise) else permission.reason
     AllowRow(permission.title, text, permission.icon, state.isGranted, onAllow = state::ask)
 }
 
 @Composable
-internal fun AllowRow(title: String, text: String, icon: Int, isAllowed: Boolean, action: String = "Allow", onAllow: () -> Unit) =
+internal fun AllowRow(title: String, text: String, icon: Int, isAllowed: Boolean, action: String = stringResource(AccountR.string.account_allow), onAllow: () -> Unit) =
     ListRow(title, subtitle = text, icon = icon) {
         if (isAllowed) {
-            Icon(painterResource(R.drawable.ic_check), "$title allowed", Modifier.size(24.dp), MaterialTheme.colorScheme.tertiary)
+            Icon(painterResource(R.drawable.ic_check), stringResource(AccountR.string.account_allowed, title), Modifier.size(24.dp), MaterialTheme.colorScheme.tertiary)
         } else {
-            TextButton(onAllow, Modifier.semantics { contentDescription = "$action $title" }) { Text(action, style = MaterialTheme.typography.titleSmall) }
+            val said = stringResource(AccountR.string.account_action_title, action, title)
+            TextButton(onAllow, Modifier.semantics { contentDescription = said }) { Text(action, style = MaterialTheme.typography.titleSmall) }
         }
     }
 
@@ -59,7 +62,7 @@ internal fun HealthConnectRow(model: AccountViewModel) {
         model.checkHealthConnect()
         onPauseOrDispose { }
     }
-    AllowRow("Step history", message ?: "Bring in steps from Health Connect", R.drawable.ic_heartbeat, isAllowed, "Connect") {
+    AllowRow(stringResource(AccountR.string.account_step_history), message ?: stringResource(AccountR.string.account_bring_steps), R.drawable.ic_heartbeat, isAllowed, stringResource(AccountR.string.account_connect)) {
         ask.launch(model.healthPermissions)
     }
 }
@@ -68,7 +71,7 @@ internal fun HealthConnectRow(model: AccountViewModel) {
 internal fun BatteryRow() {
     val context = LocalContext.current
     ListRow(
-        "Background battery use", subtitle = "If recordings stop early, remove the limit", icon = R.drawable.ic_lightning,
+        stringResource(AccountR.string.account_battery), subtitle = stringResource(AccountR.string.account_battery_text), icon = R.drawable.ic_lightning,
         onClick = { openBatterySettings(context) },
     )
 }

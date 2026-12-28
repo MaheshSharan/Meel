@@ -84,25 +84,25 @@ class AccountViewModel @Inject constructor(
             account.signUpWithGoogle(person.name, person.email)
             onDone()
         } else {
-            show(account.logInWithGoogle(person.email), "That is a different Google account", onDone)
+            show(account.logInWithGoogle(person.email), context.getString(R.string.account_different_google), onDone)
         }
     }
 
     fun linkGoogle(activity: Activity, password: String, onDone: () -> Unit) = work {
         var isLinked = false
         val result = account.linkGoogle(password) { googleSignIn?.signIn(activity)?.email.also { isLinked = it != null } }
-        show(result, "Wrong password") { if (isLinked) onDone() }
+        show(result, context.getString(R.string.account_wrong_password)) { if (isLinked) onDone() }
     }
 
-    fun logIn(password: String, onDone: () -> Unit) = work { show(account.logIn(password), "Wrong password", onDone) }
+    fun logIn(password: String, onDone: () -> Unit) = work { show(account.logIn(password), context.getString(R.string.account_wrong_password), onDone) }
 
     /** Passes the app lock without typing. It never stands in for logging in. */
     fun unlock(activity: Activity, onDone: () -> Unit) = viewModelScope.launch {
         val me = account.current()?.takeIf { it.hasAppLock && it.isSignedIn } ?: return@launch
         val isPassed = when (activity.lockCheck(me.passwordHash != null)) {
             LockCheck.PASSWORD -> false
-            LockCheck.FINGERPRINT -> confirmFingerprint(activity, "Unlock Meel")
-            LockCheck.SCREEN_LOCK -> confirmScreenLock(activity, "Unlock Meel")
+            LockCheck.FINGERPRINT -> confirmFingerprint(activity, context.getString(R.string.account_unlock_meel))
+            LockCheck.SCREEN_LOCK -> confirmScreenLock(activity, context.getString(R.string.account_unlock_meel))
             LockCheck.NONE -> true
         }
         if (isPassed) {
@@ -112,23 +112,23 @@ class AccountViewModel @Inject constructor(
     }
 
     fun reset(code: String, password: String, onDone: () -> Unit) =
-        work { show(account.resetPassword(code, password), "That code is not valid or was used before", onDone) }
+        work { show(account.resetPassword(code, password), context.getString(R.string.account_bad_code), onDone) }
 
     fun changePassword(old: String, new: String, onDone: () -> Unit) =
-        work { show(account.changePassword(Proof.Password(old), new), "Your current password is wrong", onDone) }
+        work { show(account.changePassword(Proof.Password(old), new), context.getString(R.string.account_wrong_current), onDone) }
 
     /** For an account without a password: the fingerprint, or else its Google account, comes first. */
     fun setFirstPassword(activity: Activity, new: String, onDone: () -> Unit) = work {
         val proof = when {
-            activity.hasFingerprint() -> Proof.Fingerprint.takeIf { confirmFingerprint(activity, "Confirm it is you", "Cancel") }
+            activity.hasFingerprint() -> Proof.Fingerprint.takeIf { confirmFingerprint(activity, context.getString(R.string.account_confirm_you), context.getString(R.string.account_cancel)) }
             hasGoogle && profile.value?.email != null -> googleSignIn?.signIn(activity)?.let { Proof.Google(it.email) }
-            else -> null.also { message.value = "Add a fingerprint in the phone's settings first" }
+            else -> null.also { message.value = context.getString(R.string.account_add_fingerprint) }
         } ?: return@work
-        show(account.changePassword(proof, new), "That is a different Google account", onDone)
+        show(account.changePassword(proof, new), context.getString(R.string.account_different_google), onDone)
     }
 
     /** The new codes show by themselves, see [codes]. */
-    fun renewCodes(password: String) = work { show(account.renewCodes(password), "Wrong password") {} }
+    fun renewCodes(password: String) = work { show(account.renewCodes(password), context.getString(R.string.account_wrong_password)) {} }
 
     fun codesSaved() = viewModelScope.launch { account.codesSaved() }
 
@@ -146,7 +146,7 @@ class AccountViewModel @Inject constructor(
     fun addZoneHere(name: String, radiusM: Int, onDone: () -> Unit) = work {
         val here = withTimeoutOrNull(20.seconds) { location.positions.firstOrNull { it.accuracy < 50 } }
         if (here == null) {
-            message.value = "No GPS position yet. Try again outside."
+            message.value = context.getString(R.string.account_no_gps)
         } else {
             account.save(PrivacyZone(System.currentTimeMillis(), name, here.latitude, here.longitude, radiusM))
             onDone()
@@ -160,8 +160,8 @@ class AccountViewModel @Inject constructor(
         steps.sync()
         val refusal = when (healthConnect.access()) {
             HealthAccess.ALLOWED -> null
-            HealthAccess.NOT_ALLOWED -> "Health Connect was not allowed"
-            HealthAccess.UNREACHABLE -> "Health Connect did not answer. Try again."
+            HealthAccess.NOT_ALLOWED -> context.getString(R.string.account_health_not_allowed)
+            HealthAccess.UNREACHABLE -> context.getString(R.string.account_health_no_answer)
         }
         if (refusal != null) {
             stepsMessage.value = refusal
@@ -170,10 +170,9 @@ class AccountViewModel @Inject constructor(
         readsHealthConnect.value = true
         val days = steps.importHistory()
         stepsMessage.value = when (days) {
-            null -> "Not all steps could be read from Health Connect. Try again."
-            0 -> "Health Connect holds no steps yet. Meel checks again each time you open it."
-            1 -> "1 day of steps brought in"
-            else -> "$days days of steps brought in"
+            null -> context.getString(R.string.account_health_partial)
+            0 -> context.getString(R.string.account_health_empty)
+            else -> context.resources.getQuantityString(R.plurals.account_days_brought, days, days)
         }
     }
 
@@ -181,8 +180,8 @@ class AccountViewModel @Inject constructor(
     fun useGoogleMaps(key: String) = work {
         GoogleTiles.open(key, MapLook.STANDARD, isDark = false).onSuccess {
             account.update { it.copy(googleMapsKey = key, mapSource = MapSource.GOOGLE) }
-            message.value = "Key works. Meel now shows Google Maps."
-        }.onFailure { message.value = it.message ?: "Google did not answer" }
+            message.value = context.getString(R.string.account_key_works)
+        }.onFailure { message.value = it.message ?: context.getString(R.string.account_google_no_answer) }
     }
 
     fun deleteZone(id: Long) = viewModelScope.launch { account.deleteZone(id) }
@@ -193,7 +192,7 @@ class AccountViewModel @Inject constructor(
         if (password.length < SHORTEST_PASSWORD) {
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, target) }
                 .onFailure { Log.w(TAG, "Empty backup file stays: ${it.javaClass.simpleName}") }
-            message.value = "Enter the password again"
+            message.value = context.getString(R.string.account_password_again)
             return
         }
         backupTasks.save(target, password)
@@ -208,7 +207,7 @@ class AccountViewModel @Inject constructor(
 
     fun openBackup(source: Uri, password: String) {
         if (password.isEmpty()) {
-            message.value = "Enter the password again"
+            message.value = context.getString(R.string.account_password_again)
             return
         }
         opening = work {
@@ -216,14 +215,14 @@ class AccountViewModel @Inject constructor(
                 opened.value = backupTasks.open(source, password)
             } catch (_: WrongPasswordException) {
                 Log.w(TAG, "Backup did not open")
-                message.value = "Wrong password, or the file is damaged"
+                message.value = context.getString(R.string.account_backup_wrong)
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, "Not a backup: ${e.javaClass.simpleName}")
-                message.value = "This is not a Meel backup"
+                message.value = context.getString(R.string.account_backup_not_meel)
             } catch (_: NewerBackupException) {
-                message.value = "This backup was made by a newer Meel. Update the app, then restore it."
+                message.value = context.getString(R.string.account_backup_newer)
             } catch (_: BackupTooLargeException) {
-                message.value = "This file is too large to restore on this phone."
+                message.value = context.getString(R.string.account_backup_too_large)
             }
         }
     }
@@ -251,7 +250,10 @@ class AccountViewModel @Inject constructor(
         message.value = when (result) {
             LoginResult.Success -> null
             LoginResult.Wrong -> wrong
-            is LoginResult.Wait -> "Too many tries. Wait ${(result.millis + 999) / 1_000} seconds."
+            is LoginResult.Wait -> {
+                val seconds = ((result.millis + 999) / 1_000).toInt()
+                context.resources.getQuantityString(R.plurals.account_wait_seconds, seconds, seconds)
+            }
         }
         if (result == LoginResult.Success) onDone()
     }
@@ -267,7 +269,7 @@ class AccountViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) { // storage or Play services trouble: say it, keep the screen
                 Log.w(TAG, "Account work failed: ${e.javaClass.simpleName}")
-                message.value = "That did not work: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                message.value = context.getString(R.string.account_did_not_work, e.localizedMessage ?: e.javaClass.simpleName)
             } finally {
                 isBusy.value = false
             }

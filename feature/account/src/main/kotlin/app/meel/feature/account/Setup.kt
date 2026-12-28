@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,8 +26,8 @@ fun SetupFlow(model: AccountViewModel = hiltViewModel()) {
     if (isOnPermissions) {
         PermissionSetup(model) { model.update { it.copy(isSetUp = true) } }
     } else {
-        Page("Set your goals, ${me.name}", bottom = { MeelButton("Continue", { isOnPermissions = true }) }) {
-            Note("Step 1 of 2", Modifier.padding(bottom = 16.dp))
+        Page(stringResource(R.string.account_set_goals, me.name), bottom = { MeelButton(stringResource(R.string.account_continue), { isOnPermissions = true }) }) {
+            Note(stringResource(R.string.account_step_one), Modifier.padding(bottom = 16.dp))
             GoalFields(me, model::update)
         }
     }

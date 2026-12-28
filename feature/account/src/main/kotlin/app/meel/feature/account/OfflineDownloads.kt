@@ -38,7 +38,7 @@ data class OfflineState(
 
 /** Lives as long as the app, so leaving the page does not stop a download. */
 @Singleton
-class OfflineDownloads @Inject constructor(@ApplicationContext context: Context) {
+class OfflineDownloads @Inject constructor(@ApplicationContext private val context: Context) {
     private val maps = OfflineMaps(context)
     private val scope = MainScope()
 
@@ -69,7 +69,7 @@ class OfflineDownloads @Inject constructor(@ApplicationContext context: Context)
             maps.delete(area.group)
         } catch (e: IOException) {
             Log.w(TAG, "Area not removed: ${e.javaClass.simpleName}")
-            state.update { it.copy(message = "${area.name} could not be removed") }
+            state.update { it.copy(message = context.getString(R.string.account_area_not_removed, area.name)) }
         }
         read()
     }
@@ -97,9 +97,9 @@ class OfflineDownloads @Inject constructor(@ApplicationContext context: Context)
     private fun show(name: String, step: Download) = state.update {
         when (step) {
             is Download.Running -> it.copy(progress = step.share)
-            Download.Done -> it.copy(message = "$name is saved")
-            Download.TooLarge -> it.copy(message = "That area is too large. Zoom in and try again.")
-            Download.Failed -> it.copy(message = "The area could not be saved")
+            Download.Done -> it.copy(message = context.getString(R.string.account_area_saved, name))
+            Download.TooLarge -> it.copy(message = context.getString(R.string.account_area_too_large))
+            Download.Failed -> it.copy(message = context.getString(R.string.account_area_failed))
         }
     }
 
@@ -109,7 +109,7 @@ class OfflineDownloads @Inject constructor(@ApplicationContext context: Context)
             state.update { it.copy(areas = areas) }
         } catch (e: IOException) {
             Log.w(TAG, "Areas not read: ${e.javaClass.simpleName}")
-            state.update { it.copy(areas = it.areas.orEmpty(), message = "Saved areas could not be read") }
+            state.update { it.copy(areas = it.areas.orEmpty(), message = context.getString(R.string.account_areas_unread)) }
         }
     }
 }
