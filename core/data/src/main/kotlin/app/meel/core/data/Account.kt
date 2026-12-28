@@ -1,5 +1,6 @@
 package app.meel.core.data
 
+import android.os.SystemClock
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
 import app.meel.core.security.Passwords
@@ -19,12 +20,19 @@ private const val FIRST_WAIT_MILLIS = 30_000L
 sealed interface LoginResult {
     data object Success : LoginResult
     data object Wrong : LoginResult
-    data class Wait(val untilMillis: Long) : LoginResult
+    data class Wait(val millis: Long) : LoginResult
 }
 
 /** Sign-up, login and settings of the one local account. */
 @Singleton
-class Account @Inject internal constructor(private val dao: ProfileDao, private val passwords: Passwords) {
+class Account internal constructor(
+    private val dao: ProfileDao,
+    private val passwords: Passwords,
+    /** Time since the phone started. Setting the phone's clock does not move it. */
+    private val uptime: () -> Long,
+) {
+    @Inject internal constructor(dao: ProfileDao, passwords: Passwords) : this(dao, passwords, SystemClock::elapsedRealtime)
+
     private val writes = Mutex()
     /** Held while codes are made or confirmed, so they cannot be replaced halfway. */
     private val issuing = Mutex()
@@ -58,7 +66,7 @@ class Account @Inject internal constructor(private val dao: ProfileDao, private 
     suspend fun logInWithGoogle(email: String): LoginResult = guarded { it.email.equals(email, ignoreCase = true) }
 
     /** After a fingerprint check by Android. */
-    suspend fun unlock() = update { it.copy(isSignedIn = true, failedLogins = 0) }
+    suspend fun unlock() = update { it.signedIn() }
 
     /** Each code works once. */
     suspend fun resetPassword(code: String, newPassword: String): LoginResult {
@@ -124,15 +132,33 @@ class Account @Inject internal constructor(private val dao: ProfileDao, private 
     /** Counts failures. After five, each further miss doubles the wait. */
     private suspend fun guarded(check: suspend (Profile) -> Boolean): LoginResult {
         val profile = current() ?: return LoginResult.Wrong
-        val now = System.currentTimeMillis()
-        if (profile.lockedUntilMillis > now) return LoginResult.Wait(profile.lockedUntilMillis)
+        val now = uptime()
+        val left = waitLeft(profile, now)
+        if (left > 0) return LoginResult.Wait(left)
         if (check(profile)) {
-            update { it.copy(isSignedIn = true, failedLogins = 0, lockedUntilMillis = 0) }
+            update { it.signedIn() }
             return LoginResult.Success
         }
         val failures = profile.failedLogins + 1
-        val wait = if (failures < FREE_TRIES) 0 else FIRST_WAIT_MILLIS shl (failures - FREE_TRIES).coerceAtMost(7)
+        val wait = waitAfter(failures)
         update { it.copy(failedLogins = failures, lockedUntilMillis = if (wait > 0) now + wait else 0) }
-        return if (wait > 0) LoginResult.Wait(now + wait) else LoginResult.Wrong
+        return if (wait > 0) LoginResult.Wait(wait) else LoginResult.Wrong
     }
+
+    /**
+     * What is left of the current wait. A restart sets the time since boot back, which can put the end further away
+     * than the whole wait: it then starts over, so restarting never shortens it.
+     */
+    private suspend fun waitLeft(profile: Profile, now: Long): Long {
+        val left = profile.lockedUntilMillis - now
+        val wait = waitAfter(profile.failedLogins)
+        if (left <= wait) return left.coerceAtLeast(0)
+        update { it.copy(lockedUntilMillis = if (wait > 0) now + wait else 0) }
+        return wait
+    }
+
+    private fun waitAfter(failures: Int): Long =
+        if (failures < FREE_TRIES) 0 else FIRST_WAIT_MILLIS shl (failures - FREE_TRIES).coerceAtMost(7)
+
+    private fun Profile.signedIn() = copy(isSignedIn = true, failedLogins = 0, lockedUntilMillis = 0)
 }

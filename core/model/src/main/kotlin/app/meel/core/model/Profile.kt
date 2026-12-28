@@ -26,6 +26,7 @@ data class Profile(
     val isSignedIn: Boolean = true,
     val isSetUp: Boolean = false,
     val failedLogins: Int = 0,
+    /** End of the wait after wrong tries, in time since the phone started. */
     val lockedUntilMillis: Long = 0,
     val hasAppLock: Boolean = false,
     val weightKg: Float? = null,

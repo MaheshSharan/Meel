@@ -208,7 +208,7 @@ class AccountViewModel @Inject constructor(
         message.value = when (result) {
             LoginResult.Success -> null
             LoginResult.Wrong -> wrong
-            is LoginResult.Wait -> "Too many tries. Wait ${(result.untilMillis - System.currentTimeMillis()) / 1_000 + 1} seconds."
+            is LoginResult.Wait -> "Too many tries. Wait ${(result.millis + 999) / 1_000} seconds."
         }
         if (result == LoginResult.Success) onDone()
     }
