@@ -138,6 +138,7 @@ class AccountViewModel @Inject constructor(
         readsHealthConnect.value = true
         val days = steps.importHistory()
         stepsMessage.value = when (days) {
+            null -> "Not all steps could be read from Health Connect. Try again."
             0 -> "Health Connect holds no steps yet. Meel checks again each time you open it."
             1 -> "1 day of steps brought in"
             else -> "$days days of steps brought in"

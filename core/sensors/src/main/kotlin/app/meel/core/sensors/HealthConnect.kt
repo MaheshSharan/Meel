@@ -25,7 +25,7 @@ enum class HealthAccess {
 }
 
 /** Health Connect is another app and can fail on any call. [onFailure] gives the answer then. */
-internal suspend fun <T> askHealthConnect(onFailure: (Exception) -> T, ask: suspend () -> T): T = try {
+internal inline fun <T> askHealthConnect(onFailure: (Exception) -> T, ask: () -> T): T = try {
     ask()
 } catch (e: SecurityException) { // not allowed in the background
     onFailure(e)
@@ -53,21 +53,25 @@ class HealthConnect @Inject constructor(@ApplicationContext private val context:
 
     /** The history permission only exists on newer versions of Health Connect. Read this only when [isAvailable]. */
     val permissions: Set<String>
-        get() {
+        get() = askHealthConnect({ failed(it, setOf(STEPS)) }) {
             val history = client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)
-            return if (history != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) setOf(STEPS)
+            if (history != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) setOf(STEPS)
             else setOf(STEPS, HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
         }
 
-    /** Without the history permission Android returns the last 30 days only. */
-    suspend fun days(from: LocalDate, until: LocalDate): Map<LocalDate, Long> {
-        if (access() != HealthAccess.ALLOWED) return emptyMap()
+    /** Without the history permission Android returns the last 30 days only. Null when the days could not be read. */
+    suspend fun days(from: LocalDate, until: LocalDate): Map<LocalDate, Long>? {
+        when (access()) {
+            HealthAccess.ALLOWED -> Unit
+            HealthAccess.NOT_ALLOWED -> return emptyMap()
+            HealthAccess.UNREACHABLE -> return null
+        }
         val request = AggregateGroupByPeriodRequest(
             setOf(StepsRecord.COUNT_TOTAL),
             TimeRangeFilter.between(from.atStartOfDay(), until.plusDays(1).atStartOfDay()),
             Period.ofDays(1),
         )
-        return askHealthConnect({ failed(it, emptyMap()) }) {
+        return askHealthConnect({ failed(it, null) }) {
             client.aggregateGroupByPeriod(request).associate { it.startTime.toLocalDate() to (it.result[StepsRecord.COUNT_TOTAL] ?: 0) }
         }
     }
