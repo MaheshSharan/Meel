@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.BarGraph
+import app.meel.core.design.Tip
 import app.meel.core.design.Note
 import app.meel.core.design.card
 import app.meel.core.design.contours
@@ -43,9 +44,11 @@ internal fun WeekCard(home: HomeState, onWeek: () -> Unit) {
             Note("of ${Format.distance(goal, units, 0)} ${Format.distanceUnit(units)}", Modifier.alignByBaseline())
         }
         Note(goalLeft(total, goal, units))
+        val days = weekdayLabels(locale, TextStyle.FULL)
         BarGraph(
             home.weekDays, weekdayLabels(locale),
             "Distance for each day of this week", Modifier.padding(top = 12.dp),
+            tip = { Tip("${Format.distance(home.weekDays[it], units)} ${Format.distanceUnit(units)}", days[it]) },
             marked = weekDays().indexOf(home.today.dayOfWeek), height = 52.dp, hasAxis = false,
         )
     }

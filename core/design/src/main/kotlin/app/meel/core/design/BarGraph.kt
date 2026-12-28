@@ -67,9 +67,10 @@ fun BarGraph(
     val hasBubble = onSelect != null
     val hasLabels = labels.any { it.isNotEmpty() }
     val chosen = selected?.takeIf { it in values.indices }
-    val touch = Modifier.chartTouch(description, values.size, chosen, onSelect, tip) { x, width -> barAt(x, width - side, values.size) }
-    Canvas(modifier.fillMaxWidth().height(height + chartExtra(hasBubble, hasLabels)).then(touch)) {
-        val plot = plot(side, hasBubble, hasLabels)
+    val spoken = "$description. ${spokenBars(values, tip)}"
+    val touch = Modifier.chartTouch(spoken, values.size, chosen, onSelect, tip) { x, width -> barAt(x, width - side, values.size) }
+    Canvas(modifier.fillMaxWidth().height(height + chartExtra(style, hasBubble, hasLabels)).then(touch)) {
+        val plot = plot(style, side, hasBubble, hasLabels)
         val slot = plot.width / values.size
         val x = { i: Int -> slot * i + slot / 2 }
         grid(style, plot, sides)
