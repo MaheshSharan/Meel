@@ -1,5 +1,6 @@
 package app.meel
 
+import android.content.Context
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -36,6 +37,7 @@ import app.meel.core.data.ActivityRepository
 import app.meel.core.data.RunJournal
 import app.meel.core.design.LocalIsDark
 import app.meel.core.design.MeelTheme
+import app.meel.core.map.KeyedTiles
 import app.meel.core.map.LocalMapChoice
 import app.meel.core.map.MapChoice
 import app.meel.core.model.MapLook
@@ -49,9 +51,12 @@ import app.meel.feature.account.SetupFlow
 import app.meel.feature.account.WelcomeFlow
 import app.meel.feature.record.LiveBar
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -94,6 +99,7 @@ class RootViewModel @Inject constructor(
     private val account: Account,
     private val journal: RunJournal,
     private val activities: ActivityRepository,
+    @ApplicationContext context: Context,
 ) : ViewModel() {
     private val isUnlocked = MutableStateFlow(false)
     val requested = MutableStateFlow<NavKey?>(null)
@@ -115,6 +121,10 @@ class RootViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { activities.refreshRecordings() }
+        val tiles = KeyedTiles(context)
+        viewModelScope.launch {
+            account.profile.map { listOfNotNull(it?.googleMapsKey, it?.esriKey) }.distinctUntilChanged().collect(tiles::keysAre)
+        }
     }
 
     fun setLook(look: MapLook) = viewModelScope.launch { account.update { it.copy(mapLook = look) } }
