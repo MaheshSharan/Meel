@@ -121,7 +121,7 @@ private fun Header(isImporting: Boolean, actions: LogActions) {
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
             }
         } else {
-            RoundIcon(R.drawable.ic_download_simple, "Import GPX files", actions.onImport)
+            RoundIcon(R.drawable.ic_download_simple, "Import activity files", actions.onImport)
         }
         RoundIcon(R.drawable.ic_plus, "Add by hand", actions.onAdd)
     }
@@ -141,10 +141,10 @@ private fun Result(message: String, onDismiss: () -> Unit) {
 @Composable
 private fun Nothing(isImporting: Boolean, actions: LogActions) {
     EmptyState(
-        PandaPose.SLEEP, "Nothing here yet", "Record a run or walk and it lands here. You can also import GPX files from Strava or any watch.",
+        PandaPose.SLEEP, "Nothing here yet", "Record a run or walk and it lands here. You can also import GPX or TCX files from Strava or any watch.",
         action = "Record the first one", onAction = { actions.onStart(false) },
     )
-    MeelButton("Import GPX files", actions.onImport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_download_simple, isEnabled = !isImporting)
+    MeelButton("Import activity files", actions.onImport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_download_simple, isEnabled = !isImporting)
 }
 
 @Composable

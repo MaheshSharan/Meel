@@ -27,7 +27,7 @@ private fun TrackPoint.isInside(zones: List<PrivacyZone>) =
 object Gpx {
     private const val WALK_BELOW_MPS = 1.9
     private const val STILL_MPS = 0.5
-    private const val MAX_POINTS = 200_000
+    internal const val MAX_POINTS = 200_000
     private const val LEAST_GAP_MILLIS = 60_000L
     private const val GAP_STEPS = 10
     private const val LEAST_PAUSE_MILLIS = 5_000L
@@ -132,19 +132,36 @@ object Gpx {
                 "type" -> if (parent == "trk" && type == null) type = text().lowercase()
             }
         }
+        val sport = type?.let { if ("walk" in it || "hik" in it) Sport.WALK else Sport.RUN }
+        val read = activity(stamps, name?.takeIf { it.isNotEmpty() } ?: fileName?.takeIf { it.isNotEmpty() }, sport)
+        val found = read as FileActivity.Found
+        return found.activity to found.points
+    }
+
+    /**
+     * What the timed positions of a file make, the same for every kind of file. Throws when they are no track.
+     * Without a [sport] the speed decides between a run and a walk.
+     */
+    internal fun activity(stamps: List<Stamp>, name: String?, sport: Sport?): FileActivity {
+        if (sport == Sport.FOREIGN) return FileActivity.OtherSport
         val points = track(stamps)
         require(points.size > 1) { "No timed track" }
         val last = points.last()
-        val isWalk = type?.let { "walk" in it || "hik" in it }
-            ?: (last.distanceM / (last.movingMillis / 1_000.0).coerceAtLeast(1.0) < WALK_BELOW_MPS)
-        val kind = if (isWalk) ActivityType.WALK else ActivityType.RUN
+        val isSlow = last.distanceM / (last.movingMillis / 1_000.0).coerceAtLeast(1.0) < WALK_BELOW_MPS
+        val kind = when (sport) {
+            Sport.RUN -> ActivityType.RUN
+            Sport.WALK -> ActivityType.WALK
+            // Some formats have no word for a walk, so an unnamed sport passes only at a walking pace.
+            Sport.UNNAMED -> if (isSlow) ActivityType.WALK else return FileActivity.OtherSport
+            Sport.FOREIGN -> return FileActivity.OtherSport
+            null -> if (isSlow) ActivityType.WALK else ActivityType.RUN
+        }
         val altitudes = points.mapNotNull { it.altitudeM?.toDouble() }
         val climbSource = climbSourceOfFile(points)
         val activity = Activity(
             id = points[0].atMillis,
             type = kind,
-            title = (name?.takeIf { it.isNotEmpty() } ?: fileName?.takeIf { it.isNotEmpty() })?.takeWhole(Activity.MOST_TITLE)
-                ?: ActivityRepository.defaultTitle(kind, points[0].atMillis),
+            title = name?.takeWhole(Activity.MOST_TITLE) ?: ActivityRepository.defaultTitle(kind, points[0].atMillis),
             endedAtMillis = last.atMillis,
             zoneId = ZoneId.systemDefault().id,
             distanceM = last.distanceM,
@@ -153,11 +170,11 @@ object Gpx {
             climbSource = climbSource,
             hasRoute = true,
         )
-        return activity to points
+        return FileActivity.Found(activity, points)
     }
 
     /** GPX times are UTC, and some writers leave out the mark that says so. */
-    private fun millisOf(time: String): Long = try {
+    internal fun millisOf(time: String): Long = try {
         OffsetDateTime.parse(time).toInstant()
     } catch (_: DateTimeParseException) {
         LocalDateTime.parse(time).toInstant(ZoneOffset.UTC)

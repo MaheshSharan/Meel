@@ -6,9 +6,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
+import app.meel.core.data.ActivityFile
 import app.meel.core.data.ActivityRepository
 import app.meel.core.data.AddResult
-import app.meel.core.data.Gpx
+import app.meel.core.data.FileActivity
 import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Units
@@ -50,16 +51,20 @@ class LogViewModel @Inject constructor(
 
     private fun read(files: List<Uri>) = viewModelScope.launch(Dispatchers.IO) {
         message.value = null
-        // Null for a file that could not be read.
-        val results = files.map { uri ->
+        // Null for a file that could not be read. One file can hold several activities.
+        val results = files.flatMap { uri ->
             try {
-                val (activity, points) = checkNotNull(context.contentResolver.openInputStream(uri)).use(Gpx::read)
-                repository.add(activity, points)
+                checkNotNull(context.contentResolver.openInputStream(uri)).use(ActivityFile::read).map { read ->
+                    when (read) {
+                        is FileActivity.Found -> Imported.Saved(repository.add(read.activity, read.points))
+                        FileActivity.OtherSport -> Imported.OtherSport
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // any broken file counts as not imported
-                Log.w("LogViewModel", "GPX import failed: ${e.javaClass.simpleName}") // the message could quote the file
-                null
+                Log.w("LogViewModel", "Import failed: ${e.javaClass.simpleName}") // the message could quote the file
+                listOf(null)
             }
         }
         message.value = summary(results)
@@ -68,16 +73,27 @@ class LogViewModel @Inject constructor(
 }
 
 /** How an import went, null standing for a file that could not be read. */
-internal fun summary(results: List<AddResult?>): String {
-    val added = results.count { it == AddResult.ADDED }
-    val updated = results.count { it == AddResult.UPDATED }
-    val kept = results.count { it == AddResult.ALREADY_HERE }
+internal fun summary(results: List<Imported?>): String {
+    val saved = results.filterIsInstance<Imported.Saved>().map { it.result }
+    val added = saved.count { it == AddResult.ADDED }
+    val updated = saved.count { it == AddResult.UPDATED }
+    val kept = saved.count { it == AddResult.ALREADY_HERE }
+    val other = results.count { it == Imported.OtherSport }
     val failed = results.count { it == null }
-    if (failed == results.size) return "No GPX track with times found"
+    if (failed == results.size) return "No GPX, TCX or FIT track with times found"
+    if (other == results.size) return "Only runs and walks can be imported. Cycling and other sports are left out."
     return listOfNotNull(
         "Imported $added".takeIf { added > 0 },
         "$updated updated".takeIf { updated > 0 },
         "$kept already here".takeIf { kept > 0 },
+        "$other not a run or walk, so left out".takeIf { other > 0 },
         "$failed could not be read".takeIf { failed > 0 },
     ).joinToString(", ")
+}
+
+/** What became of one activity of a picked file. */
+internal sealed interface Imported {
+    class Saved(val result: AddResult) : Imported
+
+    data object OtherSport : Imported
 }
