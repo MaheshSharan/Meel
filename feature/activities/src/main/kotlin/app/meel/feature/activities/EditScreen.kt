@@ -84,7 +84,13 @@ private fun MeasuresCard(draft: EditDraft, isTried: Boolean) = MeelCard {
     Field(draft.distance, "Distance in ${Format.distanceUnit(draft.units)}", error = "Enter a distance".takeIf { isTried && draft.meters == null }, keyboard = number)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Field(draft.hours, "Hours", Modifier.weight(1f), keyboard = number)
-        Field(draft.minutes, "Minutes", Modifier.weight(1f), error = "Enter a time".takeIf { isTried && draft.millis == null }, keyboard = number)
+        Field(draft.minutes, "Minutes", Modifier.weight(1f), error = if (!isTried || draft.millis != null) {
+                    null
+                } else if (listOf(draft.hours, draft.minutes, draft.seconds).any { timePart(it.text.toString()) == null }) {
+                    "Whole numbers only"
+                } else {
+                    "Enter a time"
+                }, keyboard = number)
         Field(draft.seconds, "Seconds", Modifier.weight(1f), keyboard = number)
     }
 }

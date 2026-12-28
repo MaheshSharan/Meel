@@ -29,6 +29,22 @@ import app.meel.core.model.Profile
 import app.meel.core.model.Units
 
 private const val POUNDS_PER_KG = 2.20462f
+private val WEIGHT_KG = 20f..400f
+
+/** What the weight field says. */
+internal sealed interface WeightEntry {
+    /** [kg] is null when the field is left empty. */
+    data class Accepted(val kg: Float?) : WeightEntry
+
+    data object Rejected : WeightEntry
+}
+
+internal fun weightEntry(text: String, units: Units): WeightEntry {
+    if (text.isBlank()) return WeightEntry.Accepted(null)
+    val number = text.trim().replace(',', '.').toFloatOrNull() ?: return WeightEntry.Rejected
+    val kg = if (units == Units.METRIC) number else number / POUNDS_PER_KG
+    return if (kg in WEIGHT_KG) WeightEntry.Accepted(kg) else WeightEntry.Rejected
+}
 
 @Composable
 internal fun GoalFields(me: Profile, onChange: ((Profile) -> Profile) -> Unit) {
@@ -73,17 +89,22 @@ private fun WeightField(me: Profile, onChange: ((Profile) -> Profile) -> Unit) {
     val shown = remember(me.units) { me.weightKg?.let { "%.0f".format(if (me.units == Units.METRIC) it else it * POUNDS_PER_KG) }.orEmpty() }
     val weight = key(me.units) { rememberTextFieldState(shown) }
     var isTyped by remember(me.units) { mutableStateOf(false) }
+    // Typing "450" passes through "45", so what cannot be read puts back what was there before.
+    val before = remember(me.units) { me.weightKg }
+    val isRejected = weightEntry(weight.text.toString(), me.units) == WeightEntry.Rejected
     Field(
         weight, if (me.units == Units.METRIC) "Weight in kg, optional" else "Weight in pounds, optional",
+        error = if (me.units == Units.METRIC) "Enter 20 to 400 kg".takeIf { isRejected } else "Enter 45 to 880 pounds".takeIf { isRejected },
         hint = "Only used to estimate energy", keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
     LaunchedEffect(weight.text) {
         // Saving the rounded number just for opening the page would change the weight.
         if (weight.text.toString() != shown) isTyped = true
         if (!isTyped) return@LaunchedEffect
-        val typed = weight.text.toString().toFloatOrNull()?.let { if (me.units == Units.METRIC) it else it / POUNDS_PER_KG }
-        if (weight.text.isEmpty() || typed in 20f..400f) onChange { it.copy(weightKg = typed) }
+        val kg = when (val entry = weightEntry(weight.text.toString(), me.units)) {
+            is WeightEntry.Accepted -> entry.kg
+            WeightEntry.Rejected -> before
+        }
+        onChange { it.copy(weightKg = kg) }
     }
 }
-
-private operator fun ClosedFloatingPointRange<Float>.contains(value: Float?) = value != null && value >= start && value <= endInclusive

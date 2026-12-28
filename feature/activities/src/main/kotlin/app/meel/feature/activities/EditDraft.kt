@@ -25,6 +25,16 @@ import java.time.temporal.ChronoUnit
 
 private fun TextFieldState.number() = text.toString().trim().replace(',', '.').toDoubleOrNull()
 
+/** A part of a time as typed, where empty is none. Null for anything but a whole number, so that "1.5" is not read as 1. */
+internal fun timePart(text: String): Long? = text.trim().let { if (it.isEmpty()) 0 else it.toLongOrNull()?.takeIf { part -> part in 0..100_000 } }
+
+internal fun durationMillis(hours: String, minutes: String, seconds: String): Long? {
+    val h = timePart(hours) ?: return null
+    val m = timePart(minutes) ?: return null
+    val s = timePart(seconds) ?: return null
+    return ((h * 3_600 + m * 60 + s) * 1_000).takeIf { it in 1_000..360_000_000 }
+}
+
 /** What the form holds, and the activity it makes. */
 internal class EditDraft(
     val old: Activity?,
@@ -49,9 +59,7 @@ internal class EditDraft(
 
     // A recording made standing still has no distance, and editing its title must not require one.
     val meters get() = distance.number()?.times(units.splitM)?.takeIf { (it > 0 || it == 0.0 && old != null) && it < 1_000_000 }
-    val millis
-        get() = listOf(hours, minutes, seconds).map { it.number()?.toLong() ?: 0 }
-            .let { (h, m, s) -> (h * 3_600 + m * 60 + s) * 1_000 }.takeIf { it in 1_000..360_000_000 }
+    val millis get() = durationMillis(hours.text.toString(), minutes.text.toString(), seconds.text.toString())
     val start: LocalTime get() = LocalTime.of(startMinute / 60, startMinute % 60)
     val isAhead get() = old == null && LocalDate.ofEpochDay(day).atTime(start).isAfter(LocalDateTime.now())
     val isValid get() = (!hasMeasures || meters != null && millis != null) && !isAhead
