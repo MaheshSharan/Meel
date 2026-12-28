@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -36,9 +37,9 @@ internal fun Splits(state: ActivityState) = MeelCard {
     val speeds = state.splits.map { it.distanceM / it.movingMillis.coerceAtLeast(1) }
     val top = speeds.max()
     val quickest = state.splits.filter { it.distanceM == state.splitM }.takeIf { it.size > 1 }?.minByOrNull { it.movingMillis }
-    CardTitle("Splits")
+    CardTitle(stringResource(R.string.splits_title))
     val perRow = (state.splitM / units.splitM).roundToInt()
-    if (perRow > 1) Note("This way is so long that each row covers ${Format.count(perRow.toLong())} ${Format.distanceUnit(units)}.", Modifier.padding(bottom = 8.dp))
+    if (perRow > 1) Note(stringResource(R.string.splits_long_way, Format.count(perRow.toLong()), Format.distanceUnit(units)), Modifier.padding(bottom = 8.dp))
     // The columns grow with the text, and with large text the bars make room for them.
     val density = LocalDensity.current
     val showsBars = density.fontScale <= 1.3f
@@ -48,18 +49,22 @@ internal fun Splits(state: ActivityState) = MeelCard {
         val head = MaterialTheme.typography.labelMedium
         Text(Format.distanceUnit(units), Modifier.width(labelWidth), colors.onSurfaceVariant, style = head)
         Spacer(Modifier.weight(1f))
-        Text("Pace", Modifier.width(numberWidth), colors.onSurfaceVariant, textAlign = TextAlign.End, style = head)
-        Text("Climb", Modifier.width(numberWidth), colors.onSurfaceVariant, textAlign = TextAlign.End, style = head)
+        Text(stringResource(R.string.splits_pace), Modifier.width(numberWidth), colors.onSurfaceVariant, textAlign = TextAlign.End, style = head)
+        Text(stringResource(R.string.splits_climb), Modifier.width(numberWidth), colors.onSurfaceVariant, textAlign = TextAlign.End, style = head)
     }
     state.splits.forEachIndexed { i, split ->
         val isWhole = split.distanceM == state.splitM
         val unit = Format.distanceUnit(units)
         // Said as one sentence, since the column names are not read with each row.
         val spoken = listOfNotNull(
-            if (isWhole) "$unit ${split.index * perRow}" else "Last ${Format.distance(split.distanceM, units, 1)} $unit",
-            "pace ${Format.pace(split.movingMillis, split.distanceM, units)} ${Format.paceUnit(units)}",
-            "climb ${Format.climb(split.climbM, units)} ${Format.climbUnit(units)}",
-            "fastest".takeIf { split == quickest },
+            if (isWhole) {
+                stringResource(R.string.splits_spoken_whole, unit, split.index * perRow)
+            } else {
+                stringResource(R.string.splits_spoken_last, Format.distance(split.distanceM, units, 1), unit)
+            },
+            stringResource(R.string.splits_spoken_pace, Format.pace(split.movingMillis, split.distanceM, units), Format.paceUnit(units)),
+            stringResource(R.string.splits_spoken_climb, Format.climb(split.climbM, units), Format.climbUnit(units)),
+            stringResource(R.string.splits_spoken_fastest).takeIf { split == quickest },
         ).joinToString()
         Row(
             Modifier.fillMaxWidth().heightIn(min = 40.dp).clearAndSetSemantics { contentDescription = spoken },
@@ -74,7 +79,7 @@ internal fun Splits(state: ActivityState) = MeelCard {
             }
             Text(Format.pace(split.movingMillis, split.distanceM, units), Modifier.width(numberWidth), textAlign = TextAlign.End, style = MaterialTheme.typography.titleSmall)
             Text(
-                "+${Format.climb(split.climbM, units)} ${Format.climbUnit(units)}", Modifier.width(numberWidth), colors.onSurfaceVariant,
+                stringResource(R.string.splits_climbed, Format.climb(split.climbM, units), Format.climbUnit(units)), Modifier.width(numberWidth), colors.onSurfaceVariant,
                 textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium,
             )
         }

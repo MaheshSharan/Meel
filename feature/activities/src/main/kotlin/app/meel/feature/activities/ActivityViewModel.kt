@@ -142,7 +142,7 @@ class ActivityViewModel @AssistedInject constructor(
         val shown = state.value ?: return@launch
         val zones = account.zones.first()
         if (withContext(Dispatchers.Default) { shown.trace.points.outside(zones).isEmpty() }) {
-            Toast.makeText(context, "Your privacy zones cover this whole route, so there is nothing to export", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.export_all_hidden, Toast.LENGTH_LONG).show()
             return@launch
         }
         try {
@@ -152,7 +152,7 @@ class ActivityViewModel @AssistedInject constructor(
             context.share(file, "application/gpx+xml")
         } catch (e: IOException) {
             Log.w(TAG, "Export failed: ${e.javaClass.simpleName}")
-            Toast.makeText(context, "The file could not be written", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.export_failed, Toast.LENGTH_LONG).show()
         }
     }
 }

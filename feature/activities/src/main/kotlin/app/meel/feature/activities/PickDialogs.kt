@@ -12,6 +12,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import app.meel.core.design.is24Hour
 import java.time.Instant
 import java.time.LocalDate
@@ -41,7 +42,7 @@ internal fun DayDialog(day: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit)
             TextButton({
                 picker.selectedDateMillis?.let { onPick(utcDay(it).toEpochDay()) }
                 onDismiss()
-            }) { Text("Choose") }
+            }) { Text(stringResource(R.string.pick_choose)) }
         },
     ) { DatePicker(picker) }
 }
@@ -57,9 +58,9 @@ internal fun TimeDialog(minute: Int, onDismiss: () -> Unit, onPick: (Int) -> Uni
             TextButton({
                 onPick(picker.hour * 60 + picker.minute)
                 onDismiss()
-            }) { Text("Choose") }
+            }) { Text(stringResource(R.string.pick_choose)) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.pick_cancel)) } },
         text = { TimePicker(picker) },
     )
 }

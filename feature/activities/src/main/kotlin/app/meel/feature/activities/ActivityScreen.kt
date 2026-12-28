@@ -99,8 +99,11 @@ fun ActivityScreen(
     }
     ActivityPage(shown, matches, isFresh, actions)
     if (isDeleting) {
-        val rest = if (state?.isRouteSaved == true) " The route you saved from it stays in your routes." else ""
-        ConfirmDialog("Delete this activity?", "Its route, time and laps will be gone for good.$rest", "Delete", { model.delete() }, { isDeleting = false })
+        val text = listOfNotNull(
+            stringResource(Strings.string.activity_delete_text),
+            stringResource(Strings.string.activity_delete_keeps_route).takeIf { state?.isRouteSaved == true },
+        ).joinToString(" ")
+        ConfirmDialog(stringResource(Strings.string.activity_delete_title), text, stringResource(Strings.string.activity_delete), { model.delete() }, { isDeleting = false })
     }
 }
 
@@ -121,8 +124,8 @@ internal fun ActivityPage(state: ActivityState?, matches: List<Activity>, isFres
         }
         if (isFresh && state != null) {
             Row(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
-                MeelButton("Share", actions.onShare, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_share_network)
-                MeelButton("Done", actions.onBack, Modifier.weight(1f))
+                MeelButton(stringResource(Strings.string.activity_share), actions.onShare, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_share_network)
+                MeelButton(stringResource(Strings.string.activity_done), actions.onBack, Modifier.weight(1f))
             }
         }
     }
@@ -133,12 +136,12 @@ private fun TopBar(isFresh: Boolean, isLoaded: Boolean, actions: ActivityActions
     val fill = MaterialTheme.colorScheme.surfaceContainerLow
     // Keeps the buttons and the clock of the phone readable over whatever scrolls below.
     Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-        RoundIcon(if (isFresh) R.drawable.ic_x else R.drawable.ic_arrow_left, if (isFresh) "Close" else "Back", actions.onBack, fill = fill)
+        RoundIcon(if (isFresh) R.drawable.ic_x else R.drawable.ic_arrow_left, stringResource(if (isFresh) Strings.string.activity_close else Strings.string.back), actions.onBack, fill = fill)
         Spacer(Modifier.weight(1f))
         if (!isLoaded) return@Row
-        RoundIcon(R.drawable.ic_share_network, "Share", actions.onShare, fill = fill)
-        RoundIcon(R.drawable.ic_pencil_simple, "Edit", actions.onEdit, fill = fill)
-        RoundIcon(R.drawable.ic_trash, "Delete", actions.onDelete, fill = fill)
+        RoundIcon(R.drawable.ic_share_network, stringResource(Strings.string.activity_share), actions.onShare, fill = fill)
+        RoundIcon(R.drawable.ic_pencil_simple, stringResource(Strings.string.activity_edit), actions.onEdit, fill = fill)
+        RoundIcon(R.drawable.ic_trash, stringResource(Strings.string.activity_delete), actions.onDelete, fill = fill)
     }
 }
 
@@ -156,7 +159,7 @@ private fun MapHeader(state: ActivityState, onMap: () -> Unit) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(MapFade).background(Fades.floor))
         Box(Modifier.fillMaxSize().padding(bottom = MapCredits).pressable(onClick = onMap).clearAndSetSemantics {})
         RoundIcon(
-            R.drawable.ic_arrows_out, "Open the map", onMap, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
+            R.drawable.ic_arrows_out, stringResource(Strings.string.activity_open_map), onMap, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
             fill = MaterialTheme.colorScheme.surfaceContainerLow,
         )
     }
@@ -177,8 +180,8 @@ private fun Body(state: ActivityState, matches: List<Activity>, isFresh: Boolean
         TraceCharts(state)
         if (state.hasMap) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MeelButton(if (state.isRouteSaved) "Forget route" else "Save route", actions.onKeepRoute, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_bookmark_simple)
-                MeelButton("Export GPX", actions.onExport, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_export)
+                MeelButton(stringResource(if (state.isRouteSaved) Strings.string.activity_forget_route else Strings.string.activity_save_route), actions.onKeepRoute, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_bookmark_simple)
+                MeelButton(stringResource(Strings.string.activity_export), actions.onExport, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_export)
             }
             MeelButton(stringResource(Strings.string.cut_open), actions.onCut, kind = ButtonKind.SECONDARY)
         }
