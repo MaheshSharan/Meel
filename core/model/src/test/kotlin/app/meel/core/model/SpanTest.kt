@@ -38,4 +38,14 @@ class SpanTest {
         }
         assertEquals(null, Span.WEEK.opened(today, 0))
     }
+
+    @Test
+    fun `a running period is compared with the same part of the one before`() {
+        val wednesday = LocalDate.of(2026, 3, 18)
+        assertEquals(LocalDate.of(2026, 3, 11), Span.WEEK.comparedWith(wednesday, 0).endInclusive)
+        assertEquals(LocalDate.of(2026, 2, 18), Span.MONTH.comparedWith(wednesday, 0).endInclusive)
+        assertEquals(LocalDate.of(2025, 3, 18), Span.YEAR.comparedWith(wednesday, 0).endInclusive)
+        assertEquals(LocalDate.of(2026, 1, 31), Span.MONTH.comparedWith(wednesday, 1).endInclusive)
+        assertEquals(LocalDate.of(2026, 2, 28), Span.MONTH.comparedWith(today, 0).endInclusive)
+    }
 }

@@ -55,10 +55,11 @@ internal fun TrendCard(state: ProgressState, span: Span, back: Int, measure: Mea
     var picked by rememberSaveable(span, back, measure) { mutableStateOf<Int?>(null) }
     val slots = span.slots(state.today, back)
     val bars = slots.map { state.within(it.from, it.until) }
-    val before = span.slots(state.today, back + 1).let { state.within(it.first().from, it.last().until) }
+    val before = span.comparedWith(state.today, back).let { state.within(it.start, it.endInclusive) }
     val now = bars.flatten()
     Text(measure.text(now, me), style = MaterialTheme.typography.displaySmall)
-    Note("${measure.change(now, before, me)} than the ${span.name.lowercase()} before")
+    val word = span.name.lowercase()
+    Note("${measure.change(now, before, me)} than ${if (back == 0) "by this day last $word" else "the $word before"}")
     BarGraph(
         bars.map { measure.value(it, me) }, slots.map { it.label }, "${measure.label}, ${span.title(state.today, back)}",
         Modifier.padding(top = 10.dp), selected = picked, onSelect = { picked = it },
@@ -109,7 +110,7 @@ internal fun Bests(state: ProgressState, onOpen: (Long) -> Unit) {
     state.bests.chunked(2).forEach { pair ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pair.forEach { best ->
-                val date = state.activities.find { it.id == best.activityId }?.date
+                val date = state.activity(best.activityId)?.date
                 Column(Modifier.weight(1f).pressable { onOpen(best.activityId) }.card().padding(14.dp), Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_trophy), null, Modifier.padding(end = 6.dp).size(18.dp), MaterialTheme.colorScheme.tertiary)

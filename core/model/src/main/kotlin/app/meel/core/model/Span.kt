@@ -54,6 +54,22 @@ enum class Span {
     /** What to keep as the open period, [back] periods before the one with [today]. */
     fun opened(today: LocalDate, back: Int): Long? = if (back <= 0) null else slots(today, back).first().from.toEpochDay()
 
+    /**
+     * The days the period at [back] is compared with: the one before it, and for the running period
+     * only as far into that one as [today] is into this one.
+     */
+    fun comparedWith(today: LocalDate, back: Int): ClosedRange<LocalDate> {
+        val before = slots(today, back + 1)
+        val whole = before.first().from..before.last().until
+        if (back > 0 || today == slots(today, 0).last().until) return whole
+        val sameDay = when (this) {
+            WEEK -> today.minusWeeks(1)
+            MONTH -> today.minusMonths(1)
+            YEAR -> today.minusYears(1)
+        }
+        return whole.start..sameDay
+    }
+
     fun title(today: LocalDate, back: Int): String {
         val slots = slots(today, back)
         return when (this) {

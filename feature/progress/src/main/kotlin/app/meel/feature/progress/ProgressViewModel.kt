@@ -10,11 +10,13 @@ import app.meel.core.model.BestEffort
 import app.meel.core.model.Format
 import app.meel.core.model.Profile
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
 import javax.inject.Inject
@@ -51,10 +53,17 @@ enum class Measure(val label: String) {
 }
 
 data class ProgressState(val profile: Profile, val today: LocalDate, val activities: List<Activity>, val bests: List<BestEffort>) {
-    /** The day of the first activity, where paging back ends. */
-    val first: LocalDate = activities.minOfOrNull { it.date } ?: today
+    /** Grouped once, off the main thread, so that the page only looks days up. */
+    private val byDay = activities.groupBy { it.date }
+    private val byId = activities.associateBy { it.id }
 
-    fun within(from: LocalDate, until: LocalDate) = activities.filter { it.date in from..until }
+    /** The day of the first activity, where paging back ends. */
+    val first: LocalDate = byDay.keys.minOrNull() ?: today
+
+    fun within(from: LocalDate, until: LocalDate) =
+        generateSequence(from) { it.plusDays(1) }.takeWhile { it <= until }.flatMap { byDay[it].orEmpty() }.toList()
+
+    fun activity(id: Long) = byId[id]
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,5 +71,5 @@ data class ProgressState(val profile: Profile, val today: LocalDate, val activit
 class ProgressViewModel @Inject constructor(account: Account, activities: ActivityRepository) : ViewModel() {
     val state = today().flatMapLatest { today ->
         combine(account.profile.filterNotNull(), activities.activities, activities.bests) { profile, all, bests -> ProgressState(profile, today, all, bests) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
