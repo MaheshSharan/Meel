@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,6 +37,8 @@ fun StepsScreen(onBack: () -> Unit, model: StepsViewModel = hiltViewModel()) {
 internal fun StepsPage(state: StepsState, actions: StepsActions) {
     var tab by rememberSaveable { mutableStateOf(StepsTab.DAY) }
     var measure by rememberSaveable { mutableStateOf(StepMeasure.STEPS) }
+    // Each tab keeps its own open period, also while one of its days is being looked at.
+    val periods = Span.entries.associateWith { span -> key(span) { rememberSaveable { mutableStateOf<Long?>(null) } } }
     // Without a weight there is no energy to show.
     val measures = StepMeasure.entries.filter { it != StepMeasure.ENERGY || state.profile.weightKg != null }
     val shown = measure.takeIf { it in measures } ?: StepMeasure.STEPS
@@ -53,9 +55,14 @@ internal fun StepsPage(state: StepsState, actions: StepsActions) {
                 pick()
                 DaySteps(state, shown, actions.onGoal)
             } else {
-                var back by rememberSaveable(span) { mutableIntStateOf(0) }
+                var opened by periods.getValue(span)
+                val back = span.back(state.today, opened)
                 val hasEarlier = span.slots(state.today, back).first().from > state.first
-                PeriodMover(span.title(state.today, back), { back += 1 }.takeIf { hasEarlier }, { back -= 1 }.takeIf { back > 0 })
+                PeriodMover(
+                    span.title(state.today, back),
+                    { opened = span.opened(state.today, back + 1) }.takeIf { hasEarlier },
+                    { opened = span.opened(state.today, back - 1) }.takeIf { back > 0 },
+                )
                 pick()
                 PeriodSteps(state, span, back, shown) {
                     actions.onShow(it)

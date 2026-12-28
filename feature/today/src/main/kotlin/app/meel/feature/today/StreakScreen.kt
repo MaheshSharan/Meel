@@ -10,8 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +29,7 @@ import app.meel.core.design.PeriodMover
 import app.meel.core.design.Tag
 import app.meel.core.design.glow
 import app.meel.core.model.Format
+import app.meel.core.model.Span
 import app.meel.core.tracking.Streaks
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -43,19 +43,22 @@ fun StreakScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, model: StreakViewMo
 
 @Composable
 internal fun StreakPage(state: StreakState, onBack: () -> Unit, onOpen: (Long) -> Unit) {
-    var back by rememberSaveable { mutableIntStateOf(0) }
-    var picked by rememberSaveable { mutableLongStateOf(state.today.toEpochDay()) }
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Null is today, also after the date rolls over.
+    var picked by rememberSaveable { mutableStateOf<Long?>(null) }
+    val back = Span.MONTH.back(state.today, opened)
     val month = state.month(back)
-    val day = LocalDate.ofEpochDay(picked)
+    val day = picked?.let(LocalDate::ofEpochDay) ?: state.today
     Page("Streak", onBack = onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Hero(state)
             MeelCard {
                 PeriodMover(
                     month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                    { back += 1 }.takeIf { state.hasEarlier(back) }, { back -= 1 }.takeIf { back > 0 },
+                    { opened = Span.MONTH.opened(state.today, back + 1) }.takeIf { state.hasEarlier(back) },
+                    { opened = Span.MONTH.opened(state.today, back - 1) }.takeIf { back > 0 },
                 )
-                StreakCalendar(state, month, day) { picked = it.toEpochDay() }
+                StreakCalendar(state, month, day) { picked = it.takeIf { tapped -> tapped != state.today }?.toEpochDay() }
             }
             PickedDay(state, day, onOpen)
             Milestones(state.longest)

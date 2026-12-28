@@ -28,4 +28,14 @@ class SpanTest {
         assertEquals(LocalDate.of(2024, 12, 31), year.last().until)
         year.zipWithNext { a, b -> assertEquals(a.until.plusDays(1), b.from) }
     }
+
+    @Test
+    fun `an open period stays put when the date rolls over`() {
+        Span.entries.forEach { span ->
+            val opened = span.opened(today, 1)
+            assertEquals(1, span.back(today, opened))
+            assertEquals(2, span.back(span.slots(today, -1).first().from, opened))
+        }
+        assertEquals(null, Span.WEEK.opened(today, 0))
+    }
 }

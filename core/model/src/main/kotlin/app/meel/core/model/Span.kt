@@ -1,8 +1,10 @@
 package app.meel.core.model
 
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** One bar of a chart: the days it covers and its label. */
@@ -33,6 +35,24 @@ enum class Span {
             }
         }
     }
+
+    /**
+     * How many periods before the one with [today] the open one lies. [opened] is its first epoch day,
+     * or null for the current period, which moves on with the date.
+     */
+    fun back(today: LocalDate, opened: Long?): Int {
+        if (opened == null) return 0
+        val from = LocalDate.ofEpochDay(opened)
+        val between = when (this) {
+            WEEK -> ChronoUnit.WEEKS.between(from.weekStart(), today.weekStart())
+            MONTH -> ChronoUnit.MONTHS.between(YearMonth.from(from), YearMonth.from(today))
+            YEAR -> (today.year - from.year).toLong()
+        }
+        return between.toInt().coerceAtLeast(0)
+    }
+
+    /** What to keep as the open period, [back] periods before the one with [today]. */
+    fun opened(today: LocalDate, back: Int): Long? = if (back <= 0) null else slots(today, back).first().from.toEpochDay()
 
     fun title(today: LocalDate, back: Int): String {
         val slots = slots(today, back)

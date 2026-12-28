@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,11 +27,13 @@ fun WeekScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, onStart: (isWalk: Boo
 
 @Composable
 internal fun WeekPage(state: WeekState, onBack: () -> Unit, onOpen: (Long) -> Unit, onStart: (isWalk: Boolean) -> Unit, onGoal: (Int) -> Unit) {
-    var back by rememberSaveable { mutableIntStateOf(0) }
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
+    val back = Span.WEEK.back(state.today, opened)
     val days = state.days(back)
     Page("Week", onBack = onBack) {
         PeriodMover(
-            Span.WEEK.title(state.today, back), { back += 1 }.takeIf { state.hasEarlier(back) }, { back -= 1 }.takeIf { back > 0 },
+            Span.WEEK.title(state.today, back), { opened = Span.WEEK.opened(state.today, back + 1) }.takeIf { state.hasEarlier(back) },
+            { opened = Span.WEEK.opened(state.today, back - 1) }.takeIf { back > 0 },
         )
         Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp)) {
             WeekGoal(state, days, back, onGoal)

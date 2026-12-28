@@ -1,5 +1,6 @@
 package app.meel.feature.today
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
@@ -13,7 +14,6 @@ import app.meel.core.tracking.StepTrends
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
@@ -23,10 +23,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 private const val USUAL_DAYS = 28L
+private const val OPENED = "opened"
 
 /** What a step count is shown as. Distance and energy are worked out from the steps. */
 enum class StepMeasure(val label: String) {
@@ -73,11 +73,17 @@ private class OpenDay(val date: LocalDate, val hours: List<Long>, val usual: Lis
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class StepsViewModel @Inject constructor(private val account: Account, private val steps: StepRepository) : ViewModel() {
-    private val daysBack = MutableStateFlow(0L)
+class StepsViewModel @Inject constructor(
+    private val account: Account,
+    private val steps: StepRepository,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
+    /** The epoch day that is open, or null for today, which moves on at midnight. */
+    private val opened = saved.getStateFlow<Long?>(OPENED, null)
 
     val state = today().flatMapLatest { today ->
-        combine(account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), daysBack.flatMapLatest { openDay(today.minusDays(it)) }) { me, days, open ->
+        val day = opened.flatMapLatest { openDay(it?.let(LocalDate::ofEpochDay)?.coerceAtMost(today) ?: today) }
+        combine(account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), day) { me, days, open ->
             StepsState(me, today, days, open.date, open.hours, open.usual)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -88,12 +94,13 @@ class StepsViewModel @Inject constructor(private val account: Account, private v
 
     /** Positive goes to earlier days. */
     fun move(days: Int) {
-        daysBack.value = (daysBack.value + days).coerceIn(0, HISTORY_YEARS * 365)
+        val today = state.value?.today ?: return
+        show((opened.value?.let(LocalDate::ofEpochDay) ?: today).minusDays(days.toLong()))
     }
 
     fun show(date: LocalDate) {
         val today = state.value?.today ?: return
-        daysBack.value = ChronoUnit.DAYS.between(date, today).coerceIn(0, HISTORY_YEARS * 365)
+        saved[OPENED] = if (date >= today) null else maxOf(date, today.minusDays(HISTORY_YEARS * 365)).toEpochDay()
     }
 
     fun changeGoal(steps: Int) = viewModelScope.launch {

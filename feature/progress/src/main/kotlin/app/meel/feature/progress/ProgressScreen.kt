@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -30,16 +29,19 @@ fun ProgressScreen(onOpen: (Long) -> Unit, onHeatmap: () -> Unit, model: Progres
 internal fun ProgressPage(state: ProgressState, onOpen: (Long) -> Unit, onHeatmap: () -> Unit) {
     var span by rememberSaveable { mutableStateOf(Span.WEEK) }
     var measure by rememberSaveable { mutableStateOf(Measure.DISTANCE) }
-    var back by rememberSaveable { mutableIntStateOf(0) }
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
+    val back = span.back(state.today, opened)
     Page("Progress") {
         if (state.activities.isEmpty()) {
             EmptyState(PandaPose.STAND, "Nothing to compare yet", "Your weeks, training load and personal bests build up from your runs and walks.")
             return@Page
         }
-        Choice(listOf(Span.WEEK to "Week", Span.MONTH to "Month", Span.YEAR to "Year"), span, { span = it; back = 0 })
+        Choice(listOf(Span.WEEK to "Week", Span.MONTH to "Month", Span.YEAR to "Year"), span, { span = it; opened = null })
         val slots = span.slots(state.today, back)
         PeriodMover(
-            span.title(state.today, back), { back += 1 }.takeIf { slots.first().from > state.first }, { back -= 1 }.takeIf { back > 0 },
+            span.title(state.today, back),
+            { opened = span.opened(state.today, back + 1) }.takeIf { slots.first().from > state.first },
+            { opened = span.opened(state.today, back - 1) }.takeIf { back > 0 },
             Modifier.padding(vertical = 12.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
