@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
 
     private fun open(isNew: Boolean, startsWithRestore: Boolean) {
         isOpen = true
-        if (isNew) openRequested(intent)
+        // A task reopened from the recent apps brings its first intent along, which was answered long ago.
+        if (isNew && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openRequested(intent)
         // Restarts on every resume, so it also begins right after the permission dialog closes.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { steps.get().track(this@MainActivity) } }
         // Asked again on each resume: opening Meel from its icon or widget clears whatever lay on top.
