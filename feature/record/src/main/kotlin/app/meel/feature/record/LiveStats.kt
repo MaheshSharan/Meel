@@ -38,6 +38,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.meel.core.design.LapRow
 import app.meel.core.design.ProgressTrack
 import app.meel.core.design.R
@@ -109,11 +112,15 @@ private fun Hero(live: LiveRun) {
 @Composable
 private fun Clock(live: LiveRun) {
     var millis by remember { mutableLongStateOf(live.clockMillis()) }
-    LaunchedEffect(live) {
-        while (true) {
-            millis = live.clockMillis()
-            if (!live.isTicking) break
-            delay(40)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(live, lifecycle) {
+        // Nobody sees the hundredths with the screen off, and the loop would keep the phone busy.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                millis = live.clockMillis()
+                if (!live.isTicking) break
+                delay(40)
+            }
         }
     }
     val colors = MaterialTheme.colorScheme
