@@ -52,6 +52,22 @@ class CuttingTest {
     }
 
     @Test
+    fun `what is cut out counts for nothing`() {
+        val piece = cut(Cut.Crop(30, 70)).single()
+        val kept = piece.activity
+        assertEquals(START, kept.id)
+        assertEquals(activity.endedAtMillis, kept.endedAtMillis)
+        assertEquals(180.0, kept.distanceM, 1e-6)
+        assertEquals(62_000, kept.movingMillis)
+        // 30 m up on each side, not the 40 m in between.
+        assertEquals(60.0, kept.climbM!!, 1e-6)
+        assertEquals(60.0, Analysis.splits(piece.points, 100.0, kept.climbSource).sumOf { it.climbM }, 1e-6)
+        assertEquals(listOf(Lap(1, 10_000, 10_000, 30.0), Lap(2, 50_000, 40_000, 150.0)), piece.laps)
+        assertEquals(listOf(HeartSample(START + 5_000, 180)), piece.heart)
+        assertEquals(piece.points[30].distanceM, piece.points[31].distanceM, 0.0)
+    }
+
+    @Test
     fun `nothing to take away or too little left is refused`() {
         assertTrue(cut(Cut.Trim(0, 100)).isEmpty())
         assertTrue(cut(Cut.Trim(50, 55)).isEmpty())

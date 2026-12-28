@@ -162,7 +162,7 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
     /** Replaces GPS heights with terrain heights, one per point. Touches nothing else, because the person may be editing meanwhile. */
     suspend fun applyTerrain(id: Long, points: List<TrackPoint>, altitudes: List<Double>): List<TrackPoint> {
         val corrected = points.zip(altitudes) { point, altitude -> point.copy(altitudeM = altitude.toFloat()) }
-        dao.saveTerrain(ActivityStreamEntity(id, withContext(Dispatchers.Default) { corrected.packPoints() }), Analysis.climb(altitudes, ClimbSource.TERRAIN))
+        dao.saveTerrain(ActivityStreamEntity(id, withContext(Dispatchers.Default) { corrected.packPoints() }), Analysis.climbAlong(corrected, ClimbSource.TERRAIN))
         return corrected
     }
 

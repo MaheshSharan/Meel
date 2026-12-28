@@ -25,6 +25,7 @@ object Cutting {
         } else {
             emptyList()
         }
+        is Cut.Crop -> if (cut.from > 0 && cut.to < last && cut.from < cut.to) listOf(listOf(0..cut.from, cut.to..last)) else emptyList()
     }
 
     /**

@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.ButtonKind
+import app.meel.core.design.Choice
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.MeelButton
 import app.meel.core.design.MeelCard
@@ -45,24 +46,40 @@ import kotlin.math.roundToInt
 /** A step moves an end by about this many points, which is as many seconds of a recording. */
 private const val STEP_POINTS = 5
 
+private enum class Mode(val label: Int, val hint: Int, val question: Int, val confirm: Int) {
+    TRIM(R.string.cut_trim, R.string.cut_hint, R.string.cut_confirm_title, R.string.cut_confirm),
+    CROP(R.string.cut_crop, R.string.cut_hint_crop, R.string.cut_crop_title, R.string.cut_crop_confirm),
+}
+
 /** Takes parts off an activity with a route. Nothing changes before the question at the end. */
 @Composable
 internal fun CutScreen(state: ActivityState, onBack: () -> Unit, onCut: (Cut) -> Unit) {
     BackHandler(onBack = onBack)
     val points = state.trace.points
     val last = points.lastIndex
+    var mode by rememberSaveable { mutableStateOf(Mode.TRIM) }
     var from by rememberSaveable { mutableIntStateOf(0) }
     var to by rememberSaveable { mutableIntStateOf(last) }
     var isAsking by rememberSaveable { mutableStateOf(false) }
-    val cut: Cut = Cut.Trim(from, to)
+    val cut: Cut = when (mode) {
+        Mode.TRIM -> Cut.Trim(from, to)
+        Mode.CROP -> Cut.Crop(from, to)
+    }
+    val isTrim = mode == Mode.TRIM
     val pieces = remember(cut, state.activity) { Cutting.apply(cut, state.activity, points, state.trace.laps, state.trace.heart) }
     Page(
         stringResource(R.string.cut_title), onBack = onBack,
-        bottom = { MeelButton(stringResource(R.string.cut_confirm), { isAsking = true }, kind = ButtonKind.DANGER, isEnabled = pieces.isNotEmpty()) },
+        bottom = { MeelButton(stringResource(mode.confirm), { isAsking = true }, kind = ButtonKind.DANGER, isEnabled = pieces.isNotEmpty()) },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Way(points, from..to)
-            Note(stringResource(R.string.cut_hint))
+            Choice(Mode.entries.map { it to stringResource(it.label) }, mode, {
+                mode = it
+                // Each starts where it takes nothing, or a middle part that is easy to move.
+                from = if (it == Mode.TRIM) 0 else last / 3
+                to = if (it == Mode.TRIM) last else last * 2 / 3
+            })
+            Way(points, if (isTrim) listOf(from..to) else listOf(0..from, to..last), listOf(from, to))
+            Note(stringResource(mode.hint))
             val colors = MaterialTheme.colorScheme
             RangeSlider(
                 value = from.toFloat()..to.toFloat(),
@@ -71,7 +88,12 @@ internal fun CutScreen(state: ActivityState, onBack: () -> Unit, onCut: (Cut) ->
                     to = it.endInclusive.roundToInt()
                 },
                 valueRange = 0f..last.toFloat(),
-                colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.secondary, inactiveTrackColor = colors.surfaceContainerHigh),
+                // Blue is what stays, between the ends for a trim and outside them for a crop.
+                colors = SliderDefaults.colors(
+                    thumbColor = colors.primary,
+                    activeTrackColor = if (isTrim) colors.secondary else colors.surfaceContainerHigh,
+                    inactiveTrackColor = if (isTrim) colors.surfaceContainerHigh else colors.secondary,
+                ),
             )
             End(state, points[from], stringResource(R.string.cut_start), from, 0..to - 1) { from = it }
             End(state, points[to], stringResource(R.string.cut_end), to, from + 1..last) { to = it }
@@ -80,7 +102,7 @@ internal fun CutScreen(state: ActivityState, onBack: () -> Unit, onCut: (Cut) ->
     }
     if (isAsking && pieces.isNotEmpty()) {
         ConfirmDialog(
-            stringResource(R.string.cut_confirm_title), warning(state, pieces), stringResource(R.string.cut_confirm),
+            stringResource(mode.question), warning(state, pieces), stringResource(mode.confirm),
             { onCut(cut) }, { isAsking = false },
         )
     }
@@ -143,9 +165,9 @@ private fun warning(state: ActivityState, pieces: List<Piece>): String {
     ).joinToString(" ")
 }
 
-/** The shape of the way, the [chosen] stretch of it in blue. The slider below says the same for a screen reader. */
+/** The shape of the way, what is [kept] in blue and a dot at each of [ends]. The slider below says the same for a screen reader. */
 @Composable
-private fun Way(points: List<TrackPoint>, chosen: IntRange) {
+private fun Way(points: List<TrackPoint>, kept: List<IntRange>, ends: List<Int>) {
     val colors = MaterialTheme.colorScheme
     MeelCard {
         Canvas(Modifier.fillMaxWidth().aspectRatio(4 / 3f).clearAndSetSemantics {}) {
@@ -167,9 +189,8 @@ private fun Way(points: List<TrackPoint>, chosen: IntRange) {
             }
             fun stroke(width: Float) = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
             drawPath(line(points.indices), colors.outlineVariant, style = stroke(4.dp.toPx()))
-            drawPath(line(chosen), colors.secondary, style = stroke(5.dp.toPx()))
-            drawCircle(colors.onSurface, 6.dp.toPx(), at(points[chosen.first]))
-            drawCircle(colors.onSurface, 6.dp.toPx(), at(points[chosen.last]))
+            kept.forEach { drawPath(line(it), colors.secondary, style = stroke(5.dp.toPx())) }
+            ends.forEach { drawCircle(colors.onSurface, 6.dp.toPx(), at(points[it])) }
         }
     }
 }

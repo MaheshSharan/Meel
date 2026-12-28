@@ -50,6 +50,9 @@ object Analysis {
     /** A poor but usable reading, as a saved point no longer says how good it was. */
     private const val LEAP_ACCURACY_M = 20f
 
+    /** Further apart than this with no distance between them, two points are not joined by a way that was measured. */
+    private const val BREAK_M = 50.0
+
     /** Goes up when the maths improves, so older recordings are computed again. */
     const val VERSION = 5
 
@@ -96,8 +99,8 @@ object Analysis {
         var climbedM = 0.0
         var startMillis = 0L
         for ((a, b) in points.zipWithNext()) {
-            // Over a jump to a new place there is no climb, as while recording.
-            if (isLeap(a, b)) climb.restart()
+            // Over a break there is no climb.
+            if (isBreak(a, b)) climb.restart()
             b.altitudeM?.let { climb.add(it.toDouble()) }
             while (b.distanceM >= (result.size + 1) * splitM) {
                 val at = timeAt(a, b, (result.size + 1) * splitM)
@@ -117,10 +120,15 @@ object Analysis {
         return result
     }
 
-    /** Only a jump moves on the map while adding no distance, further than anyone could have run. */
-    private fun isLeap(a: TrackPoint, b: TrackPoint) = a.distanceM == b.distanceM && isJump(
-        Geo.distance(a.latitude, a.longitude, b.latitude, b.longitude), (b.atMillis - a.atMillis) / 1_000.0, LEAP_ACCURACY_M,
-    )
+    /**
+     * No distance was counted between these two although they lie apart: a jump further than anyone could have run,
+     * or a stretch that was cut out or paused. Climb does not carry over it.
+     */
+    private fun isBreak(a: TrackPoint, b: TrackPoint): Boolean {
+        if (a.distanceM != b.distanceM) return false
+        val apartM = Geo.distance(a.latitude, a.longitude, b.latitude, b.longitude)
+        return apartM > BREAK_M || isJump(apartM, (b.atMillis - a.atMillis) / 1_000.0, LEAP_ACCURACY_M)
+    }
 
     /** Fastest moving time over [distanceM] anywhere in the run, or null when the run is shorter. */
     fun fastest(points: List<TrackPoint>, distanceM: Int): Long? {
@@ -150,7 +158,7 @@ object Analysis {
         val climb = ClimbMeter(climbThreshold(source))
         points.firstOrNull()?.altitudeM?.let { climb.add(it.toDouble()) }
         for ((a, b) in points.zipWithNext()) {
-            if (isLeap(a, b)) climb.restart()
+            if (isBreak(a, b)) climb.restart()
             b.altitudeM?.let { climb.add(it.toDouble()) }
         }
         return climb.climbM
