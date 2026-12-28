@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private val root: RootViewModel by viewModels()
     /** False while the recovery screen is shown instead of the app. */
     private var isOpen = false
+    private val lockScreen = registerForActivityResult(StartActivityForResult()) { if (it.resultCode == RESULT_OK) root.unlocked() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -59,6 +61,12 @@ class MainActivity : ComponentActivity() {
         if (isNew) openRequested(intent)
         // Restarts on every resume, so it also begins right after the permission dialog closes.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { steps.get().track(this@MainActivity) } }
+        // Asked again on each resume: opening Meel from its icon or widget clears whatever lay on top.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                root.state.collect { if (root.needsLockScreen()) lockScreen.launch(Intent(this@MainActivity, LockActivity::class.java)) }
+            }
+        }
         setContent { Root(root, startsWithRestore) }
     }
 

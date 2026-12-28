@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -37,7 +39,6 @@ import app.meel.core.design.MeelTheme
 import app.meel.core.map.LocalMapChoice
 import app.meel.core.map.MapChoice
 import app.meel.core.model.MapLook
-import app.meel.core.model.Profile
 import app.meel.core.model.ThemeMode
 import app.meel.core.sensors.RecordingService
 import app.meel.feature.account.AccountPage
@@ -86,10 +87,6 @@ import javax.inject.Inject
 
 @Serializable data class AccountPageKey(val page: AccountPage) : NavKey
 
-enum class Gate { LOADING, WELCOME, CODES, LOGIN, SETUP, OPEN }
-
-data class RootState(val gate: Gate = Gate.LOADING, val profile: Profile? = null)
-
 /** Decides what may be shown: welcome, login, setup or the app itself. */
 @HiltViewModel
 class RootViewModel @Inject constructor(
@@ -103,16 +100,17 @@ class RootViewModel @Inject constructor(
     /** When the app was last left. Kept here because the activity is recreated by a theme or size change. */
     var stoppedAt = 0L
 
+    private var wasInside = false
+
     val state = combine(account.profile, account.freshCodes, isUnlocked) { profile, codes, unlocked ->
-        val gate = when {
-            profile == null -> Gate.WELCOME
-            !profile.isSignedIn || profile.hasAppLock && !unlocked -> Gate.LOGIN
-            codes != null || profile.hasUnconfirmedCodes -> Gate.CODES
-            !profile.isSetUp -> Gate.SETUP
-            else -> Gate.OPEN
-        }
-        RootState(gate, profile)
-    }.onEach { if (it.gate == Gate.OPEN) isUnlocked.value = true }.stateIn(viewModelScope, SharingStarted.Eagerly, RootState())
+        rootState(profile, codes != null, unlocked, wasInside)
+    }.onEach {
+        wasInside = it.isInside
+        if (it.gate == Gate.OPEN && !it.isCovered) isUnlocked.value = true
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, RootState())
+
+    /** Whether the lock screen has to be up. Read from the flag itself, as [state] follows a moment later. */
+    fun needsLockScreen() = wasInside && !isUnlocked.value && state.value.profile?.hasAppLock == true
 
     init {
         viewModelScope.launch { activities.refreshRecordings() }
@@ -149,14 +147,18 @@ fun Root(model: RootViewModel, startsWithRestore: Boolean = false) {
         SystemBars()
         CompositionLocalProvider(LocalMapChoice provides map) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                when (state.gate) {
-                    Gate.LOADING -> Unit
-                    Gate.WELCOME -> WelcomeFlow(startsWithRestore)
-                    Gate.CODES -> CodesScreen()
-                    Gate.LOGIN -> LoginFlow(model::unlocked)
-                    Gate.SETUP -> SetupFlow()
-                    Gate.OPEN -> Main(model)
+                // The lock screen is an activity of its own, above even dialogs. Until it is up, nothing shows here.
+                Box(Modifier.fillMaxSize().then(if (state.isCovered) Modifier.clearAndSetSemantics {} else Modifier), propagateMinConstraints = true) {
+                    when (state.gate) {
+                        Gate.LOADING -> Unit
+                        Gate.WELCOME -> WelcomeFlow(startsWithRestore)
+                        Gate.CODES -> CodesScreen()
+                        Gate.LOGIN -> LoginFlow(model::unlocked)
+                        Gate.SETUP -> SetupFlow()
+                        Gate.OPEN -> Main(model)
+                    }
                 }
+                if (state.isCovered) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
             }
         }
     }
@@ -164,7 +166,7 @@ fun Root(model: RootViewModel, startsWithRestore: Boolean = false) {
 
 /** Status bar icons follow the app theme, which can differ from the phone's. */
 @Composable
-private fun SystemBars() {
+internal fun SystemBars() {
     val activity = LocalActivity.current as? ComponentActivity ?: return
     val isDark = LocalIsDark.current
     LaunchedEffect(isDark) {
