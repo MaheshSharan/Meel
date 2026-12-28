@@ -63,7 +63,8 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
         ProfileCard(me)
         Settings(me, zones.size, updatesItself, onOpen)
         Group("Session") {
-            ListRow("Log out", icon = R.drawable.ic_sign_out, onClick = { isLeaving = true })
+            // Logging out of an account that has no way back in would shut the person out.
+            if (me.passwordHash != null || model.hasGoogle) ListRow("Log out", icon = R.drawable.ic_sign_out, onClick = { isLeaving = true })
             ListRow("Delete account", icon = R.drawable.ic_trash, color = MaterialTheme.colorScheme.error, onClick = { isDeleting = true })
         }
     }

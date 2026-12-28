@@ -59,7 +59,7 @@ private fun Login(model: AccountViewModel, onUnlocked: () -> Unit, onForgot: () 
         if (me.passwordHash != null) MeelButton("Log in", { model.logIn(password.text.toString(), onUnlocked) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
         if (check == LockCheck.FINGERPRINT) MeelButton("Use fingerprint", { model.unlock(activity, onUnlocked) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_fingerprint)
         if (check == LockCheck.SCREEN_LOCK) MeelButton("Unlock", { model.unlock(activity, onUnlocked) }, icon = R.drawable.ic_lock)
-        if (hasGoogle && me.email != null) {
+        if (model.hasGoogle && me.email != null) {
             GoogleButton({ model.google(activity, onUnlocked) }, isEnabled = !isBusy)
         }
     }) {

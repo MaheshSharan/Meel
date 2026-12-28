@@ -7,28 +7,8 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.util.UUID
 import kotlin.coroutines.resume
-
-internal val hasGoogle get() = BuildConfig.GOOGLE_CLIENT_ID.isNotEmpty()
-
-internal class GooglePerson(val name: String, val email: String)
-
-/** Null when the person closes the sheet. The answer comes straight from Play services on this phone. */
-internal suspend fun signInWithGoogle(activity: Activity): GooglePerson? = try {
-    val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_CLIENT_ID).setNonce(UUID.randomUUID().toString()).build()
-    val answer = CredentialManager.create(activity).getCredential(activity, GetCredentialRequest(listOf(option)))
-    val token = GoogleIdTokenCredential.createFrom(answer.credential.data)
-    GooglePerson(token.givenName ?: token.displayName ?: "Runner", token.id)
-} catch (_: GetCredentialCancellationException) {
-    null
-}
 
 @Suppress("DEPRECATION") // the only check that exists on Android 10
 internal fun Context.hasFingerprint(): Boolean {

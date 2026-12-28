@@ -146,7 +146,7 @@ private fun SignUp(model: AccountViewModel, onBack: () -> Unit) {
             isTried = true
             if (nameProblem == null && isPasswordGood) model.signUp(name.text.toString(), password.text.toString())
         }, isBusy = isBusy)
-        if (hasGoogle && activity != null) {
+        if (model.hasGoogle && activity != null) {
             GoogleButton({ model.google(activity) }, isEnabled = !isBusy)
         }
     }) {

@@ -34,7 +34,7 @@ internal fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (
                 Note("To lock the app, set a password below or a screen lock on this phone.")
             }
             if (me.passwordHash != null) ListRow("New recovery codes", subtitle = "The old ones stop working", icon = R.drawable.ic_key, onClick = { onOpen(AccountPage.CODES) })
-            if (hasGoogle && me.email == null && me.passwordHash != null) {
+            if (model.hasGoogle && me.email == null && me.passwordHash != null) {
                 ListRow("Link Google", subtitle = "A second way in if you forget your password", icon = R.drawable.ic_google_logo, iconColor = Color.Unspecified, onClick = { onOpen(AccountPage.LINK_GOOGLE) })
             }
         }

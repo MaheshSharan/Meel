@@ -19,6 +19,7 @@ import app.meel.core.model.MapLook
 import app.meel.core.model.MapSource
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
+import app.meel.core.security.GoogleSignIn
 import app.meel.core.security.WrongPasswordException
 import app.meel.core.sensors.HealthAccess
 import app.meel.core.sensors.HealthConnect
@@ -34,7 +35,9 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "AccountViewModel"
@@ -48,7 +51,10 @@ class AccountViewModel @Inject constructor(
     private val location: LocationSource,
     private val healthConnect: HealthConnect,
     private val steps: StepTracker,
+    googleSignIn: Optional<GoogleSignIn>,
 ) : ViewModel() {
+    private val googleSignIn = googleSignIn.getOrNull()
+    val hasGoogle = this.googleSignIn != null
     val hasHealthConnect = healthConnect.isAvailable
     /** Apart from [message], which the login screens also show. */
     val stepsMessage = MutableStateFlow<String?>(null)
@@ -73,7 +79,7 @@ class AccountViewModel @Inject constructor(
 
     /** Signs up when there is no account yet, otherwise logs in. */
     fun google(activity: Activity, onDone: () -> Unit = {}) = work {
-        val person = signInWithGoogle(activity) ?: return@work
+        val person = googleSignIn?.signIn(activity) ?: return@work
         if (account.current() == null) {
             account.signUpWithGoogle(person.name, person.email)
             onDone()
@@ -84,7 +90,7 @@ class AccountViewModel @Inject constructor(
 
     fun linkGoogle(activity: Activity, password: String, onDone: () -> Unit) = work {
         var isLinked = false
-        val result = account.linkGoogle(password) { signInWithGoogle(activity)?.email.also { isLinked = it != null } }
+        val result = account.linkGoogle(password) { googleSignIn?.signIn(activity)?.email.also { isLinked = it != null } }
         show(result, "Wrong password") { if (isLinked) onDone() }
     }
 
@@ -115,7 +121,7 @@ class AccountViewModel @Inject constructor(
     fun setFirstPassword(activity: Activity, new: String, onDone: () -> Unit) = work {
         val proof = when {
             activity.hasFingerprint() -> Proof.Fingerprint.takeIf { confirmFingerprint(activity, "Confirm it is you", "Cancel") }
-            hasGoogle && profile.value?.email != null -> signInWithGoogle(activity)?.let { Proof.Google(it.email) }
+            hasGoogle && profile.value?.email != null -> googleSignIn?.signIn(activity)?.let { Proof.Google(it.email) }
             else -> null.also { message.value = "Add a fingerprint in the phone's settings first" }
         } ?: return@work
         show(account.changePassword(proof, new), "That is a different Google account", onDone)

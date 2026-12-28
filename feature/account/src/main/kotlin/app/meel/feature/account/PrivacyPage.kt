@@ -19,7 +19,7 @@ import app.meel.core.design.Page
  */
 @Composable
 fun PrivacyPage(onBack: () -> Unit, onLicenses: (() -> Unit)? = null) {
-    val updatesItself = hiltViewModel<BuildViewModel>().updatesItself
+    val build = hiltViewModel<BuildViewModel>()
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Page("Privacy and credits", onBack = onBack) {
@@ -39,8 +39,8 @@ fun PrivacyPage(onBack: () -> Unit, onLicenses: (() -> Unit)? = null) {
                 "and details of nearby networks. Steps while Meel is closed are counted by Google Play services on this phone.\n\n" +
                 "If you add an ArcGIS key, satellite pictures come from Esri, which sees the key and the area you look at.\n\n" +
                 "If you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.\n\n" +
-                (if (hasGoogle) "If you sign in with Google, Google learns that you use Meel.\n\n" else "") +
-                if (updatesItself) {
+                (if (build.hasGoogle) "If you sign in with Google, Google learns that you use Meel.\n\n" else "") +
+                if (build.updatesItself) {
                     "To look for a new version Meel asks GitHub, and downloads an update from there if you choose it. GitHub sees your internet address. " +
                         "You can switch the check off under Account, Updates."
                 } else {

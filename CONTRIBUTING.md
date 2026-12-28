@@ -20,7 +20,7 @@ The app is built once for each place it is handed out. `assembleDebug` and `asse
 
 CI also runs `./gradlew assembleRelease`, so a change that breaks only the R8-shrunk build shows up before a tag.
 
-Google sign-in stays hidden until `meel.googleClientId` holds an OAuth web client id.
+Google sign-in and its libraries are left out until `meel.googleClientId` holds an OAuth web client id.
 
 ## Layout
 
@@ -37,6 +37,7 @@ Google sign-in stays hidden until `meel.googleClientId` holds an OAuth web clien
 | `core/map` | map view and styles, offline areas, terrain heights |
 | `core/update` | what the screens know about updates |
 | `core/selfupdate` | finding, downloading and installing releases |
+| `core/googlesignin` | Google sign-in, only in builds with a client id |
 | `build-logic` | shared Gradle setup |
 
 Dependencies point one way: app, feature, core. Features never depend on each other.

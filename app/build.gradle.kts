@@ -47,6 +47,11 @@ android {
 
 dependencies {
     "githubImplementation"(project(":core:selfupdate"))
+    // Without a client id there is nothing to sign in to, so its libraries stay out too.
+    if (!providers.gradleProperty("meel.googleClientId").orNull.isNullOrEmpty()) {
+        "githubImplementation"(project(":core:googlesignin"))
+        "playImplementation"(project(":core:googlesignin"))
+    }
     implementation(project(":core:data"))
     implementation(project(":core:design"))
     implementation(project(":core:map"))

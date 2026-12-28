@@ -18,5 +18,5 @@ dependencyResolutionManagement {
 rootProject.name = "Meel"
 
 include(":app")
-include(":core:model", ":core:tracking", ":core:security", ":core:data", ":core:sensors", ":core:map", ":core:design", ":core:update", ":core:selfupdate")
+include(":core:model", ":core:tracking", ":core:security", ":core:data", ":core:sensors", ":core:map", ":core:design", ":core:update", ":core:selfupdate", ":core:googlesignin")
 include(":feature:account", ":feature:activities", ":feature:progress", ":feature:record", ":feature:today")
