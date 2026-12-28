@@ -368,8 +368,10 @@ class RecordingService : LifecycleService() {
         val counter = stepCounter
         val from = run.stepsFrom
         val current = if (counter != null && from != null && !live.isPaused) (counter - from).coerceAtLeast(0) else 0
+        val here = fix ?: live.here
         mutableState.value = live.copy(
-            snapshot = now, snapshotAt = SystemClock.elapsedRealtime(), here = fix ?: live.here, accuracyM = fix?.accuracyM ?: live.accuracyM,
+            snapshot = now, snapshotAt = SystemClock.elapsedRealtime(), here = here, accuracyM = here?.accuracyM,
+            isGpsLost = here != null && gpsExpiresIn(here.elapsedNanos, SystemClock.elapsedRealtime()) <= 0,
             steps = if (counter == null) null else run.stepsBefore + current,
             stage = run.intervals?.advance(now.movingMillis, now.distanceM), routeState = run.guide?.state,
         )

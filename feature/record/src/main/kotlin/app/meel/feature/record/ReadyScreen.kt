@@ -88,6 +88,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
     val context = LocalContext.current
     val here by model.here.collectAsStateWithLifecycle()
     val way by model.way.collectAsStateWithLifecycle()
+    val isGpsLost by model.isGpsLost.collectAsStateWithLifecycle()
     var type by rememberSaveable { mutableStateOf(if (startsAsWalk) ActivityType.WALK else ActivityType.RUN) }
     // When the countdown ends, in time since boot. Zero while there is none.
     var beginsAt by rememberSaveable { mutableLongStateOf(0L) }
@@ -130,7 +131,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
             }
             else -> {
                 if (isSavingPower) PowerWarning()
-                StartForm(model, here?.accuracyM, type, { type = it }) { if (extras.isGranted) countDown() else extras.ask() }
+                StartForm(model, here?.accuracyM, isGpsLost, type, { type = it }) { if (extras.isGranted) countDown() else extras.ask() }
             }
         }
     }
@@ -197,13 +198,13 @@ private fun PowerWarning() {
 }
 
 @Composable
-private fun ColumnScope.StartForm(model: ReadyViewModel, accuracyM: Float?, type: ActivityType, onType: (ActivityType) -> Unit, onStart: () -> Unit) {
+private fun ColumnScope.StartForm(model: ReadyViewModel, accuracyM: Float?, isGpsLost: Boolean, type: ActivityType, onType: (ActivityType) -> Unit, onStart: () -> Unit) {
     val draft by model.draft.collectAsStateWithLifecycle()
     val units by model.units.collectAsStateWithLifecycle()
     val routes by model.routes.collectAsStateWithLifecycle()
     val hasVoice by model.hasVoice.collectAsStateWithLifecycle()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        GpsLine(accuracyM, Modifier.weight(1f))
+        GpsLine(accuracyM, isGpsLost, Modifier.weight(1f))
         RoundIcon(
             if (hasVoice) R.drawable.ic_speaker_high else R.drawable.ic_speaker_slash,
             if (hasVoice) "Turn voice coach off" else "Turn voice coach on", { model.switchVoice() }, fill = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -217,14 +218,15 @@ private fun ColumnScope.StartForm(model: ReadyViewModel, accuracyM: Float?, type
 }
 
 @Composable
-private fun GpsLine(accuracyM: Float?, modifier: Modifier) {
+private fun GpsLine(accuracyM: Float?, isLost: Boolean, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    val isGood = accuracyM != null && accuracyM <= GOOD_ACCURACY_M
+    val isGood = !isLost && accuracyM != null && accuracyM <= GOOD_ACCURACY_M
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(if (isGood) colors.tertiary else colors.outline))
         Text(
             when {
                 accuracyM == null -> "Finding GPS"
+                isLost -> "GPS signal lost. Open sky helps."
                 isGood -> "GPS ready, within ${accuracyM.roundToInt()} m"
                 else -> "Weak GPS, within ${accuracyM.roundToInt()} m. Open sky helps."
             },

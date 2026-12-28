@@ -66,6 +66,7 @@ import app.meel.core.tracking.RouteState
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val SIDE_WIDTH = 360.dp
 private const val DRAG_TO_OPEN = -24f
+private val WARNING = Color(0xFFF0A63C)
 
 /** The whole screen is the map, with the numbers that matter most in a sheet below. */
 @Composable
@@ -132,9 +133,10 @@ internal fun statusColor(live: LiveRun): Color {
     val colors = MaterialTheme.colorScheme
     val accuracy = live.accuracyM
     return when {
+        live.isGpsLost && !live.isPaused && !live.isSaving -> WARNING
         !live.isTicking || accuracy == null -> colors.outline
         accuracy <= FAIR_ACCURACY_M -> colors.tertiary
-        else -> Color(0xFFF0A63C)
+        else -> WARNING
     }
 }
 
@@ -146,6 +148,8 @@ internal fun status(live: LiveRun): String {
     return when {
         live.isSaving -> "Saving"
         live.isPaused -> "Paused"
+        // Before auto-pause, which cannot end without a signal.
+        live.isGpsLost -> "GPS signal lost"
         live.snapshot.isAutoPaused -> "Auto-paused"
         accuracy == null -> "Finding GPS"
         accuracy <= FINE_ACCURACY_M -> "GPS: excellent"

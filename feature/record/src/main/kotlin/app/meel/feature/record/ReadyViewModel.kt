@@ -1,5 +1,6 @@
 package app.meel.feature.record
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -10,8 +11,10 @@ import app.meel.core.model.Intervals
 import app.meel.core.model.Plan
 import app.meel.core.model.Units
 import app.meel.core.sensors.LocationSource
+import app.meel.core.sensors.gpsExpiresIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.Serializable
@@ -52,7 +56,7 @@ enum class Work(val label: String, val meters: Double? = null, val millis: Long?
     MIN1("1 min", millis = 60_000), MIN2("2 min", millis = 120_000), MIN4("4 min", millis = 240_000)
 }
 
-class ReadyFix(val latitude: Double, val longitude: Double, val accuracyM: Float)
+class ReadyFix(val latitude: Double, val longitude: Double, val accuracyM: Float, val elapsedNanos: Long)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -60,9 +64,17 @@ class ReadyViewModel @Inject constructor(saved: SavedStateHandle, location: Loca
     private val isAllowed = MutableStateFlow(false)
 
     val here = isAllowed.flatMapLatest { if (it) location.positions else emptyFlow() }
-        .map { ReadyFix(it.latitude, it.longitude, it.accuracy) }
+        .map { ReadyFix(it.latitude, it.longitude, it.accuracy, it.elapsedRealtimeNanos) }
         .catch { Log.w("ReadyViewModel", "No position: ${it.javaClass.simpleName}") }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(1_000), null)
+
+    /** No new position for a while, so the accuracy of the last one says nothing any more. */
+    val isGpsLost = here.transformLatest { fix ->
+        emit(false)
+        if (fix == null) return@transformLatest
+        delay(gpsExpiresIn(fix.elapsedNanos, SystemClock.elapsedRealtime()))
+        emit(true)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(1_000), false)
 
     val units = account.profile.map { it?.units ?: Units.METRIC }.stateIn(viewModelScope, SharingStarted.Eagerly, Units.METRIC)
     val hasVoice = account.profile.map { it?.hasVoice == true }.stateIn(viewModelScope, SharingStarted.Eagerly, true)

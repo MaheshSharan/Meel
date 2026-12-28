@@ -27,6 +27,10 @@ import javax.inject.Inject
 
 private const val TAG = "LocationSource"
 private const val INTERVAL_MILLIS = 1_000L
+private const val GPS_EXPIRES_MILLIS = 10_000L
+
+/** How long a position taken at [fixElapsedNanos] still tells of the signal. Zero or less once it no longer does. */
+fun gpsExpiresIn(fixElapsedNanos: Long, nowElapsedMillis: Long): Long = fixElapsedNanos / 1_000_000 + GPS_EXPIRES_MILLIS - nowElapsedMillis
 
 /** One precise position per second, from Google Play services or, on phones without it, straight from the GPS chip. */
 @SuppressLint("MissingPermission") // the recording service starts only after precise location is granted
