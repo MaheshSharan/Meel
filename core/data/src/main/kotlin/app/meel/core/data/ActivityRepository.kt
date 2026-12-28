@@ -23,6 +23,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 
+/** What became of an activity from a file. */
+enum class AddResult { ADDED, UPDATED, ALREADY_HERE }
+
 @Singleton
 class ActivityRepository @Inject internal constructor(private val dao: ActivityDao, private val journal: JournalDao) {
     val activities: Flow<List<Activity>> = dao.all().map { rows -> rows.map { it.activity } }
@@ -34,17 +37,39 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
 
     suspend fun laps(id: Long): List<Lap> = journal.laps(id).map { it.lap }
 
-    /** Saves an activity from a file. One that is already here gets the measurements but keeps what the person wrote. True when it is new. */
-    suspend fun add(activity: Activity, points: List<TrackPoint>): Boolean {
+    /**
+     * Saves an activity from a file, without ever counting one twice or losing part of it.
+     *
+     * The start is the id, so the same file again finds its activity, which then gets the measurements but keeps what
+     * the person wrote. A file that holds less than is here changes nothing. Neither does one for the same time under
+     * another start, like the export of a recording, whose first position comes after its start.
+     */
+    suspend fun add(activity: Activity, points: List<TrackPoint>): AddResult {
         val old = dao.observe(activity.id).first()?.activity
-        val merged = if (old == null) activity else {
-            activity.copy(
-                type = old.type, title = old.title, note = old.note, effort = old.effort, zoneId = old.zoneId, steps = old.steps,
-                averageHeart = old.averageHeart, maxHeart = old.maxHeart,
-            ).keepingEntered(old)
+        if (old == null) {
+            if (dao.all().first().any { it.activity.isSameTimeAs(activity) }) return AddResult.ALREADY_HERE
+            save(activity, points)
+            return AddResult.ADDED
         }
+        val before = points(old.id)
+        val holdsLess = before.isNotEmpty() && (
+            points.size < before.size || points.last().atMillis < before.last().atMillis ||
+                activity.distanceM < before.last().distanceM - ROUNDING_M
+            )
+        if (holdsLess) return AddResult.ALREADY_HERE
+        val merged = activity.copy(
+            type = old.type, title = old.title, note = old.note, effort = old.effort, zoneId = old.zoneId, steps = old.steps,
+            averageHeart = old.averageHeart, maxHeart = old.maxHeart,
+        ).keepingEntered(old)
         save(merged, points)
-        return old == null
+        return AddResult.UPDATED
+    }
+
+    /** Nobody does two activities at once, so two that share most of the shorter one's time are one and the same. */
+    private fun Activity.isSameTimeAs(other: Activity): Boolean {
+        val shared = minOf(endedAtMillis, other.endedAtMillis) - maxOf(startedAtMillis, other.startedAtMillis)
+        val shorter = minOf(endedAtMillis - startedAtMillis, other.endedAtMillis - other.startedAtMillis)
+        return shared > 0 && shared * 2 > shorter
     }
 
     /** Raw heart rate readings of a recording. Backups leave them out, so they can be missing. */
@@ -147,6 +172,8 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
 
     companion object {
         private const val MOST_COMPARED = 60
+        /** Stored points hold their distance less exactly than the activity does. */
+        private const val ROUNDING_M = 1.0
         private const val MOST_TRACKS = 500
         private const val MOST_HEAT_POINTS = 60_000
         private const val HEAT_STEP_M = 12.0

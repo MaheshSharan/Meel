@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.data.ActivityRepository
+import app.meel.core.data.AddResult
 import app.meel.core.data.Gpx
 import app.meel.core.model.Activity
 import app.meel.core.model.Units
@@ -20,8 +21,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-private enum class Import { ADDED, UPDATED, FAILED }
 
 data class LogState(val units: Units, val activities: List<Activity>)
 
@@ -39,29 +38,32 @@ class LogViewModel @Inject constructor(
     fun import(files: List<Uri>) = viewModelScope.launch(Dispatchers.IO) {
         isImporting.value = true
         message.value = null
+        // Null for a file that could not be read.
         val results = files.map { uri ->
             try {
                 val (activity, points) = checkNotNull(context.contentResolver.openInputStream(uri)).use(Gpx::read)
-                if (repository.add(activity, points)) Import.ADDED else Import.UPDATED
+                repository.add(activity, points)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) { // any broken file counts as not imported
                 Log.w("LogViewModel", "GPX import failed: ${e.javaClass.simpleName}") // the message could quote the file
-                Import.FAILED
+                null
             }
         }
         message.value = summary(results)
         isImporting.value = false
     }
 
-    private fun summary(results: List<Import>): String {
-        val added = results.count { it == Import.ADDED }
-        val updated = results.count { it == Import.UPDATED }
-        val failed = results.count { it == Import.FAILED }
+    private fun summary(results: List<AddResult?>): String {
+        val added = results.count { it == AddResult.ADDED }
+        val updated = results.count { it == AddResult.UPDATED }
+        val kept = results.count { it == AddResult.ALREADY_HERE }
+        val failed = results.count { it == null }
         if (failed == results.size) return "No GPX track with times found"
         return listOfNotNull(
             "Imported $added".takeIf { added > 0 },
             "$updated updated".takeIf { updated > 0 },
+            "$kept already here".takeIf { kept > 0 },
             "$failed could not be read".takeIf { failed > 0 },
         ).joinToString(", ")
     }
