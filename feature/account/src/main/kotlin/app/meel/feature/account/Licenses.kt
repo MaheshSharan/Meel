@@ -5,7 +5,10 @@ internal class Component(val name: String, val license: String, val texts: List<
 
 /** Checked against the release dependency graph. Update it when a dependency changes. */
 internal val components = listOf(
-    Component("Meel", "GPL 3.0 only, with an additional permission for Google libraries. Source: github.com/MaheshSharan/Meel"),
+    Component(
+        "Meel", "GPL 3.0 only, with an additional permission for Google libraries. Source: github.com/MaheshSharan/Meel",
+        listOf(R.raw.license_gpl_exception, R.raw.license_gpl),
+    ),
     Component("MapLibre Native", "BSD 2-Clause, with the libraries built into it", listOf(R.raw.license_maplibre)),
     Component("SQLCipher", "BSD 3-Clause, © Zetetic LLC. Includes SQLite, public domain", listOf(R.raw.license_sqlcipher)),
     Component("LibTomCrypt", "Public domain, inside SQLCipher", listOf(R.raw.license_libtomcrypt)),
