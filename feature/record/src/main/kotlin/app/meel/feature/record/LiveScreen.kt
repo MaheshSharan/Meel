@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.design.ConfirmDialog
+import app.meel.core.map.LocalMapLocked
 import app.meel.core.model.Profile
 import app.meel.core.sensors.LiveRun
 import app.meel.core.sensors.RecordingService
@@ -90,8 +92,11 @@ private fun Live(live: LiveRun, me: Profile, onVoice: () -> Unit, onMinimize: ()
     val actions = LiveActions({ isStats = it }, onVoice, onMinimize, { isLocked = true }, { isDiscarding = true })
     BackHandler(isStats) { isStats = false }
     // The lock takes every touch, so a screen reader must not reach the buttons under it either.
-    Box(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier) {
-        if (isStats) LiveStats(live, me, actions) else LiveMap(live, me, actions)
+    // The map is made of Android views of its own, which are told separately.
+    CompositionLocalProvider(LocalMapLocked provides isLocked) {
+        Box(if (isLocked) Modifier.clearAndSetSemantics {} else Modifier) {
+            if (isStats) LiveStats(live, me, actions) else LiveMap(live, me, actions)
+        }
     }
     if (isDiscarding) {
         ConfirmDialog(stringResource(R.string.record_discard_title), stringResource(R.string.record_discard_text), stringResource(R.string.record_discard), { RecordingService.discard(context) }, { isDiscarding = false })

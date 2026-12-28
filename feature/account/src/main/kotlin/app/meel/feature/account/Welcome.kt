@@ -230,11 +230,12 @@ fun CodesScreen(model: AccountViewModel = hiltViewModel()) {
     LaunchedEffect(codes == null) { if (codes == null) model.reissueCodes() }
     val shown = codes ?: return
     val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     Page(stringResource(AccountR.string.account_save_codes), bottom = {
         MeelButton(stringResource(AccountR.string.account_saved_them), model::codesSaved)
         MeelButton(stringResource(AccountR.string.account_send_copy), {
             val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(android.content.Intent.EXTRA_TEXT, context.getString(AccountR.string.account_codes_copy, shown.joinToString("\n")))
+                .putExtra(android.content.Intent.EXTRA_TEXT, resources.getString(AccountR.string.account_codes_copy, shown.joinToString("\n")))
             context.startActivity(android.content.Intent.createChooser(send, null))
         }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_share_network)
     }) {
