@@ -133,7 +133,7 @@ internal fun CutScreen(state: ActivityState, onBack: () -> Unit, onCut: (Cut) ->
 private fun End(state: ActivityState, point: TrackPoint, name: String, at: Int, range: IntRange, onMove: (Int) -> Unit) {
     val units = state.profile.units
     Stepper(
-        stringResource(R.string.cut_at, "${Format.distance(point.distanceM, units)} ${Format.distanceUnit(units)}"), name,
+        stringResource(R.string.cut_at, stringResource(R.string.value_unit, Format.distance(point.distanceM, units), Format.distanceUnit(units))), name,
         onLess = { onMove((at - STEP_POINTS).coerceIn(range)) }.takeIf { at > range.first },
         onMore = { onMove((at + STEP_POINTS).coerceIn(range)) }.takeIf { at < range.last },
     )

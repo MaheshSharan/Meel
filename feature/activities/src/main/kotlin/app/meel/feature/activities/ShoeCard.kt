@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import app.meel.core.data.ShoeRepository
 import app.meel.core.design.ListRow
 import app.meel.core.design.MeelCard
 import app.meel.core.design.R
+import app.meel.feature.activities.R as Strings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -42,12 +44,12 @@ internal fun ShoeCard(activityId: Long, shoeId: Long?) {
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     if (shoes.isEmpty()) return
     MeelCard {
-        ListRow("Shoes", subtitle = shoes.firstOrNull { it.id == shoeId }?.name ?: "None chosen", icon = R.drawable.ic_footprints, onClick = { isChoosing = !isChoosing })
+        ListRow(stringResource(Strings.string.shoes_title), subtitle = shoes.firstOrNull { it.id == shoeId }?.name ?: stringResource(Strings.string.shoes_none_chosen), icon = R.drawable.ic_footprints, onClick = { isChoosing = !isChoosing })
         if (!isChoosing) return@MeelCard
         (listOf(null) + shoes).forEach { shoe ->
             val isWorn = shoe?.id == shoeId
             ListRow(
-                shoe?.name ?: "No shoes", Modifier.semantics { selected = isWorn },
+                shoe?.name ?: stringResource(Strings.string.shoes_none), Modifier.semantics { selected = isWorn },
                 onClick = {
                     model.wear(activityId, shoe?.id)
                     isChoosing = false

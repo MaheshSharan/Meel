@@ -1,5 +1,6 @@
 package app.meel.feature.activities
 
+import androidx.annotation.StringRes
 import app.meel.core.data.outside
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.TrackPoint
@@ -8,18 +9,12 @@ import app.meel.core.model.TrackPoint
 private const val PAUSE_MILLIS = 60_000L
 
 /** What the person is told about the places the picture gives away. */
-internal enum class RoutePrivacy(val note: String?, val isWarning: Boolean = false) {
+internal enum class RoutePrivacy(@StringRes val note: Int?, val isWarning: Boolean = false) {
     NO_ROUTE(null),
-    ALL_HIDDEN("Your privacy zones cover this route, so the picture leaves it out."),
-    CUT("Your privacy zones are cut from the route."),
-    END_SHOWN(
-        "Your privacy zones are cut from the route, but none covers where it starts or ends. If that is home, add a zone there under Account, Privacy zones.",
-        isWarning = true,
-    ),
-    UNCOVERED(
-        "No privacy zone covers this route. Its shape shows where you started and ended. To keep home private, add a zone under Account, Privacy zones.",
-        isWarning = true,
-    ),
+    ALL_HIDDEN(R.string.share_privacy_all_hidden),
+    CUT(R.string.share_privacy_cut),
+    END_SHOWN(R.string.share_privacy_end_shown, isWarning = true),
+    UNCOVERED(R.string.share_privacy_uncovered, isWarning = true),
 }
 
 /** The route as the picture draws it: in pieces, so that no line crosses a zone or a pause. */

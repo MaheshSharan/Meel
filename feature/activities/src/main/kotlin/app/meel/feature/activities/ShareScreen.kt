@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Density
@@ -56,6 +57,7 @@ import app.meel.core.design.R
 import app.meel.core.model.Activity
 import app.meel.core.model.Format
 import app.meel.core.model.Units
+import app.meel.feature.activities.R as Strings
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -84,10 +86,10 @@ class ShareViewModel @AssistedInject constructor(@Assisted id: Long, repository:
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
-private enum class Look(val label: String, val ground: Color, val ink: Color, val line: Color) {
-    BLACK("Black", Color.Black, Color.White, Color.White),
-    WHITE("White", Color.White, Color.Black, Color.Black),
-    BLUE("Blue", Color(0xFF276EF1), Color.White, Color.White),
+private enum class Look(val label: Int, val ground: Color, val ink: Color, val line: Color) {
+    BLACK(Strings.string.share_look_black, Color.Black, Color.White, Color.White),
+    WHITE(Strings.string.share_look_white, Color.White, Color.Black, Color.Black),
+    BLUE(Strings.string.share_look_blue, Color(0xFF276EF1), Color.White, Color.White),
 }
 
 /** A picture with the route shape and numbers. It holds no map, so it gives no place away. */
@@ -99,8 +101,8 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
     val state by model.state.collectAsStateWithLifecycle()
     var look by rememberSaveable { mutableStateOf(Look.BLACK) }
     var isRendering by remember { mutableStateOf(false) }
-    Page("Share", onBack = onBack, bottom = {
-        MeelButton("Share picture", {
+    Page(stringResource(Strings.string.share_title), onBack = onBack, bottom = {
+        MeelButton(stringResource(Strings.string.share_picture), {
             isRendering = true
             scope.launch {
                 try {
@@ -113,7 +115,7 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
                     context.share(file, "image/png")
                 } catch (e: IOException) {
                     Log.w("ShareScreen", "Picture not written: ${e.javaClass.simpleName}")
-                    Toast.makeText(context, "The picture could not be written", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, Strings.string.share_failed, Toast.LENGTH_LONG).show()
                 } finally {
                     isRendering = false
                 }
@@ -131,22 +133,26 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
                 })
             }
         }
-        Text("Look", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
-        Choice(Look.entries.map { it to it.label }, look, { look = it }, Modifier.padding(bottom = 16.dp))
+        Text(stringResource(Strings.string.share_look), Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+        Choice(Look.entries.map { it to stringResource(it.label) }, look, { look = it }, Modifier.padding(bottom = 16.dp))
         state?.route?.privacy?.let { privacy ->
             val colors = MaterialTheme.colorScheme
-            privacy.note?.let { Text(it, color = if (privacy.isWarning) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+            privacy.note?.let { Text(stringResource(it), color = if (privacy.isWarning) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
 
 /** What the picture shows, for a screen reader. */
+@Composable
 private fun describe(state: ShareState): String {
     val activity = state.activity
     val units = state.units
-    return "Picture to share: ${Format.date(activity.date)}, ${Format.distance(activity.distanceM, units)} ${Format.distanceUnit(units)}, " +
-        "time ${Format.duration(activity.movingMillis)}, pace ${Format.pace(activity.movingMillis, activity.distanceM, units)} " +
-        "${Format.paceUnit(units)}, ${if (state.route.isDrawn) "with the shape of the route" else "without the route"}"
+    return stringResource(
+        Strings.string.share_spoken,
+        Format.date(activity.date), Format.distance(activity.distanceM, units), Format.distanceUnit(units),
+        Format.duration(activity.movingMillis), Format.pace(activity.movingMillis, activity.distanceM, units), Format.paceUnit(units),
+        stringResource(if (state.route.isDrawn) Strings.string.share_spoken_with_route else Strings.string.share_spoken_without_route),
+    )
 }
 
 @Composable
@@ -166,7 +172,7 @@ private fun Card(state: ShareState, look: Look, modifier: Modifier) {
         }
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text("${Format.distance(activity.distanceM, units)} ${Format.distanceUnit(units)}", color = look.ink, style = type.displaySmall)
+                Text(stringResource(Strings.string.value_unit, Format.distance(activity.distanceM, units), Format.distanceUnit(units)), color = look.ink, style = type.displaySmall)
                 Text(
                     "${Format.duration(activity.movingMillis)}   ${Format.pace(activity.movingMillis, activity.distanceM, units)} ${Format.paceUnit(units)}",
                     color = look.ink, style = type.titleMedium,
