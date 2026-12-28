@@ -14,6 +14,14 @@ import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+/** Google answered and said no. The message is Google's own words. */
+internal class GoogleRefusal(message: String) : IOException(message)
+
+internal const val GOOGLE_UNREACHED = "Google Maps could not be reached. Check your connection."
+
+/** A refusal keeps Google's words. Anything else, such as no signal, gets plain ones instead of the network's. */
+internal fun googleFailure(cause: Exception): IOException = cause as? GoogleRefusal ?: IOException(GOOGLE_UNREACHED, cause)
+
 /** Google's map tiles, opened with the person's own key. Google allows 100,000 tiles a month for free. */
 object GoogleTiles {
     class Session internal constructor(internal val key: String, internal val token: String, private val expiresAtSeconds: Long) {
@@ -44,7 +52,7 @@ object GoogleTiles {
 
     private fun id(key: String, look: MapLook, isDark: Boolean) = listOf(key, look, isDark && look == MapLook.STANDARD)
 
-    /** Fails with Google's own words when the key is wrong or the Map Tiles API is off. */
+    /** Fails with Google's own words when the key is wrong or the Map Tiles API is off, otherwise with [GOOGLE_UNREACHED]. */
     suspend fun open(key: String, look: MapLook, isDark: Boolean): Result<Session> = withContext(Dispatchers.IO) {
         val isNight = isDark && look == MapLook.STANDARD
         earlier(key, look, isDark)?.let { return@withContext Result.success(it) }
@@ -65,10 +73,10 @@ object GoogleTiles {
             Result.success(session)
         } catch (e: IOException) {
             warn("session", e)
-            Result.failure(e)
+            Result.failure(googleFailure(e))
         } catch (e: JSONException) {
             warn("session", e)
-            Result.failure(e)
+            Result.failure(googleFailure(e))
         }
     }
 
@@ -110,7 +118,7 @@ object GoogleTiles {
             } catch (_: JSONException) {
                 "error ${connection.responseCode}"
             }
-            throw IOException("Google: ${reason.take(200)}")
+            throw GoogleRefusal("Google: ${reason.take(200)}")
         } finally {
             connection.disconnect()
         }

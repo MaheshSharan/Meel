@@ -97,12 +97,16 @@ private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
         }
     }
     val small = MaterialTheme.typography.labelSmall
-    val text = when {
-        scene.isBare -> "No signal for the map. Your route is still drawn."
+    val names = when {
         google != null -> listOfNotNull("Google Maps", suppliers).joinToString("\n")
         choice.look == MapLook.SATELLITE -> "${scene.imagery.credit}, © OpenStreetMap"
         choice.look == MapLook.TERRAIN -> OpenStyle.TERRAIN_CREDIT
         else -> OpenStyle.STREET_CREDIT
+    }
+    val text = when {
+        scene.isBare -> "No signal for the map. Your route is still drawn."
+        scene.isGoogleUnreached -> "$GOOGLE_UNREACHED\n$names"
+        else -> names
     }
     if (scene.isBare) {
         Text(text, modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 8.dp), style = small)

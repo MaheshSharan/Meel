@@ -58,6 +58,9 @@ internal class MapScene(val view: MapView) {
     /** Google's or Esri's own words when the key was refused. */
     var problem by mutableStateOf<String?>(null)
 
+    /** Google Maps is chosen but did not answer, so another map stands in. */
+    var isGoogleUnreached by mutableStateOf(false)
+
     /** No signal and no saved copy of the style, so only the route is drawn. */
     var isBare by mutableStateOf(false)
 
@@ -174,6 +177,7 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
         val earlier = key?.let { GoogleTiles.earlier(it, choice.look, isDark) }
         val earlierSharp = sharpKey?.takeIf { key == null }?.let(EsriImagery::earlier)
         scene.problem = null
+        scene.isGoogleUnreached = false
         scene.hasStandInFailed = false
         scene.isAsking = earlier == null && earlierSharp == null && (key != null || sharpKey != null)
         if (!scene.isAsking) {
@@ -192,8 +196,10 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
         val imagery = sharp?.getOrNull()
         fallback.cancel()
         // Without Google's or Esri's answer the free map still works.
-        // No signal is not worth a message here, a refused key is.
-        scene.problem = answer?.exceptionOrNull()?.message ?: (sharp?.exceptionOrNull() as? EsriRefusal)?.message
+        // A refused key is shown over the map. No signal is only worth a quiet line, and only when Google was chosen.
+        val failure = answer?.exceptionOrNull()
+        scene.problem = (failure as? GoogleRefusal)?.message ?: (sharp?.exceptionOrNull() as? EsriRefusal)?.message
+        scene.isGoogleUnreached = failure != null && failure !is GoogleRefusal
         scene.isAsking = false
         when {
             session != null || imagery != null -> show(session, imagery ?: FREE_IMAGERY)
