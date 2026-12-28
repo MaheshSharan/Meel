@@ -138,7 +138,7 @@ class RootViewModel @Inject constructor(
 }
 
 @Composable
-fun Root(model: RootViewModel) {
+fun Root(model: RootViewModel, startsWithRestore: Boolean = false) {
     val state by model.state.collectAsStateWithLifecycle()
     val me = state.profile
     val map = remember(me?.mapSource, me?.mapLook, me?.googleMapsKey, me?.esriKey) {
@@ -151,7 +151,7 @@ fun Root(model: RootViewModel) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 when (state.gate) {
                     Gate.LOADING -> Unit
-                    Gate.WELCOME -> WelcomeFlow()
+                    Gate.WELCOME -> WelcomeFlow(startsWithRestore)
                     Gate.CODES -> CodesScreen()
                     Gate.LOGIN -> LoginFlow(model::unlocked)
                     Gate.SETUP -> SetupFlow()

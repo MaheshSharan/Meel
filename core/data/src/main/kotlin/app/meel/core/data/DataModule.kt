@@ -96,7 +96,7 @@ internal object DataModule {
     @Singleton
     fun database(@ApplicationContext context: Context, databaseKey: DatabaseKey): MeelDatabase {
         System.loadLibrary("sqlcipher")
-        val file = context.getDatabasePath("meel.db")
+        val file = context.getDatabasePath(DATABASE_NAME)
         val key = databaseKey.loadOrCreate(databaseExists = file.exists())
         return Room.databaseBuilder(context, MeelDatabase::class.java, file.absolutePath)
             .setDriver(SQLCipherDriver(rawKey(key), null, null))

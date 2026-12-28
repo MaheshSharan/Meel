@@ -67,8 +67,8 @@ private enum class WelcomeStep { INTRO, SIGN_UP, RESTORE }
 
 /** From first launch to an account. The app moves on by itself once an account exists. */
 @Composable
-fun WelcomeFlow(model: AccountViewModel = hiltViewModel()) {
-    var step by rememberSaveable { mutableStateOf(WelcomeStep.INTRO) }
+fun WelcomeFlow(startsWithRestore: Boolean = false, model: AccountViewModel = hiltViewModel()) {
+    var step by rememberSaveable { mutableStateOf(if (startsWithRestore) WelcomeStep.RESTORE else WelcomeStep.INTRO) }
     BackHandler(step != WelcomeStep.INTRO) { step = WelcomeStep.INTRO }
     when (step) {
         WelcomeStep.INTRO -> Intro({ step = WelcomeStep.SIGN_UP }, { step = WelcomeStep.RESTORE })

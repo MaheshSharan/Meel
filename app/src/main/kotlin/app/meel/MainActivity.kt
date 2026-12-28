@@ -14,8 +14,13 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.meel.core.data.DatabaseRecovery
+import app.meel.core.design.MeelTheme
+import app.meel.core.model.ThemeMode
 import app.meel.core.sensors.RecordingService
 import app.meel.core.sensors.StepTracker
+import app.meel.feature.account.RecoveryScreen
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -25,32 +30,53 @@ private const val RELOCK_MILLIS = 60_000L
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    @Inject lateinit var steps: StepTracker
+    // Lazy, like the view model, so nothing opens the database before it is known that it can be.
+    @Inject lateinit var steps: Lazy<StepTracker>
+    @Inject lateinit var recovery: DatabaseRecovery
     private val root: RootViewModel by viewModels()
+    /** False while the recovery screen is shown instead of the app. */
+    private var isOpen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) openRequested(intent)
         addShortcuts()
+        val isNew = savedInstanceState == null
+        if (!recovery.isNeeded) return open(isNew, startsWithRestore = false)
+        setContent {
+            MeelTheme(ThemeMode.SYSTEM) {
+                RecoveryScreen { restoresBackup ->
+                    recovery.startOver()
+                    open(isNew, restoresBackup)
+                }
+            }
+        }
+    }
+
+    private fun open(isNew: Boolean, startsWithRestore: Boolean) {
+        isOpen = true
+        if (isNew) openRequested(intent)
         // Restarts on every resume, so it also begins right after the permission dialog closes.
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { steps.track(this@MainActivity) } }
-        setContent { Root(root) }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { steps.get().track(this@MainActivity) } }
+        setContent { Root(root, startsWithRestore) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openRequested(intent)
+        setIntent(intent)
+        if (isOpen) openRequested(intent)
     }
 
     override fun onStart() {
         super.onStart()
+        if (!isOpen) return
         val isLongAway = root.stoppedAt > 0 && SystemClock.elapsedRealtime() - root.stoppedAt > RELOCK_MILLIS
         if (isLongAway && RecordingService.state.value == null) root.lock()
     }
 
     override fun onStop() {
         super.onStop()
+        if (!isOpen) return
         root.stoppedAt = SystemClock.elapsedRealtime()
         StepsWidget.refresh(this)
     }

@@ -7,9 +7,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import app.meel.core.data.DatabaseRecovery
 import app.meel.core.data.StepRepository
 import app.meel.core.model.Format
 import app.meel.core.sensors.StepTracker
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,16 +23,19 @@ import javax.inject.Inject
 /** Home screen widget: steps today and a start button. Android refreshes it every 30 minutes. */
 @AndroidEntryPoint
 class StepsWidget : AppWidgetProvider() {
-    @Inject lateinit var steps: StepRepository
-    @Inject lateinit var tracker: StepTracker
+    @Inject lateinit var steps: Lazy<StepRepository>
+    @Inject lateinit var tracker: Lazy<StepTracker>
+    @Inject lateinit var recovery: DatabaseRecovery
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        // Without its key there is no count to show. Opening the app explains.
+        if (recovery.isNeeded) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                tracker.sync()
+                tracker.get().sync()
                 val today = LocalDate.now()
-                val count = steps.days(today, today).first()[today] ?: 0
+                val count = steps.get().days(today, today).first()[today] ?: 0
                 val views = RemoteViews(context.packageName, R.layout.steps_widget)
                 views.setTextViewText(R.id.widget_count, Format.count(count))
                 views.setOnClickPendingIntent(R.id.widget_start, open(context, 1, MainActivity.OPEN_RUN))
