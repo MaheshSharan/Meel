@@ -20,6 +20,7 @@ import app.meel.core.model.ThemeMode
 import app.meel.core.sensors.RecordingService
 import app.meel.core.sensors.StepTracker
 import app.meel.feature.account.RecoveryScreen
+import app.meel.feature.activities.clearOldExports
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        clearOldExports(this)
         if (!isOpen) return
         val isLongAway = root.stoppedAt > 0 && SystemClock.elapsedRealtime() - root.stoppedAt > RELOCK_MILLIS
         if (isLongAway && RecordingService.state.value == null) root.lock()
