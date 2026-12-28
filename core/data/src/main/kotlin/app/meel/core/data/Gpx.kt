@@ -32,6 +32,14 @@ object Gpx {
     private const val GAP_STEPS = 10
     private const val LEAST_PAUSE_MILLIS = 5_000L
 
+    // Ground covered without a position still counts when it was lost this briefly and at a pace a person can keep.
+    private const val MOST_UNSEEN_MILLIS = 5 * 60_000L
+    private const val MOST_UNSEEN_MPS = 6.0
+
+    // Faster than this from one end of these seconds to the other is a vehicle, and so are its steps above half of it.
+    private const val VEHICLE_MPS = 8.0
+    private const val VEHICLE_WINDOW_MILLIS = 15_000L
+
     /** Points inside a privacy zone are left out. No line is drawn across them or across a pause. */
     fun write(activity: Activity, points: List<TrackPoint>, zones: List<PrivacyZone> = emptyList()): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
@@ -168,28 +176,66 @@ object Gpx {
     /** One timed position in a file. [part] counts the track segments, which a recorder starts anew after a pause. */
     internal class Stamp(val atMillis: Long, val latitude: Double, val longitude: Double, val altitudeM: Float?, val part: Int)
 
-    /** Adds up distance and moving time. What happened during a gap was not recorded, like a bus ride, so it adds neither. */
+    /**
+     * Adds up distance and moving time. A new segment joins nothing. Over a gap only what a person could have covered in
+     * a short loss of signal counts, and what went by at the speed of a vehicle counts nowhere.
+     */
     internal fun track(stamps: List<Stamp>): List<TrackPoint> {
-        val steps = stamps.zipWithNext { a, b -> b.atMillis - a.atMillis }.filter { it > 0 }.sorted()
+        val inOrder = mutableListOf<Stamp>()
+        stamps.forEach { if (inOrder.isEmpty() || it.atMillis > inOrder.last().atMillis) inOrder += it }
+        val steps = inOrder.zipWithNext { a, b -> b.atMillis - a.atMillis }.sorted()
         // Some files hold a point only every few minutes, so what counts as a gap depends on the usual step.
         val gapMillis = maxOf(LEAST_GAP_MILLIS, steps.getOrElse(steps.size / 2) { 0 } * GAP_STEPS)
+        val rides = rides(inOrder, gapMillis)
         val points = mutableListOf<TrackPoint>()
-        var part = 0
-        for (stamp in stamps) {
+        inOrder.forEachIndexed { i, stamp ->
+            val before = inOrder.getOrNull(i - 1)
             val last = points.lastOrNull()
-            val dt = if (last == null) 0L else stamp.atMillis - last.atMillis
-            if (last != null && dt <= 0) continue
-            val isGap = last == null || stamp.part != part || dt > gapMillis
-            val step = if (isGap) 0.0 else Geo.distance(last.latitude, last.longitude, stamp.latitude, stamp.longitude)
-            val speed = if (isGap) 0.0 else step / (dt / 1_000.0)
+            var step = 0.0
+            var millis = 0L
+            if (before != null && before.part == stamp.part && !rides[i]) {
+                val dt = stamp.atMillis - before.atMillis
+                val meters = metersBetween(before, stamp)
+                val mps = meters / (dt / 1_000.0)
+                val isSeen = dt <= gapMillis
+                if (isSeen || dt <= MOST_UNSEEN_MILLIS && mps in STILL_MPS..MOST_UNSEEN_MPS) {
+                    step = meters
+                    if (mps >= STILL_MPS) millis = dt
+                }
+            }
             points += TrackPoint(
                 stamp.atMillis, stamp.latitude, stamp.longitude, stamp.altitudeM, (last?.distanceM ?: 0.0) + step,
-                (last?.movingMillis ?: 0L) + if (speed < STILL_MPS) 0L else dt, speed.toFloat(),
+                (last?.movingMillis ?: 0L) + millis, if (millis == 0L) 0f else (step / (millis / 1_000.0)).toFloat(),
             )
-            part = stamp.part
         }
         return points
     }
+
+    /**
+     * Which steps, told by the point that ends them, were ridden. Speed is taken over some seconds, because a single
+     * step of a runner can look as fast as a car when a position is off by a few metres.
+     */
+    private fun rides(stamps: List<Stamp>, gapMillis: Long): BooleanArray {
+        val rides = BooleanArray(stamps.size)
+        var start = 0
+        for (i in 1 until stamps.size) {
+            val dt = stamps[i].atMillis - stamps[i - 1].atMillis
+            if (stamps[i].part != stamps[i - 1].part || dt > gapMillis) {
+                start = i
+                continue
+            }
+            while (start < i - 1 && stamps[start + 1].atMillis <= stamps[i].atMillis - VEHICLE_WINDOW_MILLIS) start++
+            val millis = maxOf(stamps[i].atMillis - stamps[start].atMillis, VEHICLE_WINDOW_MILLIS)
+            if (metersBetween(stamps[start], stamps[i]) <= VEHICLE_MPS * millis / 1_000) continue
+            for (k in start + 1..i) {
+                val seconds = (stamps[k].atMillis - stamps[k - 1].atMillis) / 1_000.0
+                if (metersBetween(stamps[k - 1], stamps[k]) > VEHICLE_MPS / 2 * seconds) rides[k] = true
+            }
+        }
+        return rides
+    }
+
+    private fun metersBetween(a: Stamp, b: Stamp) = Geo.distance(a.latitude, a.longitude, b.latitude, b.longitude)
 
     /** Most control characters may not appear in XML at all, not even escaped, so they are left out. */
     private fun escape(text: String) = buildString {

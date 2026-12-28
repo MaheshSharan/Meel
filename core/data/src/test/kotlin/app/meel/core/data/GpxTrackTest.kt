@@ -22,6 +22,33 @@ class GpxTrackTest {
     }
 
     @Test
+    fun `a short loss of signal keeps the distance run through it`() {
+        // Two minutes without a point, 360 m further on.
+        val track = Gpx.track(run(0, 100, fromM = 0.0) + run(220, 100, fromM = 660.0))
+        assertEquals(960.0, track.last().distanceM, 2.0)
+        assertEquals(320_000, track.last().movingMillis)
+    }
+
+    @Test
+    fun `a short car ride adds no distance or time`() {
+        // 40 seconds at 14 m/s in the middle of a run.
+        val ride = (1..40).map { Gpx.Stamp((100 + it) * 1_000L, 12.9 + (300 + it * 14.0) / Geo.METERS_PER_DEGREE, 77.6, null, 1) }
+        val track = Gpx.track(run(0, 100, fromM = 0.0) + ride + run(141, 100, fromM = 863.0))
+        assertEquals(600.0, track.last().distanceM, 10.0)
+        assertEquals(200_000.0, track.last().movingMillis.toDouble(), 2_000.0)
+    }
+
+    @Test
+    fun `scattered positions and a fast finish are not a ride`() {
+        val scattered = run(0, 300, fromM = 0.0).mapIndexed { i, it ->
+            Gpx.Stamp(it.atMillis, it.latitude + (if (i % 2 == 0) 4.0 else -4.0) / Geo.METERS_PER_DEGREE, it.longitude, null, 1)
+        }
+        assertEquals(300_000, Gpx.track(scattered).last().movingMillis)
+        val sprint = (0..30).map { Gpx.Stamp(it * 1_000L, 12.9 + it * 7.0 / Geo.METERS_PER_DEGREE, 77.6, null, 1) }
+        assertEquals(210.0, Gpx.track(sprint).last().distanceM, 1.0)
+    }
+
+    @Test
     fun `a new segment starts without joining the one before`() {
         val track = Gpx.track(run(0, 100, fromM = 0.0, part = 1) + run(130, 100, fromM = 2_000.0, part = 2))
         assertEquals(600.0, track.last().distanceM, 2.0)
