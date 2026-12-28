@@ -1,6 +1,11 @@
 package app.meel.core.map
 
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +66,11 @@ internal class MapScene(val view: MapView) {
     /** Google Maps is chosen but did not answer, so another map stands in. */
     var isGoogleUnreached by mutableStateOf(false)
 
+    var isOnline by mutableStateOf(true)
+
+    /** Goes up to ask Google again. */
+    var retries by mutableIntStateOf(0)
+
     /** No signal and no saved copy of the style, so only the route is drawn. */
     var isBare by mutableStateOf(false)
 
@@ -107,12 +117,13 @@ internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScen
             .attributionGravity(Gravity.BOTTOM or Gravity.START)
             .attributionTintColor(Color.GRAY)
             .camera(CameraPosition.Builder().target(LatLng(22.0, 79.0)).zoom(if (isEmpty) 3.0 else 15.5).build())
+        val network = context.getSystemService(ConnectivityManager::class.java)
         MapScene(
             MapView(context, options).apply {
                 onCreate(null)
                 setMaximumFps(30) // smooth enough for a map, and much easier on the battery during a run
             },
-        )
+        ).apply { isOnline = network.getNetworkCapabilities(network.activeNetwork)?.reachesInternet() == true }
     }
     DisposableEffect(scene) {
         val listener = MapView.OnDidFailLoadingMapListener { message ->
@@ -132,6 +143,7 @@ internal fun rememberMapScene(isEmpty: Boolean, isInteractive: Boolean): MapScen
         }
         onDispose { scene.view.removeOnDidFailLoadingMapListener(listener) }
     }
+    WatchSignal(scene)
     RetryWhenBare(scene)
     ForwardLifecycle(scene.view)
     return scene
@@ -148,7 +160,7 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
     val ground = colors.surfaceContainer.toArgb()
     val scale = LocalDensity.current.density
     val map = scene.map
-    LaunchedEffect(map, isDark, choice.source, choice.look, choice.googleKey, choice.esriKey, scene.isBare) {
+    LaunchedEffect(map, isDark, choice.source, choice.look, choice.googleKey, choice.esriKey, scene.isBare, scene.retries) {
         if (map == null) return@LaunchedEffect
         val isBare = scene.isBare
         fun show(session: GoogleTiles.Session?, imagery: Imagery, withoutMap: Boolean = isBare) {
@@ -171,13 +183,16 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
                 scene.layers = MapLayers(style, ink)
             }
         }
-        val key = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE && !isBare }
+        val googleKey = choice.googleKey?.takeIf { choice.source == MapSource.GOOGLE && !isBare }
+        // Without a signal Google would stay empty, while the open map can show saved areas.
+        val isCutOff = googleKey != null && !scene.isOnline
+        val key = googleKey.takeUnless { isCutOff }
         val sharpKey = choice.esriKey?.takeIf { choice.look == MapLook.SATELLITE && !isBare }
         // Answers from earlier are used at once, without showing the open map first.
         val earlier = key?.let { GoogleTiles.earlier(it, choice.look, isDark) }
         val earlierSharp = sharpKey?.takeIf { key == null }?.let(EsriImagery::earlier)
         scene.problem = null
-        scene.isGoogleUnreached = false
+        scene.isGoogleUnreached = isCutOff
         scene.hasStandInFailed = false
         scene.isAsking = earlier == null && earlierSharp == null && (key != null || sharpKey != null)
         if (!scene.isAsking) {
@@ -199,7 +214,7 @@ internal fun LoadGround(scene: MapScene, choice: MapChoice) {
         // A refused key is shown over the map. No signal is only worth a quiet line, and only when Google was chosen.
         val failure = answer?.exceptionOrNull()
         scene.problem = (failure as? GoogleRefusal)?.message ?: (sharp?.exceptionOrNull() as? EsriRefusal)?.message
-        scene.isGoogleUnreached = failure != null && failure !is GoogleRefusal
+        scene.isGoogleUnreached = isCutOff || failure != null && failure !is GoogleRefusal
         scene.isAsking = false
         when {
             session != null || imagery != null -> show(session, imagery ?: FREE_IMAGERY)
@@ -230,6 +245,28 @@ internal fun MoveCamera(scene: MapScene, content: MapContent, here: Position?, i
         scene.map?.uiSettings?.setAttributionMargins(margin, margin, margin, margin + insets.bottom)
     }
 }
+
+/** Follows whether the phone can reach the internet, so a map that loses it can say so. */
+@Composable
+private fun WatchSignal(scene: MapScene) {
+    val context = LocalContext.current
+    DisposableEffect(scene) {
+        val network = context.getSystemService(ConnectivityManager::class.java)
+        fun update(isOnline: Boolean) {
+            if (isOnline && !scene.isOnline && scene.isGoogleUnreached) scene.retries++
+            scene.isOnline = isOnline
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(changed: Network, capabilities: NetworkCapabilities) = update(capabilities.reachesInternet())
+
+            override fun onLost(lost: Network) = update(false)
+        }
+        network.registerDefaultNetworkCallback(callback, Handler(Looper.getMainLooper()))
+        onDispose { network.unregisterNetworkCallback(callback) }
+    }
+}
+
+private fun NetworkCapabilities.reachesInternet() = hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 
 @Composable
 private fun RetryWhenBare(scene: MapScene) {

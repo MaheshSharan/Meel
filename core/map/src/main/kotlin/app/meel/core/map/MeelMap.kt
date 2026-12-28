@@ -84,8 +84,9 @@ private fun Controls(scene: MapScene, choice: MapChoice, canFollow: Boolean, mod
 /** The names each map source asks to be shown. The street map has them behind its own info button. */
 @Composable
 private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
-    var suppliers by remember { mutableStateOf<String?>(null) }
     val google = scene.google
+    // Another look has other suppliers, so names from before are dropped with the session.
+    var suppliers by remember(google) { mutableStateOf<String?>(null) }
     LaunchedEffect(google, scene.map) {
         val map = scene.map
         if (google == null || map == null) return@LaunchedEffect
@@ -106,6 +107,8 @@ private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
     val text = when {
         scene.isBare -> "No signal for the map. Your route is still drawn."
         scene.isGoogleUnreached -> "$GOOGLE_UNREACHED\n$names"
+        // Google's pictures are not kept on the phone, so new places stay empty until the signal is back.
+        google != null && !scene.isOnline -> "No signal. Parts of the Google map may be missing.\n$names"
         else -> names
     }
     if (scene.isBare) {
