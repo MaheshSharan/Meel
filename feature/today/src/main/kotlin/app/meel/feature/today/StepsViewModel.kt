@@ -1,5 +1,7 @@
 package app.meel.feature.today
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +14,8 @@ import app.meel.core.model.Goals
 import app.meel.core.model.Profile
 import app.meel.core.tracking.StepTrends
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,15 +26,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import javax.inject.Inject
 
 private const val USUAL_DAYS = 28L
 private const val OPENED = "opened"
 
 /** What a step count is shown as. Distance and energy are worked out from the steps. */
-enum class StepMeasure(val label: String) {
-    STEPS("Steps"), DISTANCE("Distance"), ENERGY("Energy");
+enum class StepMeasure(@StringRes val label: Int) {
+    STEPS(R.string.today_steps), DISTANCE(R.string.today_distance), ENERGY(R.string.today_energy);
 
     fun value(steps: Long, me: Profile): Double = when (this) {
         STEPS -> steps.toDouble()
@@ -47,10 +49,16 @@ enum class StepMeasure(val label: String) {
     /** What one of the shown unit holds of [value], which counts distance in metres. */
     fun perUnit(me: Profile): Double = if (this == DISTANCE) me.units.splitM else 1.0
 
-    fun unit(me: Profile): String = when (this) {
-        STEPS -> "steps"
+    fun unit(me: Profile, resources: Resources): String = when (this) {
+        STEPS -> resources.getString(R.string.today_unit_steps)
         DISTANCE -> Format.distanceUnit(me.units)
-        ENERGY -> "kcal"
+        ENERGY -> resources.getString(R.string.today_unit_kcal)
+    }
+
+    /** The number with its unit: "1,204 steps" or "0.8 km". */
+    fun amount(steps: Long, me: Profile, resources: Resources): String = when (this) {
+        STEPS -> resources.getQuantityString(R.plurals.today_steps_count, steps.toInt(), text(steps, me))
+        else -> resources.getString(R.string.today_value_unit, text(steps, me), unit(me, resources))
     }
 }
 

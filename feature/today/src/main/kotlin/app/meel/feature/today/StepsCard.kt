@@ -1,5 +1,6 @@
 package app.meel.feature.today
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.BarGraph
 import app.meel.core.design.MeelCard
@@ -29,20 +32,22 @@ import app.meel.core.model.Format
 import java.time.LocalTime
 
 private const val STEPS_PER_MINUTE = 100
-internal const val FILLS_IN = "Fills in as you walk"
+@StringRes
+internal val FILLS_IN = R.string.today_fills_in
 
 /** The hours come only from Google's log, which can lag behind the total or be missing. */
-internal const val NO_HOURS_YET = "No hours from Google's step log yet"
+@StringRes
+internal val NO_HOURS_YET = R.string.today_no_hours_yet
 
 /** Today's steps. The top opens the Steps screen; the chart answers to touch by itself. */
 @Composable
 internal fun StepsCard(home: HomeState, hasSensor: Boolean, onSteps: () -> Unit) = MeelCard {
     val goal = home.profile.stepGoal
     Column(Modifier.pressable(onClick = onSteps)) {
-        OpenTitle("Steps today")
+        OpenTitle(stringResource(R.string.today_steps_today))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
             Text(Format.count(home.steps), Modifier.alignByBaseline(), style = MaterialTheme.typography.displayMedium)
-            Note("of ${Format.count(goal.toLong())}, ${home.steps * 100 / goal}%", Modifier.alignByBaseline())
+            Note(stringResource(R.string.today_of_goal_percent, Format.count(goal.toLong()), (home.steps * 100 / goal).toString()), Modifier.alignByBaseline())
         }
         ProgressTrack(home.steps / goal.toFloat(), Modifier.padding(top = 10.dp))
     }
@@ -52,9 +57,9 @@ internal fun StepsCard(home: HomeState, hasSensor: Boolean, onSteps: () -> Unit)
         val why = when {
             home.steps > 0 -> NO_HOURS_YET
             hasSensor -> FILLS_IN
-            else -> "This phone has no step counter"
+            else -> R.string.today_no_step_counter
         }
-        Note(why, Modifier.padding(top = 8.dp))
+        Note(stringResource(why), Modifier.padding(top = 8.dp))
     }
 }
 
@@ -65,10 +70,10 @@ private fun Estimates(home: HomeState) {
     val meters = Format.stepMeters(home.steps)
     val type = MaterialTheme.typography.titleLarge
     Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        Metric(Format.distance(meters, units, 1), "Distance", Modifier.weight(1f), Format.distanceUnit(units), type, Alignment.Start)
-        Metric("${home.steps / STEPS_PER_MINUTE}", "On your feet", Modifier.weight(1f), "min", type, Alignment.CenterHorizontally)
+        Metric(Format.distance(meters, units, 1), stringResource(R.string.today_distance), Modifier.weight(1f), Format.distanceUnit(units), type, Alignment.Start)
+        Metric("${home.steps / STEPS_PER_MINUTE}", stringResource(R.string.today_on_feet), Modifier.weight(1f), stringResource(R.string.today_minutes_unit), type, Alignment.CenterHorizontally)
         home.profile.weightKg?.let {
-            Metric(Format.count(Format.calories(ActivityType.WALK, it, meters)), "Energy", Modifier.weight(1f), "kcal", type, Alignment.End)
+            Metric(Format.count(Format.calories(ActivityType.WALK, it, meters)), stringResource(R.string.today_energy), Modifier.weight(1f), stringResource(R.string.today_unit_kcal), type, Alignment.End)
         }
     }
 }
@@ -78,9 +83,10 @@ private fun HourChart(home: HomeState) {
     var picked by rememberSaveable(home.today.toEpochDay()) { mutableStateOf<Int?>(null) }
     val is24 = is24Hour()
     val hasHours = home.hours.any { it > 0 }
+    val resources = LocalResources.current
     BarGraph(
-        if (hasHours) home.hours.map { it.toDouble() } else List(24) { 0.0 }, hourLabels(is24), "Steps for each hour of today",
+        if (hasHours) home.hours.map { it.toDouble() } else List(24) { 0.0 }, hourLabels(is24), stringResource(R.string.today_steps_each_hour),
         Modifier.padding(top = 4.dp), selected = picked, onSelect = { it: Int? -> picked = it }.takeIf { hasHours },
-        tip = { Tip("${Format.count(home.hours[it])} steps", Format.hourRange(it, is24)) }, marked = LocalTime.now().hour, height = 100.dp,
+        tip = { Tip(resources.getQuantityString(R.plurals.today_steps_count, home.hours[it].toInt(), Format.count(home.hours[it])), Format.hourRange(it, is24)) }, marked = LocalTime.now().hour, height = 100.dp,
     )
 }

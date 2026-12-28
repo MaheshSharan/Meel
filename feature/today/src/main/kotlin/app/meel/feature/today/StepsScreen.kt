@@ -1,5 +1,6 @@
 package app.meel.feature.today
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,8 +22,8 @@ import app.meel.core.model.Format
 import app.meel.core.model.Span
 import java.time.LocalDate
 
-internal enum class StepsTab(val label: String, val span: Span?) {
-    DAY("Day", null), WEEK("Week", Span.WEEK), MONTH("Month", Span.MONTH), YEAR("Year", Span.YEAR)
+internal enum class StepsTab(@StringRes val label: Int, val span: Span?) {
+    DAY(R.string.today_tab_day, null), WEEK(R.string.today_tab_week, Span.WEEK), MONTH(R.string.today_tab_month, Span.MONTH), YEAR(R.string.today_tab_year, Span.YEAR)
 }
 
 internal class StepsActions(val onBack: () -> Unit, val onMove: (Int) -> Unit, val onShow: (LocalDate) -> Unit, val onGoal: (Int) -> Unit)
@@ -42,11 +44,11 @@ internal fun StepsPage(state: StepsState, actions: StepsActions) {
     // Without a weight there is no energy to show.
     val measures = StepMeasure.entries.filter { it != StepMeasure.ENERGY || state.profile.weightKg != null }
     val shown = measure.takeIf { it in measures } ?: StepMeasure.STEPS
-    Page("Steps", onBack = actions.onBack) {
-        Choice(StepsTab.entries.map { it to it.label }, tab, { tab = it })
+    Page(stringResource(R.string.today_steps), onBack = actions.onBack) {
+        Choice(StepsTab.entries.map { it to stringResource(it.label) }, tab, { tab = it })
         Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp)) {
             val span = tab.span
-            val pick = @Composable { Choice(measures.map { it to it.label }, shown, { measure = it }) }
+            val pick = @Composable { Choice(measures.map { it to stringResource(it.label) }, shown, { measure = it }) }
             if (span == null) {
                 PeriodMover(
                     Format.day(state.date, state.today),

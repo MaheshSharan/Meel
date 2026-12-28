@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ import app.meel.core.design.rememberPermission
 import app.meel.core.model.Activity
 import app.meel.core.model.Format
 import app.meel.core.model.Units
+import app.meel.feature.today.R as TodayR
 import java.time.LocalTime
 
 /** Where Home can take the person. */
@@ -66,10 +68,10 @@ internal fun HomePage(home: HomeState, hasStepSensor: Boolean, needsSteps: Boole
         Header(home.profile.name)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val units = home.profile.units
-            StartTile("Run", lastOf(home.lastRun, units, "No runs yet"), R.drawable.ic_path, PandaPose.RUN, Modifier.weight(1f)) { actions.onStart(false) }
-            StartTile("Walk", lastOf(home.lastWalk, units, "No walks yet"), R.drawable.ic_footprints, PandaPose.WALK, Modifier.weight(1f)) { actions.onStart(true) }
+            StartTile(stringResource(TodayR.string.today_run), lastOf(home.lastRun, units, stringResource(TodayR.string.today_no_runs)), R.drawable.ic_path, PandaPose.RUN, Modifier.weight(1f)) { actions.onStart(false) }
+            StartTile(stringResource(TodayR.string.today_walk), lastOf(home.lastWalk, units, stringResource(TodayR.string.today_no_walks)), R.drawable.ic_footprints, PandaPose.WALK, Modifier.weight(1f)) { actions.onStart(true) }
         }
-        if (needsSteps) PandaBanner("Count my steps", "Tap to allow physical activity. Meel counts all day, even when closed.", PandaPose.WAVE, onClick = onAllow)
+        if (needsSteps) PandaBanner(stringResource(TodayR.string.today_count_steps), stringResource(TodayR.string.today_count_steps_text), PandaPose.WAVE, onClick = onAllow)
         StepsCard(home, hasStepSensor, actions.onSteps)
         WeekCard(home, actions.onWeek)
         StreakCard(home, actions.onStreak)
@@ -78,20 +80,21 @@ internal fun HomePage(home: HomeState, hasStepSensor: Boolean, needsSteps: Boole
     }
 }
 
+@Composable
 private fun lastOf(activity: Activity?, units: Units, none: String) =
-    activity?.let { "Last ${Format.distance(it.distanceM, units, 1)} ${Format.distanceUnit(units)}" } ?: none
+    activity?.let { stringResource(TodayR.string.today_last_distance, Format.distance(it.distanceM, units, 1), Format.distanceUnit(units)) } ?: none
 
 @Composable
 private fun Header(name: String) {
     val (greeting, line) = when (LocalTime.now().hour) {
-        in 4..11 -> "Good morning" to "Ready for a morning run?"
-        in 12..16 -> "Good afternoon" to "Time to stretch your legs?"
-        in 17..20 -> "Good evening" to "Ready for an evening run?"
-        else -> "Good evening" to "A short walk before bed?"
+        in 4..11 -> TodayR.string.today_good_morning to TodayR.string.today_line_morning
+        in 12..16 -> TodayR.string.today_good_afternoon to TodayR.string.today_line_afternoon
+        in 17..20 -> TodayR.string.today_good_evening to TodayR.string.today_line_evening
+        else -> TodayR.string.today_good_evening to TodayR.string.today_line_night
     }
     Column(Modifier.padding(top = 18.dp, bottom = 4.dp)) {
-        Text("$greeting, $name", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-        Note(line)
+        Text(stringResource(TodayR.string.today_greeting, stringResource(greeting), name), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        Note(stringResource(line))
     }
 }
 
