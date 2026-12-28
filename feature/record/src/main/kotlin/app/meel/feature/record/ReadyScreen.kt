@@ -121,7 +121,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
         isSavingPower = context.getSystemService(PowerManager::class.java).isPowerSaveMode
         onPauseOrDispose { }
     }
-    LaunchedEffect(Unit) { if (!location.isGranted) location.ask() }
+    LaunchedEffect(Unit) { if (!location.isGranted && model.takeFirstAsk()) location.ask() }
 
     ReadyLayout(location.isGranted, here?.let { Position(it.latitude, it.longitude) }, way, onBack) {
         when {

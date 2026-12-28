@@ -1,5 +1,6 @@
 package app.meel.feature.record
 
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
@@ -13,6 +14,7 @@ import app.meel.core.model.Units
 import app.meel.core.sensors.LocationSource
 import app.meel.core.sensors.gpsExpiresIn
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.Serializable
 import javax.inject.Inject
+
+private const val ASKED_LOCATION = "askedLocation"
 
 enum class Goal { OPEN, DISTANCE, TIME, INTERVALS }
 
@@ -60,7 +64,14 @@ class ReadyFix(val latitude: Double, val longitude: Double, val accuracyM: Float
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class ReadyViewModel @Inject constructor(saved: SavedStateHandle, location: LocationSource, private val account: Account, private val repository: RouteRepository) : ViewModel() {
+class ReadyViewModel @Inject constructor(
+    @ApplicationContext context: Context,
+    saved: SavedStateHandle,
+    location: LocationSource,
+    private val account: Account,
+    private val repository: RouteRepository,
+) : ViewModel() {
+    private val asked = context.getSharedPreferences("ready", Context.MODE_PRIVATE)
     private val isAllowed = MutableStateFlow(false)
 
     val here = isAllowed.flatMapLatest { if (it) location.positions else emptyFlow() }
@@ -94,6 +105,13 @@ class ReadyViewModel @Inject constructor(saved: SavedStateHandle, location: Loca
     }
 
     fun switchVoice() = viewModelScope.launch { account.update { it.copy(hasVoice = !it.hasVoice) } }
+
+    /** True the first time only. After that the dialog comes when the person taps for it, not on each visit. */
+    fun takeFirstAsk(): Boolean {
+        if (asked.getBoolean(ASKED_LOCATION, false)) return false
+        asked.edit().putBoolean(ASKED_LOCATION, true).apply()
+        return true
+    }
 
     fun onPermission(isGranted: Boolean) {
         isAllowed.value = isGranted
