@@ -83,7 +83,7 @@ internal fun LogPage(log: LogState, isImporting: Boolean, message: String?, acti
         item { Header(isImporting, actions) }
         message?.let { item { Result(it, actions.onDismiss) } }
         if (log.activities.isEmpty()) {
-            item { Nothing(actions) }
+            item { Nothing(isImporting, actions) }
         } else {
             item { Choice(listOf(null to "All", ActivityType.RUN to "Runs", ActivityType.WALK to "Walks"), filter, { filter = it }, Modifier.padding(top = 16.dp)) }
             if (months.isEmpty()) item { NoneOfKind(filter == ActivityType.RUN, actions.onStart) }
@@ -130,12 +130,12 @@ private fun Result(message: String, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Nothing(actions: LogActions) {
+private fun Nothing(isImporting: Boolean, actions: LogActions) {
     EmptyState(
         PandaPose.SLEEP, "Nothing here yet", "Record a run or walk and it lands here. You can also import GPX files from Strava or any watch.",
         action = "Record the first one", onAction = { actions.onStart(false) },
     )
-    MeelButton("Import GPX files", actions.onImport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_download_simple)
+    MeelButton("Import GPX files", actions.onImport, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_download_simple, isEnabled = !isImporting)
 }
 
 @Composable

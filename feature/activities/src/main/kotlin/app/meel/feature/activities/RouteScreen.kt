@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +50,24 @@ private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 @Composable
 fun RouteScreen(id: Long, onBack: () -> Unit, model: ActivityViewModel = hiltViewModel<ActivityViewModel, ActivityViewModel.Factory> { it.create(id) }) {
     val state by model.state.collectAsStateWithLifecycle()
-    state?.let { RoutePage(it, onBack) }
+    val isMissing by model.isMissing.collectAsStateWithLifecycle()
+    LaunchedEffect(isMissing) { if (isMissing) onBack() }
+    state?.let { RoutePage(it, onBack) } ?: Loading(onBack)
+}
+
+@Composable
+private fun Loading(onBack: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        CircularProgressIndicator(Modifier.align(Alignment.Center))
+        Back(onBack)
+    }
+}
+
+@Composable
+private fun Back(onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(12.dp)) {
+        RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
+    }
 }
 
 @Composable
@@ -57,9 +76,7 @@ internal fun RoutePage(state: ActivityState, onBack: () -> Unit) {
     var sheetHeight by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         MeelMap(state.map, Modifier.fillMaxSize(), topInset = 80.dp, bottomInset = with(density) { sheetHeight.toDp() })
-        Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(12.dp)) {
-            RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
-        }
+        Back(onBack)
         Summary(state, Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = it.height })
     }
 }

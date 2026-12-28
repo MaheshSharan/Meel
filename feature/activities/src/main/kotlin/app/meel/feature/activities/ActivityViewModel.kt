@@ -54,6 +54,12 @@ class ActivityState(
     val map = MapContent(trace.track, trace.paces, distanceMarks(trace.points, profile.units), isFinished = true)
 }
 
+/** These activities as they are now in [all], without those deleted since. */
+internal fun List<Activity>.asStillThere(all: List<Activity>): List<Activity> {
+    val now = all.associateBy { it.id }
+    return mapNotNull { now[it.id] }
+}
+
 @HiltViewModel(assistedFactory = ActivityViewModel.Factory::class)
 class ActivityViewModel @AssistedInject constructor(
     @Assisted private val id: Long,
@@ -76,13 +82,16 @@ class ActivityViewModel @AssistedInject constructor(
     /** True once the activity is gone, after deleting it or when it never existed. */
     val isMissing = repository.activity(id).map { it == null }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    private val found = MutableStateFlow<List<Activity>>(emptyList())
+
     /** Earlier activities along the same way, newest first. Found after the page shows, because it compares many routes. */
-    val matches = MutableStateFlow<List<Activity>>(emptyList())
+    val matches = combine(found, repository.activities) { found, all -> found.asStillThere(all) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         viewModelScope.launch {
             show(repository.points(id), repository.heart(id), repository.laps(id))
-            matches.value = repository.matches(id)
+            found.value = repository.matches(id)
         }
         viewModelScope.launch { correctHeights() }
     }

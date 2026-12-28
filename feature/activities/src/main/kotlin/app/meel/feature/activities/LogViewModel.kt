@@ -35,8 +35,13 @@ class LogViewModel @Inject constructor(
     val message = MutableStateFlow<String?>(null)
     val isImporting = MutableStateFlow(false)
 
-    fun import(files: List<Uri>) = viewModelScope.launch(Dispatchers.IO) {
-        isImporting.value = true
+    /** One import at a time: two of the same files would race each other past the check for what is already here. */
+    fun import(files: List<Uri>) {
+        if (!isImporting.compareAndSet(expect = false, update = true)) return
+        read(files)
+    }
+
+    private fun read(files: List<Uri>) = viewModelScope.launch(Dispatchers.IO) {
         message.value = null
         // Null for a file that could not be read.
         val results = files.map { uri ->
