@@ -64,6 +64,11 @@ class AccountViewModel @Inject constructor(
     /** Saving or restoring a backup, which carries on without this screen. */
     val backupWork = backupTasks.state
 
+    /** A message belongs to the form that caused it, so it goes when another one is opened. */
+    fun clearMessage() {
+        message.value = null
+    }
+
     fun signUp(name: String, password: String) = work { account.signUp(name, password) }
 
     /** Signs up when there is no account yet, otherwise logs in. */

@@ -36,8 +36,12 @@ import app.meel.core.design.rememberSecretState
 @Composable
 fun LoginFlow(onUnlocked: () -> Unit, model: AccountViewModel = hiltViewModel()) {
     var isResetting by rememberSaveable { mutableStateOf(false) }
-    BackHandler(isResetting) { isResetting = false }
-    if (isResetting) Reset(model, onUnlocked) { isResetting = false } else Login(model, onUnlocked) { isResetting = true }
+    fun show(reset: Boolean) {
+        model.clearMessage()
+        isResetting = reset
+    }
+    BackHandler(isResetting) { show(false) }
+    if (isResetting) Reset(model, onUnlocked) { show(false) } else Login(model, onUnlocked) { show(true) }
 }
 
 @Composable

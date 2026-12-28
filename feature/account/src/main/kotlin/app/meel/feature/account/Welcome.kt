@@ -64,6 +64,14 @@ import java.time.Instant
 import java.time.ZoneId
 
 internal const val SHORTEST_PASSWORD = 8
+private const val LONGEST_NAME = 40
+
+/** What is wrong with a typed name, or null when it can be used. */
+internal fun nameProblem(name: CharSequence) = when {
+    name.isBlank() -> "Enter your name"
+    name.length > LONGEST_NAME -> "Use $LONGEST_NAME characters or fewer"
+    else -> null
+}
 
 private enum class WelcomeStep { INTRO, SIGN_UP, RESTORE }
 
@@ -71,11 +79,15 @@ private enum class WelcomeStep { INTRO, SIGN_UP, RESTORE }
 @Composable
 fun WelcomeFlow(startsWithRestore: Boolean = false, model: AccountViewModel = hiltViewModel()) {
     var step by rememberSaveable { mutableStateOf(if (startsWithRestore) WelcomeStep.RESTORE else WelcomeStep.INTRO) }
-    BackHandler(step != WelcomeStep.INTRO) { step = WelcomeStep.INTRO }
+    fun open(next: WelcomeStep) {
+        model.clearMessage()
+        step = next
+    }
+    BackHandler(step != WelcomeStep.INTRO) { open(WelcomeStep.INTRO) }
     when (step) {
-        WelcomeStep.INTRO -> Intro({ step = WelcomeStep.SIGN_UP }, { step = WelcomeStep.RESTORE })
-        WelcomeStep.SIGN_UP -> SignUp(model) { step = WelcomeStep.INTRO }
-        WelcomeStep.RESTORE -> RestorePage(model, "Restore a backup") { step = WelcomeStep.INTRO }
+        WelcomeStep.INTRO -> Intro({ open(WelcomeStep.SIGN_UP) }, { open(WelcomeStep.RESTORE) })
+        WelcomeStep.SIGN_UP -> SignUp(model) { open(WelcomeStep.INTRO) }
+        WelcomeStep.RESTORE -> RestorePage(model, "Restore a backup") { open(WelcomeStep.INTRO) }
     }
 }
 
@@ -127,18 +139,18 @@ private fun SignUp(model: AccountViewModel, onBack: () -> Unit) {
     val name = rememberTextFieldState()
     val password = rememberSecretState()
     var isTried by rememberSaveable { mutableStateOf(false) }
-    val isNameGood = name.text.isNotBlank() && name.text.length <= 40
+    val nameProblem = nameProblem(name.text)
     val isPasswordGood = password.text.length >= SHORTEST_PASSWORD
     Page("Create your account", onBack = onBack, bottom = {
         MeelButton("Create account", {
             isTried = true
-            if (isNameGood && isPasswordGood) model.signUp(name.text.toString(), password.text.toString())
+            if (nameProblem == null && isPasswordGood) model.signUp(name.text.toString(), password.text.toString())
         }, isBusy = isBusy)
         if (hasGoogle && activity != null) {
             GoogleButton({ model.google(activity) }, isEnabled = !isBusy)
         }
     }) {
-        Field(name, "Your name", error = "Enter your name".takeIf { isTried && !isNameGood }, keyboard = KeyboardOptions(KeyboardCapitalization.Words), autofill = ContentType.PersonFullName)
+        Field(name, "Your name", error = nameProblem.takeIf { isTried }, keyboard = KeyboardOptions(KeyboardCapitalization.Words), autofill = ContentType.PersonFullName)
         Field(
             password, "Password", error = "Use at least $SHORTEST_PASSWORD characters".takeIf { isTried && !isPasswordGood },
             hint = "At least $SHORTEST_PASSWORD characters", isPassword = true, autofill = ContentType.NewPassword,
