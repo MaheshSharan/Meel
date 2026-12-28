@@ -42,7 +42,7 @@ internal fun HourCard(state: StepsState, measure: StepMeasure) = MeelCard {
     BarGraph(
         if (hasHours) state.hours.map { measure.value(it, me) / measure.perUnit(me) } else List(24) { 0.0 }, hourLabels(is24),
         "${measure.label} for each hour", Modifier.padding(top = 10.dp),
-        selected = picked, onSelect = { it: Int? -> picked = it }.takeIf { hasHours },
+        period = state.date, selected = picked, onSelect = { it: Int? -> picked = it }.takeIf { hasHours },
         tip = { Tip("${measure.text(state.hours[it], me)} ${measure.unit(me)}", Format.hourRange(it, is24)) },
         marked = LocalTime.now().hour.takeIf { state.date == state.today },
     )
@@ -88,7 +88,7 @@ private fun SoFarChart(state: StepsState, measure: StepMeasure, until: Int) {
     val top = niceTop(lines.maxOf { it.values.max() }.coerceAtLeast(1f).toDouble()).toFloat()
     LineGraph(
         lines, 24, Scale(0f, top), "Running total of ${measure.label.lowercase()} through the day", Modifier.padding(top = 10.dp),
-        labels = hourLabels(is24), selected = picked, onSelect = { picked = it },
+        labels = hourLabels(is24), period = state.date, selected = picked, onSelect = { picked = it },
         tip = { hour ->
             val own = total.getOrNull(hour)?.let { "$name ${measure.text(it, me)}" } ?: "$name ${Format.EMPTY}"
             val usual = state.usual.getOrNull(hour)?.let { "Usual ${measure.text(it, me)} " }.orEmpty()

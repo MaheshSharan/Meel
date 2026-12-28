@@ -63,7 +63,7 @@ internal fun WeekChart(state: WeekState, days: List<WeekDay>, back: Int) = MeelC
     CardTitle("Distance by day, ${Format.distanceUnit(units)}")
     BarGraph(
         days.map { it.distanceM / units.splitM }, weekdayLabels(locale, TextStyle.SHORT), "Distance for each day of the week",
-        Modifier.padding(top = 10.dp), selected = picked, onSelect = { picked = it },
+        Modifier.padding(top = 10.dp), period = days.firstOrNull()?.date, selected = picked, onSelect = { picked = it },
         tip = { Tip("${Format.distance(days[it].distanceM, units)} ${Format.distanceUnit(units)}", days[it].date.format(DateTimeFormatter.ofPattern("EEE d MMM"))) },
         marked = days.indexOfFirst { it.date == state.today }.takeIf { it >= 0 },
     )

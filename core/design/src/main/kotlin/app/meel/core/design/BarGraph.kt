@@ -25,11 +25,12 @@ import androidx.compose.ui.unit.dp
 
 private const val DIMMED = 0.45f
 
-/** Grows from 0 to 1 once, and again when [key] changes. It follows the phone's animation speed. */
+/** Grows from 0 to 1, and again from 0 when [key] changes. It follows the phone's animation speed. */
 @Composable
 internal fun grow(key: Any?): Animatable<Float, *> {
-    val growth = remember { Animatable(0f) }
-    LaunchedEffect(key) { growth.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
+    // A new one for each key: one that has already reached 1 would not move again.
+    val growth = remember(key) { Animatable(0f) }
+    LaunchedEffect(growth) { growth.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
     return growth
 }
 
@@ -46,6 +47,8 @@ fun BarGraph(
     labels: List<String>,
     description: String,
     modifier: Modifier = Modifier,
+    /** What the numbers belong to, where [description] does not already say it. The bars grow again when it changes. */
+    period: Any? = null,
     selected: Int? = null,
     onSelect: ((Int?) -> Unit)? = null,
     tip: (Int) -> Tip = { Tip(axisNumber(values[it]), labels[it]) },
@@ -59,8 +62,8 @@ fun BarGraph(
     if (values.isEmpty()) return
     val style = chartStyle()
     val colors = MaterialTheme.colorScheme
-    val growth = grow(values.size)
-    val top = niceTop(maxOf(values.max(), goal?.value ?: 0.0))
+    val growth = grow(listOf(values.size, description, period))
+    val top = niceTop(maxOf(values.maxOf { if (it.isFinite()) it else 0.0 }, goal?.value ?: 0.0))
     val isEmpty = values.all { it <= 0 } && goal == null
     val sides = if (hasAxis && !isEmpty) listOf(0.0, top / 2, top).map(axis) else emptyList()
     val side = sideWidth(style, sides)

@@ -48,6 +48,8 @@ fun LineGraph(
     description: String,
     modifier: Modifier = Modifier,
     labels: List<String> = emptyList(),
+    /** What the numbers belong to, where [description] does not already say it. The lines grow again when it changes. */
+    period: Any? = null,
     selected: Int? = null,
     onSelect: ((Int?) -> Unit)? = null,
     tip: (Int) -> Tip = { Tip("", "") },
@@ -55,7 +57,7 @@ fun LineGraph(
 ) {
     if (count < 2) return
     val style = chartStyle()
-    val growth = grow(count)
+    val growth = grow(listOf(count, description, period))
     val sides = scale.sides()
     val side = sideWidth(style, sides)
     // Room for the dot on the first and last point.
