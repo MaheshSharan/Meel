@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import app.meel.core.design.Note
 import app.meel.core.design.Page
 import app.meel.core.design.ProgressTrack
 import app.meel.core.design.R
+import app.meel.core.design.rememberSecretState
 import java.time.LocalDate
 
 @Composable
@@ -45,8 +45,8 @@ internal fun BackupPage(model: AccountViewModel, onBack: () -> Unit, onRestore: 
             model.backupResultSeen()
         }
     }
-    val password = rememberTextFieldState()
-    val repeated = rememberTextFieldState()
+    val password = rememberSecretState()
+    val repeated = rememberSecretState()
     val isSame = password.text.toString() == repeated.text.toString()
     val target = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { if (it != null) model.backUp(it, password.text.toString()) }
     Page("Backup and restore", onBack = onBack) {

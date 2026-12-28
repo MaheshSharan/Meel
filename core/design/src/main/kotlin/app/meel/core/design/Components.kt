@@ -59,6 +59,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,9 +73,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -220,6 +223,13 @@ fun Note(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAli
     text, modifier, MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align, style = MaterialTheme.typography.bodyMedium,
 )
 
+/**
+ * Holds what is typed into a password or recovery code field. It survives turning the screen but, unlike
+ * `rememberTextFieldState`, is never written to saved instance state.
+ */
+@Composable
+fun rememberSecretState(): TextFieldState = retain { TextFieldState() }
+
 @Composable
 fun Field(
     state: TextFieldState,
@@ -246,6 +256,8 @@ fun Field(
     )
     val style = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
     val cursor = SolidColor(colors.secondary)
+    // Compose hands the unmasked text of a password field to accessibility services, so dots replace it here.
+    val mask = if (isPassword && isHidden) AnnotatedString("\u2022".repeat(state.text.length)) else null
     Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Text(label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
         Row(
@@ -257,6 +269,7 @@ fun Field(
                 contentDescription = label
                 if (error != null) error(error)
                 if (autofill != null) contentType = autofill
+                if (mask != null) editableText = mask
             }
             if (isPassword) {
                 BasicSecureTextField(

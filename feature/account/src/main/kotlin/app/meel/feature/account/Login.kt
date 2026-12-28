@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +29,7 @@ import app.meel.core.design.Page
 import app.meel.core.design.Panda
 import app.meel.core.design.PandaPose
 import app.meel.core.design.R
+import app.meel.core.design.rememberSecretState
 
 /** After logging out, and as the app lock. */
 @Composable
@@ -45,7 +45,7 @@ private fun Login(model: AccountViewModel, onUnlocked: () -> Unit, onForgot: () 
     val profile by model.profile.collectAsStateWithLifecycle()
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val password = rememberTextFieldState()
+    val password = rememberSecretState()
     val me = profile ?: return
     // Fingerprint only stands in for the app lock. After logging out the password or Google is needed.
     val canUseFinger = me.hasAppLock && me.isSignedIn && activity.hasFingerprint()
@@ -72,8 +72,8 @@ private fun Login(model: AccountViewModel, onUnlocked: () -> Unit, onForgot: () 
 private fun Reset(model: AccountViewModel, onDone: () -> Unit, onBack: () -> Unit) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val code = rememberTextFieldState()
-    val password = rememberTextFieldState()
+    val code = rememberSecretState()
+    val password = rememberSecretState()
     val isPasswordGood = password.text.length >= SHORTEST_PASSWORD
     Page("Reset your password", onBack = onBack, bottom = {
         MeelButton("Set new password", { model.reset(code.text.toString(), password.text.toString(), onDone) }, isEnabled = code.text.isNotBlank() && isPasswordGood, isBusy = isBusy)

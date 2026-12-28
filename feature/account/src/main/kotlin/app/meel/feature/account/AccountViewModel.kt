@@ -3,6 +3,7 @@ package app.meel.feature.account
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -169,6 +170,13 @@ class AccountViewModel @Inject constructor(
 
     fun backUp(target: Uri, password: String) {
         message.value = null
+        // Typed passwords are not saved, so one is gone if Android ended Meel while the file was being chosen.
+        if (password.length < SHORTEST_PASSWORD) {
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, target) }
+                .onFailure { Log.w(TAG, "Empty backup file stays: ${it.javaClass.simpleName}") }
+            message.value = "Enter the password again"
+            return
+        }
         backupTasks.save(target, password)
     }
 
@@ -180,6 +188,10 @@ class AccountViewModel @Inject constructor(
     private var opening: Job? = null
 
     fun openBackup(source: Uri, password: String) {
+        if (password.isEmpty()) {
+            message.value = "Enter the password again"
+            return
+        }
         opening = work {
             try {
                 opened.value = backupTasks.open(source, password)

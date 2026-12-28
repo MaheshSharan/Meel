@@ -57,6 +57,7 @@ import app.meel.core.design.Page
 import app.meel.core.design.Panda
 import app.meel.core.design.PandaPose
 import app.meel.core.design.R
+import app.meel.core.design.rememberSecretState
 import app.meel.core.model.Format
 import java.time.Instant
 import java.time.ZoneId
@@ -123,7 +124,7 @@ private fun SignUp(model: AccountViewModel, onBack: () -> Unit) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val name = rememberTextFieldState()
-    val password = rememberTextFieldState()
+    val password = rememberSecretState()
     var isTried by rememberSaveable { mutableStateOf(false) }
     val isNameGood = name.text.isNotBlank() && name.text.length <= 40
     val isPasswordGood = password.text.length >= SHORTEST_PASSWORD
@@ -155,7 +156,7 @@ internal fun Problem(message: String?) {
 internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> Unit) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val password = rememberTextFieldState()
+    val password = rememberSecretState()
     val work by model.backupWork.collectAsStateWithLifecycle()
     var isAsked by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current

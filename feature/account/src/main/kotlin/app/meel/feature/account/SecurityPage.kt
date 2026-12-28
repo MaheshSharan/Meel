@@ -2,7 +2,6 @@ package app.meel.feature.account
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -16,6 +15,7 @@ import app.meel.core.design.Note
 import app.meel.core.design.Page
 import app.meel.core.design.R
 import app.meel.core.design.SwitchRow
+import app.meel.core.design.rememberSecretState
 
 @Composable
 internal fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (AccountPage) -> Unit) {
@@ -42,8 +42,8 @@ internal fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (
 private fun PasswordCard(model: AccountViewModel, hasPassword: Boolean, onDone: () -> Unit) = MeelCard(Modifier.padding(top = 14.dp)) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val old = rememberTextFieldState()
-    val new = rememberTextFieldState()
+    val old = rememberSecretState()
+    val new = rememberSecretState()
     CardTitle(if (hasPassword) "Change password" else "Set a password", Modifier.padding(bottom = 12.dp))
     val activity = LocalActivity.current ?: return@MeelCard
     if (hasPassword) {
@@ -71,7 +71,7 @@ private fun PasswordCard(model: AccountViewModel, hasPassword: Boolean, onDone: 
 internal fun NewCodesPage(model: AccountViewModel, onBack: () -> Unit) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val password = rememberTextFieldState()
+    val password = rememberSecretState()
     Page("New recovery codes", onBack = onBack) {
         Note("You get ten new codes. The old ones stop working.", Modifier.padding(bottom = 20.dp))
         Field(password, "Current password", isPassword = true)
@@ -86,7 +86,7 @@ internal fun LinkGooglePage(model: AccountViewModel, onBack: () -> Unit) {
     val activity = LocalActivity.current ?: return
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val password = rememberTextFieldState()
+    val password = rememberSecretState()
     Page("Link Google", onBack = onBack) {
         Note("The Google account you choose can then open Meel.", Modifier.padding(bottom = 20.dp))
         Field(password, "Current password", isPassword = true)
