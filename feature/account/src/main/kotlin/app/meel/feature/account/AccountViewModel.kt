@@ -18,6 +18,7 @@ import app.meel.core.model.MapSource
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
 import app.meel.core.security.WrongPasswordException
+import app.meel.core.sensors.HealthAccess
 import app.meel.core.sensors.HealthConnect
 import app.meel.core.sensors.LocationSource
 import app.meel.core.sensors.StepTracker
@@ -120,13 +121,18 @@ class AccountViewModel @Inject constructor(
         }
     }
 
-    fun checkHealthConnect() = viewModelScope.launch { readsHealthConnect.value = healthConnect.isAllowed() }
+    fun checkHealthConnect() = viewModelScope.launch { readsHealthConnect.value = healthConnect.access() == HealthAccess.ALLOWED }
 
     fun importSteps() = work {
         stepsMessage.value = null
         steps.sync()
-        if (!healthConnect.isAllowed()) {
-            stepsMessage.value = "Health Connect was not allowed"
+        val refusal = when (healthConnect.access()) {
+            HealthAccess.ALLOWED -> null
+            HealthAccess.NOT_ALLOWED -> "Health Connect was not allowed"
+            HealthAccess.UNREACHABLE -> "Health Connect did not answer. Try again."
+        }
+        if (refusal != null) {
+            stepsMessage.value = refusal
             return@work
         }
         readsHealthConnect.value = true
