@@ -3,6 +3,7 @@ package app.meel.feature.record
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,8 @@ import app.meel.core.sensors.LocationSource
 import app.meel.core.sensors.gpsExpiresIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.Serializable
+import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,8 +32,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.Serializable
-import javax.inject.Inject
 
 private const val ASKED_LOCATION = "askedLocation"
 
@@ -55,9 +56,9 @@ data class Draft(
     )
 }
 
-enum class Work(val label: String, val meters: Double? = null, val millis: Long? = null) {
-    M200("200 m", 200.0), M400("400 m", 400.0), M800("800 m", 800.0), KM1("1 km", 1_000.0),
-    MIN1("1 min", millis = 60_000), MIN2("2 min", millis = 120_000), MIN4("4 min", millis = 240_000)
+enum class Work(@StringRes val label: Int, val meters: Double? = null, val millis: Long? = null) {
+    M200(R.string.record_work_200_m, 200.0), M400(R.string.record_work_400_m, 400.0), M800(R.string.record_work_800_m, 800.0), KM1(R.string.record_work_1_km, 1_000.0),
+    MIN1(R.string.record_work_1_min, millis = 60_000), MIN2(R.string.record_work_2_min, millis = 120_000), MIN4(R.string.record_work_4_min, millis = 240_000)
 }
 
 class ReadyFix(val latitude: Double, val longitude: Double, val accuracyM: Float, val elapsedNanos: Long)

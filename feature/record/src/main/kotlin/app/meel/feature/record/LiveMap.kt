@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +69,7 @@ import app.meel.core.model.Position
 import app.meel.core.model.Profile
 import app.meel.core.sensors.LiveRun
 import app.meel.core.tracking.RouteState
+import app.meel.feature.record.R as RecordR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -120,16 +122,16 @@ private fun TopControls(live: LiveRun, hasVoice: Boolean, actions: LiveActions, 
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.End) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { GpsChip(live) }
-            RoundIcon(R.drawable.ic_gauge, "All numbers", { actions.onStats(true) }, fill = colors.surfaceContainerLow)
+            RoundIcon(R.drawable.ic_gauge, stringResource(RecordR.string.record_all_numbers), { actions.onStats(true) }, fill = colors.surfaceContainerLow)
             RoundIcon(
-                if (hasVoice) R.drawable.ic_speaker_high else R.drawable.ic_speaker_slash, if (hasVoice) "Turn voice coach off" else "Turn voice coach on",
+                if (hasVoice) R.drawable.ic_speaker_high else R.drawable.ic_speaker_slash, stringResource(if (hasVoice) RecordR.string.record_voice_off else RecordR.string.record_voice_on),
                 actions.onVoice, fill = colors.surfaceContainerLow,
             )
-            RoundIcon(R.drawable.ic_house, "Home", actions.onMinimize, fill = colors.surfaceContainerLow)
+            RoundIcon(R.drawable.ic_house, stringResource(RecordR.string.record_home), actions.onMinimize, fill = colors.surfaceContainerLow)
         }
         when (live.routeState) {
-            RouteState.OFF -> Tag("Off the route", fill = colors.error, color = colors.onError)
-            RouteState.JOINING -> Tag("Head to the dotted route", fill = colors.surfaceContainerLow)
+            RouteState.OFF -> Tag(stringResource(RecordR.string.record_off_route), fill = colors.error, color = colors.onError)
+            RouteState.JOINING -> Tag(stringResource(RecordR.string.record_head_to_route), fill = colors.surfaceContainerLow)
             else -> Unit
         }
         LapFlash(live.laps)
@@ -163,18 +165,19 @@ internal fun statusColor(live: LiveRun): Color {
 private const val FINE_ACCURACY_M = 8
 private const val FAIR_ACCURACY_M = 20
 
+@Composable
 internal fun status(live: LiveRun): String {
     val accuracy = live.accuracyM
     return when {
-        live.isSaving -> "Saving"
-        live.isPaused -> "Paused"
+        live.isSaving -> stringResource(RecordR.string.record_saving)
+        live.isPaused -> stringResource(RecordR.string.record_paused)
         // Before auto-pause, which cannot end without a signal.
-        live.isGpsLost -> "GPS signal lost"
-        live.snapshot.isAutoPaused -> "Auto-paused"
-        accuracy == null -> "Finding GPS"
-        accuracy <= FINE_ACCURACY_M -> "GPS: excellent"
-        accuracy <= FAIR_ACCURACY_M -> "GPS: good"
-        else -> "GPS: weak"
+        live.isGpsLost -> stringResource(RecordR.string.record_gps_lost)
+        live.snapshot.isAutoPaused -> stringResource(RecordR.string.record_auto_paused)
+        accuracy == null -> stringResource(RecordR.string.record_finding_gps)
+        accuracy <= FINE_ACCURACY_M -> stringResource(RecordR.string.record_gps_excellent)
+        accuracy <= FAIR_ACCURACY_M -> stringResource(RecordR.string.record_gps_good)
+        else -> stringResource(RecordR.string.record_gps_weak)
     }
 }
 
@@ -202,11 +205,13 @@ private fun Sheet(live: LiveRun, maxHeartRate: Int?, actions: LiveActions, modif
 @Composable
 private fun Handle(onOpen: () -> Unit) {
     var pulled by remember { mutableIntStateOf(0) }
+    val showAll = stringResource(RecordR.string.record_show_all_numbers)
+    val name = stringResource(RecordR.string.record_all_numbers)
     Box(
         Modifier.fillMaxWidth().draggable(
             rememberDraggableState { pulled += it.toInt() }, Orientation.Vertical,
             onDragStarted = { pulled = 0 }, onDragStopped = { if (pulled < DRAG_TO_OPEN) onOpen() },
-        ).clickable(onClickLabel = "Show all numbers", role = Role.Button, onClick = onOpen).height(32.dp).semantics { contentDescription = "All numbers" },
+        ).clickable(onClickLabel = showAll, role = Role.Button, onClick = onOpen).height(32.dp).semantics { contentDescription = name },
         Alignment.Center,
     ) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline)) }
 }
@@ -216,7 +221,8 @@ private fun Handle(onOpen: () -> Unit) {
 internal fun Distance(live: LiveRun, modifier: Modifier = Modifier) {
     val value = Format.distance(live.snapshot.distanceM, live.units)
     val unit = Format.distanceUnit(live.units)
-    Row(modifier.clearAndSetSemantics { contentDescription = "Distance $value $unit" }, Arrangement.spacedBy(6.dp)) {
+    val said = stringResource(RecordR.string.record_distance_said, value, unit)
+    Row(modifier.clearAndSetSemantics { contentDescription = said }, Arrangement.spacedBy(6.dp)) {
         val style = MaterialTheme.typography.displayLarge
         // A marathon still fits, also with large text settings.
         Text(
@@ -246,21 +252,21 @@ private fun SheetNumbers(live: LiveRun, maxHeartRate: Int?, modifier: Modifier) 
     if (LocalDensity.current.fontScale > LARGE_TEXT) {
         StatRows(
             listOfNotNull(
-                Stat(Format.duration(now.movingMillis), "Time"),
-                Stat(Format.pace(now.movingMillis, now.distanceM, live.units), "Avg pace", Format.paceUnit(live.units)),
-                live.heart?.let { Stat("$it", "Heart rate", "bpm") },
+                Stat(Format.duration(now.movingMillis), stringResource(RecordR.string.record_time)),
+                Stat(Format.pace(now.movingMillis, now.distanceM, live.units), stringResource(RecordR.string.record_avg_pace), Format.paceUnit(live.units)),
+                live.heart?.let { Stat("$it", stringResource(RecordR.string.record_heart_rate), stringResource(RecordR.string.record_unit_bpm)) },
             ),
             modifier,
         )
         return
     }
     Row(modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Metric(Format.duration(now.movingMillis), "Time", Modifier.weight(1f), style = style)
+        Metric(Format.duration(now.movingMillis), stringResource(RecordR.string.record_time), Modifier.weight(1f), style = style)
         Line()
-        Metric(Format.pace(now.movingMillis, now.distanceM, live.units), "Avg pace", Modifier.weight(1f), Format.paceUnit(live.units), style)
+        Metric(Format.pace(now.movingMillis, now.distanceM, live.units), stringResource(RecordR.string.record_avg_pace), Modifier.weight(1f), Format.paceUnit(live.units), style)
         live.heart?.let {
             Line()
-            Metric("$it", heartLabel(it, maxHeartRate), Modifier.weight(1f), "bpm", style)
+            Metric("$it", heartLabel(it, maxHeartRate), Modifier.weight(1f), stringResource(RecordR.string.record_unit_bpm), style)
         }
     }
 }

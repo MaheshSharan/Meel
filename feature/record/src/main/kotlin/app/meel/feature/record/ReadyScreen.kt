@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -73,9 +74,10 @@ import app.meel.core.map.MeelMap
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Position
 import app.meel.core.sensors.RecordingService
-import kotlinx.coroutines.delay
+import app.meel.feature.record.R as RecordR
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private const val GOOD_ACCURACY_M = 12f
 private const val COUNTDOWN_MILLIS = 3_000L
@@ -126,7 +128,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
     ReadyLayout(location.isGranted, here?.let { Position(it.latitude, it.longitude) }, way, onBack) {
         when {
             !location.isGranted -> LocationHint(isOnlyRough, location::ask)
-            !isLocationOn -> Hint("Location is switched off", "Turn it on so Meel can measure your distance.", "Open location settings") {
+            !isLocationOn -> Hint(stringResource(RecordR.string.record_location_off), stringResource(RecordR.string.record_location_off_text), stringResource(RecordR.string.record_open_location_settings)) {
                 context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
             else -> {
@@ -162,7 +164,7 @@ private fun ReadyLayout(hasMap: Boolean, here: Position?, way: List<Position>, o
         } else {
             Panda(PandaPose.WAVE, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 80.dp).width(220.dp).glow())
         }
-        RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.statusBarsPadding().padding(12.dp), fill = colors.surfaceContainerLow)
+        RoundIcon(R.drawable.ic_arrow_left, stringResource(RecordR.string.record_back), onBack, Modifier.statusBarsPadding().padding(12.dp), fill = colors.surfaceContainerLow)
         Column(
             Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = it.height }.fillMaxWidth().heightIn(max = maxHeight * SHEET_SHARE)
                 .clip(SheetShape).background(colors.surfaceContainer).background(Fades.surface).border(1.dp, colors.outlineVariant, SheetShape)
@@ -182,9 +184,9 @@ private fun Hint(title: String, text: String, action: String, onAction: () -> Un
 @Composable
 private fun LocationHint(isOnlyRough: Boolean, onAsk: () -> Unit) {
     if (isOnlyRough) {
-        Hint("Switch on Precise", "Rough location cannot measure distance or pace. Choose Precise for Meel.", "Use precise location", onAsk)
+        Hint(stringResource(RecordR.string.record_precise_title), stringResource(RecordR.string.record_precise_text), stringResource(RecordR.string.record_use_precise), onAsk)
     } else {
-        Hint("Let Meel see your route", "Precise location measures distance and pace. Routes are saved on this phone, but map servers and Google's location service can learn where you are. See Account, Privacy and credits.", "Allow location", onAsk)
+        Hint(stringResource(RecordR.string.record_location_title), stringResource(RecordR.string.record_location_text), stringResource(RecordR.string.record_allow_location), onAsk)
     }
 }
 
@@ -192,8 +194,8 @@ private fun LocationHint(isOnlyRough: Boolean, onAsk: () -> Unit) {
 private fun PowerWarning() {
     val context = LocalContext.current
     Column {
-        Note("Battery saver is on. The route may have gaps.")
-        TextButton({ context.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }) { Text("Battery saver settings") }
+        Note(stringResource(RecordR.string.record_battery_saver))
+        TextButton({ context.startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) }) { Text(stringResource(RecordR.string.record_battery_saver_settings)) }
     }
 }
 
@@ -207,14 +209,14 @@ private fun ColumnScope.StartForm(model: ReadyViewModel, accuracyM: Float?, isGp
         GpsLine(accuracyM, isGpsLost, Modifier.weight(1f))
         RoundIcon(
             if (hasVoice) R.drawable.ic_speaker_high else R.drawable.ic_speaker_slash,
-            if (hasVoice) "Turn voice coach off" else "Turn voice coach on", { model.switchVoice() }, fill = MaterialTheme.colorScheme.surfaceContainerHigh,
+            stringResource(if (hasVoice) RecordR.string.record_voice_off else RecordR.string.record_voice_on), { model.switchVoice() }, fill = MaterialTheme.colorScheme.surfaceContainerHigh,
         )
     }
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-        Choice(listOf(ActivityType.RUN to "Run", ActivityType.WALK to "Walk"), type, onType)
+        Choice(listOf(ActivityType.RUN to stringResource(RecordR.string.record_run), ActivityType.WALK to stringResource(RecordR.string.record_walk)), type, onType)
         PlanPicker(draft, units, routes, { model.change(it) }, model::deleteRoute)
     }
-    MeelButton(if (type == ActivityType.RUN) "Start run" else "Start walk", onStart, icon = R.drawable.ic_play_fill)
+    MeelButton(stringResource(if (type == ActivityType.RUN) RecordR.string.record_start_run else RecordR.string.record_start_walk), onStart, icon = R.drawable.ic_play_fill)
 }
 
 @Composable
@@ -225,10 +227,10 @@ private fun GpsLine(accuracyM: Float?, isLost: Boolean, modifier: Modifier) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(if (isGood) colors.tertiary else colors.outline))
         Text(
             when {
-                accuracyM == null -> "Finding GPS"
-                isLost -> "GPS signal lost. Open sky helps."
-                isGood -> "GPS ready, within ${accuracyM.roundToInt()} m"
-                else -> "Weak GPS, within ${accuracyM.roundToInt()} m. Open sky helps."
+                accuracyM == null -> stringResource(RecordR.string.record_finding_gps)
+                isLost -> stringResource(RecordR.string.record_gps_lost_hint)
+                isGood -> stringResource(RecordR.string.record_gps_ready, accuracyM.roundToInt().toString())
+                else -> stringResource(RecordR.string.record_gps_weak_hint, accuracyM.roundToInt().toString())
             },
             Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleSmall,
         )
@@ -259,6 +261,6 @@ private fun Countdown(type: ActivityType, endsAtElapsed: Long, onSkip: () -> Uni
         AnimatedContent(left.coerceAtLeast(1), transitionSpec = { (fadeIn() + scaleIn(initialScale = 1.4f)) togetherWith fadeOut() }, label = "count") {
             Text("$it", style = MaterialTheme.typography.displayLarge)
         }
-        Note("Tap to start now")
+        Note(stringResource(RecordR.string.record_tap_to_start))
     }
 }

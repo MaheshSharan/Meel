@@ -1,12 +1,11 @@
 package app.meel.feature.record
 
-import androidx.compose.ui.Alignment
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,8 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -29,12 +30,12 @@ import app.meel.core.model.Profile
 import app.meel.core.sensors.LiveRun
 import app.meel.core.sensors.RecordingService
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Saving an interrupted activity first can take a moment. */
 private val START_TIMEOUT = 20.seconds
@@ -93,7 +94,7 @@ private fun Live(live: LiveRun, me: Profile, onVoice: () -> Unit, onMinimize: ()
         if (isStats) LiveStats(live, me, actions) else LiveMap(live, me, actions)
     }
     if (isDiscarding) {
-        ConfirmDialog("Discard this activity?", "Its time, laps, distance and route will be deleted.", "Discard", { RecordingService.discard(context) }, { isDiscarding = false })
+        ConfirmDialog(stringResource(R.string.record_discard_title), stringResource(R.string.record_discard_text), stringResource(R.string.record_discard), { RecordingService.discard(context) }, { isDiscarding = false })
     }
     if (isLocked) TouchLock { isLocked = false }
 }
