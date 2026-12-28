@@ -10,6 +10,7 @@ import app.meel.core.data.ActivityRepository
 import app.meel.core.data.AddResult
 import app.meel.core.data.Gpx
 import app.meel.core.model.Activity
+import app.meel.core.model.ActivityType
 import app.meel.core.model.Units
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,6 +24,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class LogState(val units: Units, val activities: List<Activity>)
+
+/** Those of [type], or of both when null, whose title or note holds [query]. */
+internal fun List<Activity>.matching(type: ActivityType?, query: String): List<Activity> {
+    val words = query.trim()
+    return filter { (type == null || it.type == type) && (it.title.contains(words, ignoreCase = true) || it.note.contains(words, ignoreCase = true)) }
+}
 
 @HiltViewModel
 class LogViewModel @Inject constructor(

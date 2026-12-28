@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import app.meel.core.design.ActivityRow
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.Choice
 import app.meel.core.design.EmptyState
+import app.meel.core.design.Field
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
 import app.meel.core.design.PandaPose
@@ -75,7 +77,9 @@ fun LogScreen(onOpen: (Long) -> Unit, onAdd: () -> Unit, onStart: (isWalk: Boole
 @Composable
 internal fun LogPage(log: LogState, isImporting: Boolean, message: String?, actions: LogActions) {
     var filter by rememberSaveable { mutableStateOf<ActivityType?>(null) }
-    val months = log.activities.filter { filter == null || it.type == filter }.groupBy { YearMonth.from(it.date) }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
+    val months = log.activities.matching(filter, query).groupBy { YearMonth.from(it.date) }
     LazyColumn(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -86,7 +90,12 @@ internal fun LogPage(log: LogState, isImporting: Boolean, message: String?, acti
             item { Nothing(isImporting, actions) }
         } else {
             item { Choice(listOf(null to "All", ActivityType.RUN to "Runs", ActivityType.WALK to "Walks"), filter, { filter = it }, Modifier.padding(top = 16.dp)) }
-            if (months.isEmpty()) item { NoneOfKind(filter == ActivityType.RUN, actions.onStart) }
+            item { Field(search, "Search title or note", Modifier.padding(top = 12.dp)) }
+            if (months.isEmpty()) {
+                item {
+                    if (query.isBlank()) NoneOfKind(filter == ActivityType.RUN, actions.onStart) else Note("Nothing matches.", Modifier.padding(top = 24.dp, start = 4.dp))
+                }
+            }
         }
         months.forEach { (month, activities) ->
             item(key = month.toString()) { MonthHeader(month, activities, log.units) }
