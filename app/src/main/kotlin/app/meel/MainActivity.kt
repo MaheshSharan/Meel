@@ -81,7 +81,8 @@ class MainActivity : ComponentActivity() {
         clearOldExports(this)
         if (!isOpen) return
         val isLongAway = root.stoppedAt > 0 && SystemClock.elapsedRealtime() - root.stoppedAt > RELOCK_MILLIS
-        if (isLongAway && RecordingService.state.value == null) root.lock()
+        // Also during a recording: the lock screen then offers the live screen and nothing else.
+        if (isLongAway) root.lock()
     }
 
     override fun onStop() {

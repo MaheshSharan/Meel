@@ -28,6 +28,7 @@ internal fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (
             if (me.hasAppLock || me.passwordHash != null || activity.hasScreenLock()) {
                 val asks = if (me.passwordHash != null) "Ask for fingerprint or password when Meel opens" else "Ask for the phone's screen lock when Meel opens"
                 SwitchRow("App lock", asks, me.hasAppLock) { on -> model.update { it.copy(hasAppLock = on) } }
+                Note("While it is on, screenshots of Meel are blocked.")
             } else {
                 Note("To lock the app, set a password below or a screen lock on this phone.")
             }

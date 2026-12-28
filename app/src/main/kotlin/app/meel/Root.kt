@@ -39,6 +39,7 @@ import app.meel.core.design.MeelTheme
 import app.meel.core.map.LocalMapChoice
 import app.meel.core.map.MapChoice
 import app.meel.core.model.MapLook
+import app.meel.core.model.Profile
 import app.meel.core.model.ThemeMode
 import app.meel.core.sensors.RecordingService
 import app.meel.feature.account.AccountPage
@@ -139,10 +140,9 @@ class RootViewModel @Inject constructor(
 fun Root(model: RootViewModel, startsWithRestore: Boolean = false) {
     val state by model.state.collectAsStateWithLifecycle()
     val me = state.profile
-    val map = remember(me?.mapSource, me?.mapLook, me?.googleMapsKey, me?.esriKey) {
-        if (me == null) MapChoice()
-        else MapChoice(me.mapSource, me.mapLook, me.googleMapsKey, { model.setLook(it) }, me.esriKey, { model.setEsriKey(it) })
-    }
+    val map = rememberMapChoice(me, { model.setLook(it) }, { model.setEsriKey(it) })
+    val activity = LocalActivity.current
+    LaunchedEffect(me?.hasAppLock) { activity?.keepPrivate(me?.hasAppLock == true) }
     MeelTheme(me?.theme ?: ThemeMode.SYSTEM) {
         SystemBars()
         CompositionLocalProvider(LocalMapChoice provides map) {
@@ -163,6 +163,13 @@ fun Root(model: RootViewModel, startsWithRestore: Boolean = false) {
         }
     }
 }
+
+/** The person's map settings, for the screens that draw one. */
+@Composable
+internal fun rememberMapChoice(me: Profile?, setLook: (MapLook) -> Unit, setEsriKey: (String?) -> Unit) =
+    remember(me?.mapSource, me?.mapLook, me?.googleMapsKey, me?.esriKey) {
+        if (me == null) MapChoice() else MapChoice(me.mapSource, me.mapLook, me.googleMapsKey, setLook, me.esriKey, setEsriKey)
+    }
 
 /** Status bar icons follow the app theme, which can differ from the phone's. */
 @Composable
