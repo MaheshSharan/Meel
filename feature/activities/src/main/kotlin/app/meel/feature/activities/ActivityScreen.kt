@@ -172,6 +172,7 @@ private fun Body(state: ActivityState, matches: List<Activity>, isFresh: Boolean
         if (matches.isNotEmpty()) SameWay(state, matches, actions.onOpen)
         if (state.trace.laps.isNotEmpty()) Laps(state.trace.laps)
         Effort(state.activity.effort, actions.onRate)
+        ShoeCard(state.activity.id, state.activity.shoeId)
         if (state.splits.isNotEmpty()) Splits(state)
         TraceCharts(state)
         if (state.hasMap) {

@@ -61,7 +61,7 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
         if (holdsLess) return AddResult.ALREADY_HERE
         val merged = activity.copy(
             type = old.type, title = old.title, note = old.note, effort = old.effort, zoneId = old.zoneId, steps = old.steps,
-            averageHeart = old.averageHeart, maxHeart = old.maxHeart, heartZones = old.heartZones,
+            averageHeart = old.averageHeart, maxHeart = old.maxHeart, heartZones = old.heartZones, shoeId = old.shoeId,
         ).keepingEntered(old)
         save(merged, points)
         return AddResult.UPDATED
@@ -130,6 +130,7 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
                 else -> ClimbSource.TERRAIN
             },
             steps = run.steps,
+            shoeId = old?.shoeId,
             hasRoute = hasRoute,
             averageHeart = HeartRate.average(heart),
             maxHeart = heart.maxOfOrNull { it.bpm },

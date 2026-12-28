@@ -92,9 +92,16 @@ private object HeartZonesColumns : Migration(7, 8) {
     }
 }
 
+private object Shoes : Migration(8, 9) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE activity ADD COLUMN shoeId INTEGER")
+        connection.execSQL("CREATE TABLE IF NOT EXISTS shoe (id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(id))")
+    }
+}
+
 /** Every step from the first version to the current one. */
 internal val MIGRATIONS = arrayOf(
-    LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause, HeartZonesColumns,
+    LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause, HeartZonesColumns, Shoes,
 )
 
 @Module
@@ -127,6 +134,9 @@ internal object DataModule {
 
     @Provides
     fun routes(database: MeelDatabase): RouteDao = database.routes()
+
+    @Provides
+    fun shoes(database: MeelDatabase): ShoeDao = database.shoes()
 
     /** SQLCipher's x'hex' form uses the key as is. The key is already random, so slow key stretching adds nothing. */
     @OptIn(ExperimentalStdlibApi::class)

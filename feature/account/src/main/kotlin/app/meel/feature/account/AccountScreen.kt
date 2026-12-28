@@ -49,7 +49,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, LINK_GOOGLE, ZONES, BACKUP, RESTORE, UPDATES, ABOUT, LICENSES }
+enum class AccountPage { GOALS, RECORDING, SHOES, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, LINK_GOOGLE, ZONES, BACKUP, RESTORE, UPDATES, ABOUT, LICENSES }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
@@ -104,6 +104,7 @@ private fun Settings(me: Profile, zones: Int, onOpen: (AccountPage) -> Unit) {
     Group("Training") {
         Item("Goals and units", "${Format.count(me.stepGoal.toLong())} steps a day, ${Goals.weekly(me)} ${Format.distanceUnit(me.units)} a week", R.drawable.ic_target, AccountPage.GOALS)
         Item("Recording and display", "Voice coach ${onOff(me.hasVoice)}, auto-pause ${onOff(me.hasAutoPause)}", R.drawable.ic_gear, AccountPage.RECORDING)
+        Item("Shoes", "Distance of each pair", R.drawable.ic_footprints, AccountPage.SHOES)
     }
     Group("Maps") {
         Item("Map", if (me.mapSource == MapSource.GOOGLE) "Google Maps" else "Open maps", R.drawable.ic_map_trifold, AccountPage.MAP)
@@ -136,6 +137,7 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
     when (page) {
         AccountPage.GOALS -> Page("Goals and units", onBack = onBack) { GoalFields(me, model::update) }
         AccountPage.RECORDING -> RecordingPage(model, onBack)
+        AccountPage.SHOES -> ShoesPage(onBack)
         AccountPage.MAP -> MapPage(model, onBack)
         AccountPage.OFFLINE -> OfflinePage(onBack)
         AccountPage.HEART -> HeartPage(onBack)

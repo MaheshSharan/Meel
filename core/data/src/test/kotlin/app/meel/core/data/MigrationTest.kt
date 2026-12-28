@@ -86,6 +86,12 @@ class MigrationTest {
     }
 
     @Test
+    fun `from version 8`() = migrated(8) { db ->
+        assertNull(db.activities().observe(ID).first()!!.activity.shoeId)
+        assertEquals(emptyList<ShoeEntity>(), db.shoes().all().first())
+    }
+
+    @Test
     fun `an update marks what computing again must keep`() {
         fun session(id: Int, engine: Int, plan: String, isFinished: Int) =
             "INSERT INTO live_session (id, type, isFinished, engineVersion, plan) VALUES ($id, 'RUN', $isFinished, $engine, $plan)"

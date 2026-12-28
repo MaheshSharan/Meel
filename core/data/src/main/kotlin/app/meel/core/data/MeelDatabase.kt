@@ -32,9 +32,9 @@ import kotlinx.coroutines.flow.Flow
         ActivityEntity::class, ActivityStreamEntity::class, BestEffortEntity::class,
         LiveSessionEntity::class, LiveEventEntity::class, LiveFixEntity::class,
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
-        HeartSampleEntity::class, SavedRouteEntity::class,
+        HeartSampleEntity::class, SavedRouteEntity::class, ShoeEntity::class,
     ],
-    version = 8,
+    version = 9,
 )
 @ColumnTypeConverters(HeartZonesColumn::class)
 internal abstract class MeelDatabase : RoomDatabase() {
@@ -43,6 +43,7 @@ internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun journal(): JournalDao
     abstract fun steps(): StepDao
     abstract fun routes(): RouteDao
+    abstract fun shoes(): ShoeDao
 }
 
 @Entity(tableName = "profile", primaryKeys = ["createdAtMillis"])

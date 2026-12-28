@@ -41,6 +41,8 @@ data class Activity(
     val hasEnteredMeasures: Boolean = false,
     /** Kept with the activity, since backups leave the single readings out. */
     val heartZones: HeartZones? = null,
+    /** The [Shoe] worn, when one was chosen. */
+    val shoeId: Long? = null,
 ) {
     val startedAtMillis get() = id
     val date: LocalDate get() = Instant.ofEpochMilli(id).atZone(ZoneId.of(zoneId)).toLocalDate()

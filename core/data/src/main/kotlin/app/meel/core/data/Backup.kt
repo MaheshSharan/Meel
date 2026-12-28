@@ -5,6 +5,7 @@ import app.meel.core.model.Activity
 import app.meel.core.model.Lap
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.Profile
+import app.meel.core.model.Shoe
 import app.meel.core.model.StepHour
 import app.meel.core.security.NewerFormatException
 import app.meel.core.security.Passwords
@@ -56,6 +57,10 @@ internal class BackupHead(
 @Serializable
 @SerialName("hours")
 internal class BackupHours(val hours: List<StepHour>) : BackupRecord
+
+@Serializable
+@SerialName("shoes")
+internal class BackupShoes(val shoes: List<Shoe>) : BackupRecord
 
 @Serializable
 @SerialName("route")
@@ -146,7 +151,7 @@ internal fun scanBackup(onShare: OnShare = {}, records: (OnShare) -> InputStream
                 decoder.decode(record.points)
                 routes++
             }
-            is BackupHours -> Unit
+            is BackupHours, is BackupShoes -> Unit
         }
     }
     val found = requireNotNull(head) { "Empty backup" }
@@ -200,6 +205,7 @@ class Backup @Inject internal constructor(
             )
             database.steps().hours(0, Long.MAX_VALUE).first().map { it.hour }.chunked(HOURS_PER_RECORD)
                 .forEach { out.record(BackupHours(it)) }
+            out.record(BackupShoes(database.shoes().all().first().map { it.shoe }))
             val routes = database.routes().ids()
             val activities = database.activities().all().first()
             // Routes and activities are what takes the time.
@@ -255,6 +261,7 @@ class Backup @Inject internal constructor(
             database.steps().clearDays()
             database.journal().clearLaps()
             database.routes().clear()
+            database.shoes().clear()
             val repository = ActivityRepository(database.activities(), database.journal())
             // A failure anywhere, also a file that no longer checks out, undoes all of it.
             readRecords(backup.records(onShare)) { record ->
@@ -266,6 +273,7 @@ class Backup @Inject internal constructor(
                         if (record.version < CLEAN_DAYS_VERSION) database.steps().dropStaleDays()
                     }
                     is BackupHours -> database.steps().save(record.hours.map { StepHourEntity(it) })
+                    is BackupShoes -> record.shoes.forEach { database.shoes().save(ShoeEntity(it)) }
                     is BackupRoute -> database.routes().save(SavedRouteEntity(record.id, record.name, record.distanceM, decoder.decode(record.points)))
                     is BackupActivity -> {
                         repository.save(record.activity, record.points?.let { decoder.decode(it).unpackPoints() }.orEmpty())
