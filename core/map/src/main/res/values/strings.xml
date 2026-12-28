@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_type">Map type</string>
+    <string name="map_follow">Follow my position</string>
+    <string name="map_no_signal">No signal for the map. Your route is still drawn.</string>
+    <string name="map_google_unreached">Google Maps could not be reached. Check your connection.</string>
+    <string name="map_google_offline">No signal. Parts of the Google map may be missing.</string>
+    <string name="map_slower">Slower</string>
+    <string name="map_faster">Faster</string>
+    <string name="map_key_saved">Your ArcGIS key is saved and goes only to Esri. It is checked when the satellite map loads.</string>
+    <string name="map_key_remove">Remove key</string>
+    <string name="map_key_offer">Free satellite pictures are soft up close. A free ArcGIS key, with no billing, makes them sharp.</string>
+    <string name="map_key_add">Add satellite key</string>
+    <string name="map_key_how">Create a free ArcGIS Location Platform account, then an API key with the basemap privileges. Keys expire after at most a year.</string>
+    <string name="map_key_get">Get a free key</string>
+    <string name="map_key_field">Your ArcGIS key</string>
+    <string name="map_key_save">Save key</string>
+</resources>

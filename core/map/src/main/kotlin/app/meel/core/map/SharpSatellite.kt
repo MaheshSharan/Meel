@@ -2,6 +2,7 @@ package app.meel.core.map
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,14 +13,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import android.net.Uri
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.Field
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
 import app.meel.core.design.R
 import app.meel.core.design.rememberSecretState
+import app.meel.core.map.R as MapR
 
 private const val SIGN_UP = "https://location.arcgis.com/sign-up/"
 
@@ -33,11 +35,11 @@ internal fun SharpSatellite(choice: MapChoice) {
     var isAdding by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (choice.esriKey != null) {
-            Note("Your ArcGIS key is saved and goes only to Esri. It is checked when the satellite map loads.")
-            MeelButton("Remove key", { save(null) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_trash)
+            Note(stringResource(MapR.string.map_key_saved))
+            MeelButton(stringResource(MapR.string.map_key_remove), { save(null) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_trash)
         } else if (!isAdding) {
-            Note("Free satellite pictures are soft up close. A free ArcGIS key, with no billing, makes them sharp.")
-            MeelButton("Add satellite key", { isAdding = true }, kind = ButtonKind.SECONDARY)
+            Note(stringResource(MapR.string.map_key_offer))
+            MeelButton(stringResource(MapR.string.map_key_add), { isAdding = true }, kind = ButtonKind.SECONDARY)
         } else {
             KeyEntry { key ->
                 isAdding = false
@@ -52,14 +54,14 @@ private fun KeyEntry(save: (String?) -> Unit) {
     val context = LocalContext.current
     val field = rememberSecretState()
     val key = field.text.toString().trim()
-    Note("Create a free ArcGIS Location Platform account, then an API key with the basemap privileges. Keys expire after at most a year.")
-    MeelButton("Get a free key", {
+    Note(stringResource(MapR.string.map_key_how))
+    MeelButton(stringResource(MapR.string.map_key_get), {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SIGN_UP)))
         } catch (e: ActivityNotFoundException) {
             Log.w("SharpSatellite", "No browser to open the sign-up page: ${e.javaClass.simpleName}")
         }
     }, Modifier, ButtonKind.SECONDARY, R.drawable.ic_globe_hemisphere_west)
-    Field(field, "Your ArcGIS key", isPassword = true)
-    MeelButton("Save key", { save(key) }, isEnabled = isPlausibleEsriKey(key))
+    Field(field, stringResource(MapR.string.map_key_field), isPassword = true)
+    MeelButton(stringResource(MapR.string.map_key_save), { save(key) }, isEnabled = isPlausibleEsriKey(key))
 }

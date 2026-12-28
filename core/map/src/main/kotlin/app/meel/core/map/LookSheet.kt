@@ -30,12 +30,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.LocalIsDark
 import app.meel.core.design.Note
+import app.meel.core.map.R as MapR
 import app.meel.core.model.MapLook
 import app.meel.core.model.MapSource
 
@@ -52,7 +54,7 @@ internal fun Looks(choice: MapChoice, onClose: () -> Unit) {
         Modifier.verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
         Arrangement.spacedBy(16.dp),
     ) {
-        Text("Map type", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(MapR.string.map_type), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Row(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(12.dp)) {
             MapLook.entries.forEach { look ->
                 LookTile(look, look == choice.look, Modifier.weight(1f)) {

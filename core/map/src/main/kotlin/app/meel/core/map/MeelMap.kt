@@ -23,11 +23,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
+import app.meel.core.map.R as MapR
 import app.meel.core.model.MapLook
 import app.meel.core.model.Position
 import kotlinx.coroutines.delay
@@ -75,8 +77,8 @@ private fun Controls(scene: MapScene, choice: MapChoice, canFollow: Boolean, mod
     var isChoosing by remember { mutableStateOf(false) }
     val fill = MaterialTheme.colorScheme.surfaceContainerLow
     Column(modifier, Arrangement.spacedBy(10.dp)) {
-        if (choice.onLook != null) RoundIcon(R.drawable.ic_stack, "Map type", { isChoosing = true }, fill = fill)
-        if (canFollow && !scene.isFollowing) RoundIcon(R.drawable.ic_crosshair, "Follow my position", { scene.isFollowing = true }, fill = fill)
+        if (choice.onLook != null) RoundIcon(R.drawable.ic_stack, stringResource(MapR.string.map_type), { isChoosing = true }, fill = fill)
+        if (canFollow && !scene.isFollowing) RoundIcon(R.drawable.ic_crosshair, stringResource(MapR.string.map_follow), { scene.isFollowing = true }, fill = fill)
     }
     if (isChoosing) LookSheet(choice) { isChoosing = false }
 }
@@ -104,11 +106,13 @@ private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
         choice.look == MapLook.TERRAIN -> OpenStyle.TERRAIN_CREDIT
         else -> OpenStyle.STREET_CREDIT
     }
+    val unreached = stringResource(MapR.string.map_google_unreached)
+    val offline = stringResource(MapR.string.map_google_offline)
     val text = when {
-        scene.isBare -> "No signal for the map. Your route is still drawn."
-        scene.isGoogleUnreached -> "$GOOGLE_UNREACHED\n$names"
+        scene.isBare -> stringResource(MapR.string.map_no_signal)
+        scene.isGoogleUnreached -> "$unreached\n$names"
         // Google's pictures are not kept on the phone, so new places stay empty until the signal is back.
-        google != null && !scene.isOnline -> "No signal. Parts of the Google map may be missing.\n$names"
+        google != null && !scene.isOnline -> "$offline\n$names"
         else -> names
     }
     if (scene.isBare) {
