@@ -12,9 +12,11 @@ import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Goals
 import app.meel.core.model.Profile
+import app.meel.core.sensors.StepLog
 import app.meel.core.tracking.StepTrends
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
+import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,6 +74,8 @@ data class StepsState(
     val hours: List<Long>,
     /** The usual running total at the end of each hour. */
     val usual: List<Long>,
+    /** False in a build without a log that keeps the hours. */
+    val hasStepLog: Boolean,
 ) {
     /** The first day with steps, where paging back ends. */
     val first: LocalDate = days.keys.minOrNull() ?: today
@@ -85,14 +89,16 @@ class StepsViewModel @Inject constructor(
     private val account: Account,
     private val steps: StepRepository,
     private val saved: SavedStateHandle,
+    stepLog: Optional<StepLog>,
 ) : ViewModel() {
     /** The epoch day that is open, or null for today, which moves on at midnight. */
     private val opened = saved.getStateFlow<Long?>(OPENED, null)
+    private val hasStepLog = stepLog.isPresent
 
     val state = today().flatMapLatest { today ->
         val day = opened.flatMapLatest { openDay(it?.let(LocalDate::ofEpochDay)?.coerceAtMost(today) ?: today) }
         combine(account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), day) { me, days, open ->
-            StepsState(me, today, days, open.date, open.hours, open.usual)
+            StepsState(me, today, days, open.date, open.hours, open.usual, hasStepLog)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

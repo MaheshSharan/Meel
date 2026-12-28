@@ -32,7 +32,7 @@ import kotlin.math.abs
 @StringRes
 private fun StepsState.noHours() = when {
     date != today -> R.string.today_no_hourly_record
-    (days[date] ?: 0) > 0 -> NO_HOURS_YET
+    (days[date] ?: 0) > 0 -> noHoursYet(hasStepLog)
     else -> FILLS_IN
 }
 

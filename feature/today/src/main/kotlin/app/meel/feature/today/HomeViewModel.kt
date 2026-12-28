@@ -10,9 +10,13 @@ import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Profile
 import app.meel.core.model.weekStart
+import app.meel.core.sensors.StepLog
 import app.meel.core.sensors.StepSensor
 import app.meel.core.tracking.Streaks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.util.Optional
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,8 +25,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
-import java.time.LocalDate
-import javax.inject.Inject
 
 /** How far back every screen of this module looks. */
 internal const val HISTORY_YEARS = 5L
@@ -35,6 +37,8 @@ data class HomeState(
     /** Metres recorded on each day of this week, in the order of the week. */
     val weekDays: List<Double>,
     val activeDays: Set<LocalDate>,
+    /** False in a build without a log that keeps the hours. */
+    val hasStepLog: Boolean,
     val streak: Int,
     val latest: Activity?,
     val lastRun: Activity?,
@@ -48,8 +52,10 @@ class HomeViewModel @Inject constructor(
     steps: StepRepository,
     activities: ActivityRepository,
     sensor: StepSensor,
+    stepLog: Optional<StepLog>,
 ) : ViewModel() {
     val hasStepSensor = sensor.exists
+    private val hasStepLog = stepLog.isPresent
 
     val state = today().flatMapLatest { today ->
         combine(
@@ -60,7 +66,7 @@ class HomeViewModel @Inject constructor(
             HomeState(
                 profile, today, days[today] ?: 0, hours[today].orEmpty(),
                 weekDays = List(7) { byDay[today.weekStart().plusDays(it.toLong())].orEmpty().sumOf { activity -> activity.distanceM } },
-                activeDays = active, streak = Streaks.current(active, today), latest = all.firstOrNull(),
+                activeDays = active, hasStepLog = hasStepLog, streak = Streaks.current(active, today), latest = all.firstOrNull(),
                 lastRun = all.firstOrNull { it.type == ActivityType.RUN }, lastWalk = all.firstOrNull { it.type == ActivityType.WALK },
             )
         }

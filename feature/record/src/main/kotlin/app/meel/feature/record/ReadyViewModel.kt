@@ -13,10 +13,12 @@ import app.meel.core.model.Intervals
 import app.meel.core.model.Plan
 import app.meel.core.model.Units
 import app.meel.core.sensors.LocationSource
+import app.meel.core.sensors.ServiceLocation
 import app.meel.core.sensors.gpsExpiresIn
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.Serializable
+import java.util.Optional
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -69,11 +71,15 @@ class ReadyViewModel @Inject constructor(
     @ApplicationContext context: Context,
     saved: SavedStateHandle,
     location: LocationSource,
+    serviceLocation: Optional<ServiceLocation>,
     private val account: Account,
     private val repository: RouteRepository,
 ) : ViewModel() {
     private val asked = context.getSharedPreferences("ready", Context.MODE_PRIVATE)
     private val isAllowed = MutableStateFlow(false)
+
+    /** Positions come from Google Play services, which the location question has to say. */
+    val hasPlayServices = serviceLocation.isPresent
 
     val here = isAllowed.flatMapLatest { if (it) location.positions else emptyFlow() }
         .map { ReadyFix(it.latitude, it.longitude, it.accuracy, it.elapsedRealtimeNanos) }

@@ -35,9 +35,9 @@ private const val STEPS_PER_MINUTE = 100
 @StringRes
 internal val FILLS_IN = R.string.today_fills_in
 
-/** The hours come only from Google's log, which can lag behind the total or be missing. */
+/** The hours come only from Google's log, which can lag behind the total or be missing. A build without it has none. */
 @StringRes
-internal val NO_HOURS_YET = R.string.today_no_hours_yet
+internal fun noHoursYet(hasStepLog: Boolean) = if (hasStepLog) R.string.today_no_hours_yet else R.string.today_no_hourly_log
 
 /** Today's steps. The top opens the Steps screen; the chart answers to touch by itself. */
 @Composable
@@ -55,7 +55,7 @@ internal fun StepsCard(home: HomeState, hasSensor: Boolean, onSteps: () -> Unit)
     HourChart(home)
     if (home.hours.none { it > 0 }) {
         val why = when {
-            home.steps > 0 -> NO_HOURS_YET
+            home.steps > 0 -> noHoursYet(home.hasStepLog)
             hasSensor -> FILLS_IN
             else -> R.string.today_no_step_counter
         }

@@ -144,4 +144,5 @@
         <item quantity="one">%1$s %2$s · %3$s step</item>
         <item quantity="other">%1$s %2$s · %3$s steps</item>
     </plurals>
+    <string name="today_no_hourly_log">This version of Meel keeps no hourly record</string>
 </resources>

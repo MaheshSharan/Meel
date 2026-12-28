@@ -127,7 +127,7 @@ fun ReadyScreen(startsAsWalk: Boolean, onBack: () -> Unit, onStarted: () -> Unit
 
     ReadyLayout(location.isGranted, here?.let { Position(it.latitude, it.longitude) }, way, onBack) {
         when {
-            !location.isGranted -> LocationHint(isOnlyRough, location::ask)
+            !location.isGranted -> LocationHint(isOnlyRough, model.hasPlayServices, location::ask)
             !isLocationOn -> Hint(stringResource(RecordR.string.record_location_off), stringResource(RecordR.string.record_location_off_text), stringResource(RecordR.string.record_open_location_settings)) {
                 context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
@@ -182,11 +182,11 @@ private fun Hint(title: String, text: String, action: String, onAction: () -> Un
 }
 
 @Composable
-private fun LocationHint(isOnlyRough: Boolean, onAsk: () -> Unit) {
+private fun LocationHint(isOnlyRough: Boolean, hasPlayServices: Boolean, onAsk: () -> Unit) {
     if (isOnlyRough) {
         Hint(stringResource(RecordR.string.record_precise_title), stringResource(RecordR.string.record_precise_text), stringResource(RecordR.string.record_use_precise), onAsk)
     } else {
-        Hint(stringResource(RecordR.string.record_location_title), stringResource(RecordR.string.record_location_text), stringResource(RecordR.string.record_allow_location), onAsk)
+        Hint(stringResource(RecordR.string.record_location_title), stringResource(if (hasPlayServices) RecordR.string.record_location_text else RecordR.string.record_location_text_no_google), stringResource(RecordR.string.record_allow_location), onAsk)
     }
 }
 
