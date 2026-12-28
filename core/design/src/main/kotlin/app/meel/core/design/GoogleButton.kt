@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +46,7 @@ fun GoogleButton(onClick: () -> Unit, modifier: Modifier = Modifier, isEnabled: 
         Image(painterResource(R.drawable.ic_google_logo), null, Modifier.size(20.dp))
         // The phone's own type, which is Roboto unless the maker changed it.
         Text(
-            "Continue with Google",
+            stringResource(R.string.design_continue_with_google),
             style = TextStyle(color = words, fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
             textAlign = TextAlign.Center,
         )

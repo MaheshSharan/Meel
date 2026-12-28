@@ -4,11 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -21,26 +16,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -65,12 +65,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
@@ -189,7 +190,7 @@ fun Page(
         ) {
             Column(Modifier.widthIn(max = MAX_PAGE_WIDTH).fillMaxSize().statusBarsPadding().imePadding()) {
                 if (onBack != null) {
-                    RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
+                    RoundIcon(R.drawable.ic_arrow_left, stringResource(R.string.design_back), onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                     Text(
@@ -273,7 +274,7 @@ fun Field(
                 if (isPassword) {
                     RoundIcon(
                         if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
-                        if (isHidden) "Show password" else "Hide password",
+                        stringResource(if (isHidden) R.string.design_show_password else R.string.design_hide_password),
                         { isHidden = !isHidden }, fill = Color.Transparent,
                     )
                 } else {
@@ -338,12 +339,12 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Uni
 @Composable
 fun Stepper(value: String, name: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?, modifier: Modifier = Modifier, isSmall: Boolean = false) {
     Row(if (isSmall) modifier else modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        StepButton(R.drawable.ic_minus, "Less $name", isSmall, onLess)
+        StepButton(R.drawable.ic_minus, stringResource(R.string.design_less, name), isSmall, onLess)
         Text(
             value, if (isSmall) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1,
             style = if (isSmall) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
         )
-        StepButton(R.drawable.ic_plus, "More $name", isSmall, onMore)
+        StepButton(R.drawable.ic_plus, stringResource(R.string.design_more, name), isSmall, onMore)
     }
 }
 
@@ -471,7 +472,7 @@ fun ConfirmDialog(
     confirm: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    dismiss: String = "Cancel",
+    dismiss: String = stringResource(R.string.design_cancel),
     onDeny: () -> Unit = {},
     isDanger: Boolean = true,
     /** Also run when the dialog is closed with Back or a tap outside. */

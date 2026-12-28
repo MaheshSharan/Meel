@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,7 +71,8 @@ fun BarGraph(
     val hasBubble = onSelect != null
     val hasLabels = labels.any { it.isNotEmpty() }
     val chosen = selected?.takeIf { it in values.indices }
-    val spoken = "$description. ${spokenBars(values, tip)}"
+    val nothing = stringResource(R.string.design_nothing_yet)
+    val spoken = "$description. ${spokenBars(values, tip, nothing)}"
     val touch = Modifier.chartTouch(spoken, values.size, chosen, onSelect, tip) { x, width -> barAt(x, width - side, values.size) }
     Canvas(modifier.fillMaxWidth().height(height + chartExtra(style, hasBubble, hasLabels)).then(touch)) {
         val plot = plot(style, side, hasBubble, hasLabels)

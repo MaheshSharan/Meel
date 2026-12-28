@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,7 +65,9 @@ fun LineGraph(
     val edge = with(LocalDensity.current) { 5.dp.toPx() }
     val hasBubble = onSelect != null
     val chosen = selected?.takeIf { it in 0 until count }
-    val spoken = (listOf(description) + lines.map { spokenLine(it, scale) }).joinToString(". ")
+    val nothing = stringResource(R.string.design_line_nothing)
+    val range = stringResource(R.string.design_line_range)
+    val spoken = (listOf(description) + lines.map { spokenLine(it, scale, nothing, range) }).joinToString(". ")
     val touch = Modifier.chartTouch(spoken, count, chosen, onSelect, tip) { x, width -> pointAt(x, width - side, count, edge) }
     Canvas(modifier.fillMaxWidth().height(height + chartExtra(style, hasBubble, labels.isNotEmpty())).then(touch)) {
         val plot = plot(style, side, hasBubble, labels.isNotEmpty())

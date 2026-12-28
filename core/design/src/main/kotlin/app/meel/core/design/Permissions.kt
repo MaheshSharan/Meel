@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /** Android answers at once, without a dialog, after the person has refused twice. */
@@ -79,8 +80,8 @@ fun rememberPermissionRequest(names: List<String>): () -> Unit {
 private fun BlockedDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     ConfirmDialog(
-        "Permission is off", "Android no longer asks for it. You can allow it in Meel's settings.", "Open settings",
-        onConfirm = context::openAppSettings, onDismiss = onDismiss, dismiss = "Not now", isDanger = false,
+        stringResource(R.string.design_permission_off), stringResource(R.string.design_permission_off_text), stringResource(R.string.design_open_settings),
+        onConfirm = context::openAppSettings, onDismiss = onDismiss, dismiss = stringResource(R.string.design_not_now), isDanger = false,
     )
 }
 
