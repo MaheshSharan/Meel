@@ -64,6 +64,28 @@ class GpxFileTest {
     }
 
     @Test
+    fun `the name and type are those of the track, and a time may leave out that it is UTC`() {
+        val (read, track) = read(
+            """<gpx xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>File</name></metadata>
+            <wpt lat="12.9" lon="77.6"><name>Cafe</name><type>walking</type><time>2020-01-01T00:00:00Z</time></wpt>
+            <trk><name>Morning</name><type>running</type><trkseg>
+            <trkpt lat="12.9" lon="77.6"><name>Start</name><time>2026-03-01T06:00:00Z</time></trkpt>
+            <trkpt lat="12.9001" lon="77.6"><time>2026-03-01T06:00:05</time><extensions><time>nonsense</time></extensions></trkpt>
+            </trkseg></trk></gpx>""",
+        )
+        assertEquals("Morning", read.title)
+        assertEquals(ActivityType.RUN, read.type)
+        assertEquals(5_000, track.last().atMillis - track.first().atMillis)
+    }
+
+    @Test
+    fun `control characters in a title leave a file that can still be read`() {
+        val title = "A\u0000B\u000BC\u001F \uD83C\uDFC3 & \uD800"
+        val (read, _) = read(Gpx.write(activity.copy(title = title), points))
+        assertEquals("ABC \uD83C\uDFC3 &", read.title)
+    }
+
+    @Test
     fun `standing still in an automatic pause does not break the track`() {
         val standing = (0..30).map { s -> TrackPoint(s * 1_000L, 12.9, 77.6, null, 0.0, 0, 0f) }
         assertEquals(1, segments(Gpx.write(activity, standing)))

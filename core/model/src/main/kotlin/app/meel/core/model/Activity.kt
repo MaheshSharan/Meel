@@ -45,7 +45,14 @@ data class Activity(
 
     /** Effort times minutes, the session-RPE method. */
     val load get() = effort?.let { it * (movingMillis / 60_000).toInt() }
+
+    companion object {
+        const val MOST_TITLE = 80
+    }
 }
+
+/** At most [most] characters, without cutting an emoji or another character of two halves apart. */
+fun String.takeWhole(most: Int): String = if (length > most && this[most - 1].isHighSurrogate()) take(most - 1) else take(most)
 
 data class TrackPoint(
     val atMillis: Long,

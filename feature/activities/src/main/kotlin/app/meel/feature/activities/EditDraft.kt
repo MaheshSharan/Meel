@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.meel.core.data.ActivityRepository
 import app.meel.core.model.Activity
+import app.meel.core.model.takeWhole
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Units
@@ -70,8 +71,8 @@ internal class EditDraft(
         val newDistance = if (!hasMeasures || old != null && distance.text.toString() == Format.distance(old.distanceM, units)) base.distanceM else meters!!
         val newMillis = if (!hasMeasures || old != null && millis == old.movingMillis / 1_000 * 1_000) base.movingMillis else millis!!
         return base.copy(
-            type = type, title = title.text.toString().trim().take(80).ifEmpty { ActivityRepository.defaultTitle(type, began) },
-            note = note.text.toString().trim().take(2_000), distanceM = newDistance, movingMillis = newMillis,
+            type = type, title = title.text.toString().trim().takeWhole(Activity.MOST_TITLE).ifEmpty { ActivityRepository.defaultTitle(type, began) },
+            note = note.text.toString().trim().takeWhole(2_000), distanceM = newDistance, movingMillis = newMillis,
             endedAtMillis = if (newMillis != base.movingMillis) began + newMillis else base.endedAtMillis,
             hasEnteredMeasures = base.hasEnteredMeasures ||
                 hasMeasures && (old == null || newDistance != old.distanceM || newMillis != old.movingMillis),

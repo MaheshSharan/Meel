@@ -6,13 +6,17 @@ import app.meel.core.model.ActivityType
 import app.meel.core.model.ClimbSource
 import app.meel.core.model.PrivacyZone
 import app.meel.core.model.TrackPoint
+import app.meel.core.model.takeWhole
 import app.meel.core.tracking.Analysis
 import app.meel.core.tracking.Geo
 import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 
 /** Points that are outside every privacy zone. */
 fun List<TrackPoint>.outside(zones: List<PrivacyZone>): List<TrackPoint> = filterNot { it.isInside(zones) }
@@ -78,15 +82,27 @@ object Gpx {
         val stamps = mutableListOf<Stamp>()
         var part = 0
         var name: String? = null
+        var fileName: String? = null
         var type: String? = null
+        // The elements around the current one, the outermost first.
+        val path = mutableListOf<String>()
         var latitude = 0.0
         var longitude = 0.0
         var altitude: Float? = null
         var isInPoint = false
         while (parser.next() != XmlPullParser.END_DOCUMENT) {
-            if (parser.eventType == XmlPullParser.END_TAG && parser.name == "trkpt") isInPoint = false
+            if (parser.eventType == XmlPullParser.END_TAG) {
+                if (parser.name == "trkpt") isInPoint = false
+                path.removeLastOrNull()
+            }
             if (parser.eventType != XmlPullParser.START_TAG) continue
-            when (parser.name) {
+            val tag = parser.name
+            // Waypoints, routes and extensions use the same names, so a value counts only where it is expected.
+            val parent = path.lastOrNull()
+            path += tag
+            // Reading the text of an element also passes its end.
+            fun text() = parser.nextText().trim().also { path.removeAt(path.lastIndex) }
+            when (tag) {
                 "trkseg" -> part++
                 "trkpt" -> {
                     latitude = parser.getAttributeValue(null, "lat").toDouble()
@@ -95,14 +111,17 @@ object Gpx {
                     altitude = null
                     isInPoint = true
                 }
-                "ele" -> if (isInPoint) altitude = parser.nextText().trim().toFloatOrNull()
-                "time" -> if (isInPoint) {
-                    val at = OffsetDateTime.parse(parser.nextText().trim()).toInstant().toEpochMilli()
+                "ele" -> if (isInPoint && parent == "trkpt") altitude = text().toFloatOrNull()
+                "time" -> if (isInPoint && parent == "trkpt") {
+                    val at = millisOf(text())
                     require(stamps.size < MAX_POINTS) { "File too large" }
                     stamps += Stamp(at, latitude, longitude, altitude, part)
                 }
-                "name" -> if (name == null) name = parser.nextText().trim().take(80)
-                "type" -> if (type == null) type = parser.nextText().trim().lowercase()
+                "name" -> when {
+                    parent == "trk" && name == null -> name = text()
+                    parent == "metadata" -> fileName = text()
+                }
+                "type" -> if (parent == "trk" && type == null) type = text().lowercase()
             }
         }
         val points = track(stamps)
@@ -116,7 +135,8 @@ object Gpx {
         val activity = Activity(
             id = points[0].atMillis,
             type = kind,
-            title = name?.takeIf { it.isNotEmpty() } ?: ActivityRepository.defaultTitle(kind, points[0].atMillis),
+            title = (name?.takeIf { it.isNotEmpty() } ?: fileName?.takeIf { it.isNotEmpty() })?.takeWhole(Activity.MOST_TITLE)
+                ?: ActivityRepository.defaultTitle(kind, points[0].atMillis),
             endedAtMillis = last.atMillis,
             zoneId = ZoneId.systemDefault().id,
             distanceM = last.distanceM,
@@ -127,6 +147,13 @@ object Gpx {
         )
         return activity to points
     }
+
+    /** GPX times are UTC, and some writers leave out the mark that says so. */
+    private fun millisOf(time: String): Long = try {
+        OffsetDateTime.parse(time).toInstant()
+    } catch (_: DateTimeParseException) {
+        LocalDateTime.parse(time).toInstant(ZoneOffset.UTC)
+    }.toEpochMilli()
 
     /** A file with heights for only a few of its points draws no usable profile, so terrain data may replace those. */
     internal fun climbSourceOfFile(points: List<TrackPoint>): ClimbSource {
@@ -164,5 +191,12 @@ object Gpx {
         return points
     }
 
-    private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    /** Most control characters may not appear in XML at all, not even escaped, so they are left out. */
+    private fun escape(text: String) = buildString {
+        text.codePoints().forEach {
+            if (it == '\t'.code || it == '\n'.code || it == '\r'.code || it in 0x20..0xD7FF || it in 0xE000..0xFFFD || it >= 0x10000) {
+                appendCodePoint(it)
+            }
+        }
+    }.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 }
