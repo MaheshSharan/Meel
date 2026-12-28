@@ -45,7 +45,7 @@ object Analysis {
     private const val MOST_SPLITS = 200
 
     /** Shorter than this is GPS noise, not a route. */
-    private const val LEAST_ROUTE_M = 25.0
+    internal const val LEAST_ROUTE_M = 25.0
 
     /** A poor but usable reading, as a saved point no longer says how good it was. */
     private const val LEAP_ACCURACY_M = 20f
@@ -144,6 +144,17 @@ object Analysis {
 
     fun climb(altitudes: List<Double>, source: ClimbSource): Double =
         ClimbMeter(climbThreshold(source)).apply { altitudes.forEach(::add) }.climbM
+
+    /** The climb of a whole way, which is what its splits add up to. */
+    fun climbAlong(points: List<TrackPoint>, source: ClimbSource): Double {
+        val climb = ClimbMeter(climbThreshold(source))
+        points.firstOrNull()?.altitudeM?.let { climb.add(it.toDouble()) }
+        for ((a, b) in points.zipWithNext()) {
+            if (isLeap(a, b)) climb.restart()
+            b.altitudeM?.let { climb.add(it.toDouble()) }
+        }
+        return climb.climbM
+    }
 
     private fun timeAt(a: TrackPoint, b: TrackPoint, distanceM: Double): Long {
         val gap = b.distanceM - a.distanceM

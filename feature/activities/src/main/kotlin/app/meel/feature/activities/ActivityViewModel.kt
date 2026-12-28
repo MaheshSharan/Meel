@@ -15,6 +15,7 @@ import app.meel.core.map.Terrain
 import app.meel.core.map.distanceMarks
 import app.meel.core.model.Activity
 import app.meel.core.model.BestEffort
+import app.meel.core.model.Cut
 import app.meel.core.model.HeartSample
 import app.meel.core.model.Lap
 import app.meel.core.model.Position
@@ -80,8 +81,14 @@ class ActivityViewModel @AssistedInject constructor(
         else ActivityState(activity, profile, trace, bests.filter { it.activityId == id }, saved.any { it.id == id })
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Set while a cut puts new activities in the place of this one, which is then not missing. */
+    private val isCutting = MutableStateFlow(false)
+
+    /** The activity that took this one's place after a cut, the first of them when there are several. */
+    val replacement = MutableStateFlow<Long?>(null)
+
     /** True once the activity is gone, after deleting it or when it never existed. */
-    val isMissing = repository.activity(id).map { it == null }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val isMissing = combine(repository.activity(id), isCutting) { activity, isCutting -> activity == null && !isCutting }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val found = MutableStateFlow<List<Activity>>(emptyList())
 
@@ -117,6 +124,16 @@ class ActivityViewModel @AssistedInject constructor(
     fun toggleRoute() = viewModelScope.launch {
         val shown = state.value ?: return@launch
         if (shown.isRouteSaved) routes.delete(id) else routes.save(id, shown.activity.title, shown.trace.points)
+    }
+
+    fun cut(context: Context, cut: Cut) = viewModelScope.launch {
+        isCutting.value = true
+        val made = repository.cut(id, cut)
+        replacement.value = made.firstOrNull()
+        if (made.isEmpty()) {
+            isCutting.value = false
+            Toast.makeText(context, R.string.cut_failed, Toast.LENGTH_LONG).show()
+        }
     }
 
     fun delete() = viewModelScope.launch { repository.delete(id) }

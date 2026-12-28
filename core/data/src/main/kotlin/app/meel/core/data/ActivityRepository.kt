@@ -4,11 +4,13 @@ import app.meel.core.model.Activity
 import app.meel.core.model.ActivityType
 import app.meel.core.model.BestEffort
 import app.meel.core.model.ClimbSource
+import app.meel.core.model.Cut
 import app.meel.core.model.HeartSample
 import app.meel.core.model.Lap
 import app.meel.core.model.Position
 import app.meel.core.model.TrackPoint
 import app.meel.core.tracking.Analysis
+import app.meel.core.tracking.Cutting
 import app.meel.core.tracking.HeartRate
 import app.meel.core.tracking.RouteMatch
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +164,33 @@ class ActivityRepository @Inject internal constructor(private val dao: ActivityD
         val corrected = points.zip(altitudes) { point, altitude -> point.copy(altitudeM = altitude.toFloat()) }
         dao.saveTerrain(ActivityStreamEntity(id, withContext(Dispatchers.Default) { corrected.packPoints() }), Analysis.climb(altitudes, ClimbSource.TERRAIN))
         return corrected
+    }
+
+    /**
+     * Puts what [cut] leaves in the place of an activity and returns the new ids, the earliest first. Empty, with
+     * nothing changed, when the cut cannot be made.
+     *
+     * The raw log of a recording goes, so computing it again cannot bring back what was taken away. Each part gets an
+     * id of its own, also one that starts where the activity did, so that importing the original file again finds the
+     * time taken and leaves the parts alone.
+     */
+    suspend fun cut(id: Long, cut: Cut): List<Long> = dao.atomically {
+        val old = dao.get(id)?.activity ?: return@atomically emptyList()
+        val pieces = Cutting.apply(cut, old, points(id), laps(id), heart(id))
+        if (pieces.isEmpty()) return@atomically emptyList()
+        delete(id)
+        pieces.map { piece ->
+            var newId = piece.activity.id
+            while (newId == id || dao.get(newId) != null) newId++
+            save(piece.activity.copy(id = newId), piece.points)
+            save(newId, piece.laps)
+            if (piece.heart.isNotEmpty()) {
+                // Readings hang on a session. One that counts as computed by every engine is never computed again.
+                journal.start(LiveSessionEntity(newId, old.type, isFinished = true, engineVersion = Int.MAX_VALUE))
+                journal.appendHeart(piece.heart.map { HeartSampleEntity(newId, it) })
+            }
+            newId
+        }
     }
 
     suspend fun delete(id: Long) {

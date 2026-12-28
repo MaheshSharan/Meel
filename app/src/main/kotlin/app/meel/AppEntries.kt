@@ -50,6 +50,10 @@ internal fun appEntries(nav: TabNavigation, openReady: (isWalk: Boolean) -> Unit
         ActivityScreen(
             key.id, key.isFresh, nav::back, { nav.open(EditKey(key.id)) }, { nav.open(ShareKey(key.id)) },
             { nav.open(RouteKey(key.id)) }, { nav.open(ActivityKey(it)) },
+            {
+                nav.remove(key)
+                nav.open(ActivityKey(it))
+            },
         )
     }
     entry<RouteKey> { key -> RouteScreen(key.id, nav::back) }

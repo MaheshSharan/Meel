@@ -22,10 +22,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +40,7 @@ import app.meel.core.design.Fades
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
 import app.meel.core.design.R
+import app.meel.feature.activities.R as Strings
 import app.meel.core.design.RoundIcon
 import app.meel.core.design.pressable
 import app.meel.core.map.MeelMap
@@ -57,6 +60,7 @@ internal class ActivityActions(
     val onRate: (Int) -> Unit,
     val onKeepRoute: () -> Unit,
     val onExport: () -> Unit,
+    val onCut: () -> Unit,
 )
 
 /** Everything about one activity. Also the first thing shown after a recording, then [isFresh]. */
@@ -69,20 +73,31 @@ fun ActivityScreen(
     onShare: () -> Unit,
     onMap: () -> Unit,
     onOpen: (Long) -> Unit,
+    /** Another activity took the place of this one. */
+    onReplaced: (Long) -> Unit,
     model: ActivityViewModel = hiltViewModel<ActivityViewModel, ActivityViewModel.Factory> { it.create(id) },
 ) {
     val context = LocalContext.current
     val state by model.state.collectAsStateWithLifecycle()
     val matches by model.matches.collectAsStateWithLifecycle()
     var isDeleting by remember { mutableStateOf(false) }
+    var isCutting by rememberSaveable { mutableStateOf(false) }
+    val replacement by model.replacement.collectAsStateWithLifecycle()
+    LaunchedEffect(replacement) { replacement?.let(onReplaced) }
     val isMissing by model.isMissing.collectAsStateWithLifecycle()
     // Also how the screen closes after a delete.
     LaunchedEffect(isMissing) { if (isMissing) onBack() }
     val actions = ActivityActions(
         onBack, onEdit, onShare, onMap, onOpen, onDelete = { isDeleting = true },
         onRate = { model.rate(it) }, onKeepRoute = { model.toggleRoute() }, onExport = { model.exportGpx(context) },
+        onCut = { isCutting = true },
     )
-    ActivityPage(state, matches, isFresh, actions)
+    val shown = state
+    if (isCutting && shown != null) {
+        CutScreen(shown, { isCutting = false }) { model.cut(context.applicationContext, it) }
+        return
+    }
+    ActivityPage(shown, matches, isFresh, actions)
     if (isDeleting) {
         val rest = if (state?.isRouteSaved == true) " The route you saved from it stays in your routes." else ""
         ConfirmDialog("Delete this activity?", "Its route, time and laps will be gone for good.$rest", "Delete", { model.delete() }, { isDeleting = false })
@@ -163,6 +178,7 @@ private fun Body(state: ActivityState, matches: List<Activity>, isFresh: Boolean
                 MeelButton(if (state.isRouteSaved) "Forget route" else "Save route", actions.onKeepRoute, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_bookmark_simple)
                 MeelButton("Export GPX", actions.onExport, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_export)
             }
+            MeelButton(stringResource(Strings.string.cut_open), actions.onCut, kind = ButtonKind.SECONDARY)
         }
     }
 }

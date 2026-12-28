@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cut_open">Trim</string>
+    <string name="cut_title">Trim</string>
+    <string name="cut_hint">The blue part stays. Drag its ends, or step them.</string>
+    <string name="cut_start">start</string>
+    <string name="cut_end">end</string>
+    <string name="cut_at">At %1$s</string>
+    <string name="cut_kept">Stays</string>
+    <string name="cut_removed">Removed</string>
+    <string name="cut_amount">%1$s %2$s · %3$s</string>
+    <string name="cut_too_short">What stays has to be a way of its own.</string>
+    <string name="cut_confirm_title">Trim this activity?</string>
+    <string name="cut_confirm">Trim</string>
+    <string name="cut_gone">%1$s is removed for good, and so is the raw GPS log of a recording.</string>
+    <string name="cut_drops_steps">The step count is dropped, as it cannot be divided.</string>
+    <string name="cut_drops_heart">The heart rate is dropped, as its readings are not on this phone.</string>
+    <string name="cut_keeps_route">The route you saved from it keeps the whole way.</string>
+    <string name="cut_failed">This activity could not be changed</string>
+</resources>

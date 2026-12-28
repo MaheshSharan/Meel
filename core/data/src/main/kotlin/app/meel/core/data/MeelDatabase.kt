@@ -160,6 +160,13 @@ internal interface ActivityDao {
     @Query("SELECT * FROM activity WHERE id = :id")
     fun observe(id: Long): Flow<ActivityEntity?>
 
+    @Query("SELECT * FROM activity WHERE id = :id")
+    suspend fun get(id: Long): ActivityEntity?
+
+    /** For changes that also touch the journal, so that all of them happen or none. */
+    @Transaction
+    suspend fun atomically(work: suspend () -> List<Long>): List<Long> = work()
+
     @Query("SELECT * FROM activity_stream WHERE activityId = :id")
     suspend fun stream(id: Long): ActivityStreamEntity?
 
