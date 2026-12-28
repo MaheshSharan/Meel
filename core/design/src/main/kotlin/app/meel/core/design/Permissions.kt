@@ -1,11 +1,13 @@
 package app.meel.core.design
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.runtime.Composable
@@ -87,5 +89,17 @@ private fun BlockedDialog(onDismiss: () -> Unit) {
 
 fun Context.has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-fun Context.openAppSettings() =
-    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+/** Meel's own page in Android's settings, or the main page on a phone that lacks it. */
+fun Context.openAppSettings() {
+    val pages = listOf(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+    for (page in pages) {
+        try {
+            return startActivity(page)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Permissions", "No settings page to open: ${e.javaClass.simpleName}")
+        }
+    }
+}
