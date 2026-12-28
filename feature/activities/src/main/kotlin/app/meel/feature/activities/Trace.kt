@@ -29,9 +29,13 @@ class Trace(val points: List<TrackPoint>, val heart: List<HeartSample>, val laps
         if (known.size < 2 || lengthM <= 0) emptyList() else alongDistance(known, CHART_POINTS) { it.altitudeM!!.toDouble() }.map { it.toFloat() }
     }
 
-    /** Heart rate in equal shares of the readings, which come at a steady rate. */
-    val beats: List<Float> =
-        if (heart.isEmpty()) emptyList() else heart.chunked((heart.size / CHART_POINTS).coerceAtLeast(1)).map { part -> part.map { it.bpm }.average().toFloat() }
+    private val shares = if (heart.isEmpty()) emptyList() else heart.chunked((heart.size / CHART_POINTS).coerceAtLeast(1))
+
+    /** Heart rate in equal shares of the readings. */
+    val beats: List<Float> = shares.map { part -> part.map { it.bpm }.average().toFloat() }
+
+    /** When each of [beats] was read, in milliseconds after the first reading. Pauses leave gaps here. */
+    val beatTimes: List<Long> = shares.map { part -> part[part.size / 2].atMillis - heart.first().atMillis }
 }
 
 /** [value] read at [steps] + 1 places spread evenly over the distance, in proportion between two points. */

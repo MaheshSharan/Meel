@@ -49,9 +49,7 @@ internal fun TraceCharts(state: ActivityState) {
         }
     }
     if (trace.beats.size > 2) {
-        val start = trace.heart.first().atMillis
-        val length = trace.heart.last().atMillis - start
-        val at = { i: Int -> Format.duration(length * i / (trace.beats.size - 1)) }
+        val at = { i: Int -> Format.duration(trace.beatTimes[i]) }
         ChartCard(Series("Heart rate", trace.beats, { "${it.toInt()}" }, "bpm", colors.error, at)) {
             "${trace.heart.minOf { it.bpm }} to ${trace.heart.maxOf { it.bpm }} bpm"
         }
