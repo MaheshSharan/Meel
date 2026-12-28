@@ -1,17 +1,31 @@
 package app.meel.core.model
 
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.util.Locale
 
 class SpanTest {
     private val today = LocalDate.of(2026, 3, 31)
 
+    private val phoneLocale = Locale.getDefault()
+
+    @Before
+    fun setLocale() = Locale.setDefault(Locale.UK)
+
+    @After
+    fun restoreLocale() = Locale.setDefault(phoneLocale)
+
     @Test
-    fun `a week starts on Monday`() {
+    fun `a week starts on the day the locale starts it`() {
         val week = Span.WEEK.slots(today, 0)
         assertEquals(LocalDate.of(2026, 3, 30), week.first().from)
         assertEquals(LocalDate.of(2026, 4, 5), week.last().until)
+        assertEquals(LocalDate.of(2026, 3, 29), today.weekStart(Locale.US))
+        assertEquals(DayOfWeek.SUNDAY, weekDays(Locale.US).first())
     }
 
     @Test

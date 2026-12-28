@@ -18,7 +18,7 @@ import app.meel.core.design.contours
 import app.meel.core.design.pressable
 import app.meel.core.model.Format
 import app.meel.core.model.Units
-import java.time.DayOfWeek
+import app.meel.core.model.weekDays
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -27,7 +27,7 @@ internal fun goalLeft(meters: Double, goal: Double, units: Units): String =
     if (meters >= goal) "Goal reached" else "${Format.distance(goal - meters, units, 1)} ${Format.distanceUnit(units)} to go"
 
 internal fun weekdayLabels(locale: Locale, style: TextStyle = TextStyle.NARROW): List<String> =
-    DayOfWeek.entries.map { it.getDisplayName(style, locale) }
+    weekDays(locale).map { it.getDisplayName(style, locale) }
 
 /** Distance this week against the goal, with a small bar a day. */
 @Composable
@@ -46,7 +46,7 @@ internal fun WeekCard(home: HomeState, onWeek: () -> Unit) {
         BarGraph(
             home.weekDays, weekdayLabels(locale),
             "Distance for each day of this week", Modifier.padding(top = 12.dp),
-            marked = home.today.dayOfWeek.value - 1, height = 52.dp, hasAxis = false,
+            marked = weekDays().indexOf(home.today.dayOfWeek), height = 52.dp, hasAxis = false,
         )
     }
 }

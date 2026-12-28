@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.IconNote
 import app.meel.core.design.R
+import app.meel.core.model.weekDays
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -38,7 +39,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun StreakCalendar(state: StreakState, month: YearMonth, picked: LocalDate, onPick: (LocalDate) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    val blanks = month.atDay(1).dayOfWeek.value - 1
+    val blanks = weekDays(locale).indexOf(month.atDay(1).dayOfWeek)
     val cells = List(blanks) { null } + List(month.lengthOfMonth()) { month.atDay(it + 1) }
     Column(Modifier.padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth()) {

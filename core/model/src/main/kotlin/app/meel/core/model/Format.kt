@@ -7,6 +7,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -14,8 +15,14 @@ import kotlin.math.roundToLong
 private const val FEET_PER_M = 3.28084
 private const val SLOWEST_PACE_MILLIS = 60 * 60_000L
 
-/** Monday of this week. */
-fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+/** The seven days of a week, from the day it starts on where the phone is set to. */
+fun weekDays(locale: Locale = Locale.getDefault()): List<DayOfWeek> {
+    val first = WeekFields.of(locale).firstDayOfWeek
+    return List(7) { first.plus(it.toLong()) }
+}
+
+/** The first day of this week. */
+fun LocalDate.weekStart(locale: Locale = Locale.getDefault()): LocalDate = with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
 
 /** Every number the app shows is formatted here. */
 object Format {

@@ -32,7 +32,7 @@ data class HomeState(
     val today: LocalDate,
     val steps: Long,
     val hours: List<Long>,
-    /** Metres recorded on each day of this week, Monday first. */
+    /** Metres recorded on each day of this week, in the order of the week. */
     val weekDays: List<Double>,
     val activeDays: Set<LocalDate>,
     val streak: Int,
