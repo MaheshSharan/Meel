@@ -52,6 +52,8 @@ jobs:
   # The only job with the key and with write access. It runs no code from the repository or its dependencies.
   sign-and-publish:
     needs: build
+    # Holds the signing secrets and waits for approval. Unlike this file, its rules are not part of the tagged commit.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

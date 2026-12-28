@@ -61,6 +61,20 @@ For maintainers. Versions are `x.y.z`: patch for fixes, minor for features, majo
 2. Commit to `main`. CI fails when the version has no notes.
 3. `git tag -a vx.y.z -m "Meel x.y.z"`, then `git push origin vx.y.z`.
 
-The tag builds a signed APK and AAB and publishes them with the changelog notes, the R8 mapping and checksums. It needs two secrets, set once with `scripts/set-release-secrets.ps1`. The build job has neither; a second job signs, and only that one can write to the repository.
+The tag builds a signed APK and AAB and publishes them with the changelog notes, the R8 mapping and checksums. The build job has no secret; a second job signs, only that one can write to the repository, and it waits for approval in the `release` environment.
+
+### Setting up releases
+
+Once, by the repository owner, in this order. A tagged commit carries its own workflow, so these settings, not the workflow, are what protect the key.
+
+1. **Settings, Environments, New environment** `release`.
+2. In it, turn on **Required reviewers** and add the maintainers. Leave **Prevent self-review** off if there is only one, or nobody can approve.
+3. Turn off **Allow administrators to bypass configured protection rules**.
+4. Under **Deployment branches and tags**, choose **Selected branches and tags** and add a tag rule `v*`.
+5. Run `scripts/set-release-secrets.ps1`. It stores `KEYSTORE_BASE64` and `KEYSTORE_PROPERTIES` in the environment.
+6. **Settings, Secrets and variables, Actions**: delete both from **Repository secrets** if they are there. While they are, any workflow can read them without approval.
+7. **Settings, Rules, Rulesets, New tag ruleset**: target `v*`, enforcement **Active**, with **Restrict creations**, **Restrict updates** and **Restrict deletions**; put only the maintainers on the bypass list.
+
+Before approving a release, check that the tag points at the commit you meant and that it has not changed `.github/workflows`.
 
 A local build is `./gradlew assembleRelease bundleRelease`, signed when `keystore.properties` exists (`file`, `alias`, `password`).
