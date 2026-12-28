@@ -6,7 +6,6 @@ import android.content.Intent
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +20,7 @@ import app.meel.core.design.Field
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
 import app.meel.core.design.R
+import app.meel.core.design.rememberSecretState
 import org.maplibre.android.offline.OfflineManager
 
 private const val SIGN_UP = "https://location.arcgis.com/sign-up/"
@@ -56,7 +56,7 @@ internal fun SharpSatellite(choice: MapChoice) {
 @Composable
 private fun KeyEntry(save: (String?) -> Unit) {
     val context = LocalContext.current
-    val field = rememberTextFieldState()
+    val field = rememberSecretState()
     val key = field.text.toString().trim()
     Note("Create a free ArcGIS Location Platform account, then an API key with the basemap privileges. Keys expire after at most a year.")
     MeelButton("Get a free key", {

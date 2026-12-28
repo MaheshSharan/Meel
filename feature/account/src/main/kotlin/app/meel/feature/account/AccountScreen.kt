@@ -1,5 +1,6 @@
 package app.meel.feature.account
 
+import app.meel.core.design.rememberSecretState
 import app.meel.core.model.Format
 import app.meel.core.model.Goals
 import androidx.compose.foundation.text.input.clearText
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -159,7 +159,7 @@ private fun MapPage(model: AccountViewModel, onBack: () -> Unit) {
     val me = model.profile.collectAsStateWithLifecycle().value ?: return
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val key = rememberTextFieldState(me.googleMapsKey.orEmpty())
+    val key = rememberSecretState(me.googleMapsKey.orEmpty())
     var isGoogle by rememberSaveable { mutableStateOf(me.mapSource == MapSource.GOOGLE) }
     Page("Map", onBack = onBack) {
         Choice(listOf(false to "Open maps", true to "Google Maps"), isGoogle, {

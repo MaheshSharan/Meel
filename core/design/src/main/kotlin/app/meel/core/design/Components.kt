@@ -224,11 +224,11 @@ fun Note(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAli
 )
 
 /**
- * Holds what is typed into a password or recovery code field. It survives turning the screen but, unlike
+ * Holds what is typed into a password, recovery code or key field. It survives turning the screen but, unlike
  * `rememberTextFieldState`, is never written to saved instance state.
  */
 @Composable
-fun rememberSecretState(): TextFieldState = retain { TextFieldState() }
+fun rememberSecretState(initial: String = ""): TextFieldState = retain { TextFieldState(initial) }
 
 @Composable
 fun Field(
