@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,12 +32,12 @@ internal fun ProgressPage(state: ProgressState, onOpen: (Long) -> Unit, onHeatma
     var measure by rememberSaveable { mutableStateOf(Measure.DISTANCE) }
     var opened by rememberSaveable { mutableStateOf<Long?>(null) }
     val back = span.back(state.today, opened)
-    Page("Progress") {
+    Page(stringResource(R.string.progress_title)) {
         if (state.activities.isEmpty()) {
-            EmptyState(PandaPose.STAND, "Nothing to compare yet", "Your weeks, training load and personal bests build up from your runs and walks.")
+            EmptyState(PandaPose.STAND, stringResource(R.string.progress_empty_title), stringResource(R.string.progress_empty_text))
             return@Page
         }
-        Choice(listOf(Span.WEEK to "Week", Span.MONTH to "Month", Span.YEAR to "Year"), span, { span = it; opened = null })
+        Choice(listOf(Span.WEEK to stringResource(R.string.progress_week), Span.MONTH to stringResource(R.string.progress_month), Span.YEAR to stringResource(R.string.progress_year)), span, { span = it; opened = null })
         val slots = span.slots(state.today, back)
         PeriodMover(
             span.title(state.today, back),
@@ -45,7 +46,7 @@ internal fun ProgressPage(state: ProgressState, onOpen: (Long) -> Unit, onHeatma
             Modifier.padding(vertical = 12.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Choice(Measure.entries.map { it to it.label }, measure, { measure = it })
+            Choice(Measure.entries.map { it to stringResource(it.label) }, measure, { measure = it })
             TrendCard(state, span, back, measure)
             val inside = state.within(slots.first().from, slots.last().until)
             PeriodCard(state, inside)

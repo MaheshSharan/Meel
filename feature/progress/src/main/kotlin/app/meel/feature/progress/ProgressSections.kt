@@ -1,5 +1,6 @@
 package app.meel.feature.progress
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +17,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ import app.meel.core.design.pressable
 import app.meel.core.model.Activity
 import app.meel.core.model.Format
 import app.meel.core.model.Span
+import app.meel.feature.progress.R as ProgressR
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -43,9 +47,11 @@ private fun CardTitle(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 
 /** Minutes while the tallest bar is under two hours, hours from there, never both. */
-private fun timeAxis(longest: Double): (Double) -> String {
+private fun timeAxis(longest: Double, resources: Resources): (Double) -> String {
     val inHours = longest > 120
-    return { if (it <= 0) "0" else if (inHours) "${axisNumber(it / 60)} h" else "${axisNumber(it)} min" }
+    return {
+        if (it <= 0) "0" else if (inHours) resources.getString(ProgressR.string.progress_axis_hours, axisNumber(it / 60)) else resources.getString(ProgressR.string.progress_axis_minutes, axisNumber(it))
+    }
 }
 
 /** The total of the period, how it compares, and a bar for each day or month. */
@@ -57,54 +63,59 @@ internal fun TrendCard(state: ProgressState, span: Span, back: Int, measure: Mea
     val bars = slots.map { state.within(it.from, it.until) }
     val before = span.comparedWith(state.today, back).let { state.within(it.start, it.endInclusive) }
     val now = bars.flatten()
-    Text(measure.text(now, me), style = MaterialTheme.typography.displaySmall)
-    val word = span.name.lowercase()
-    Note("${measure.change(now, before, me)} than ${if (back == 0) "by this day last $word" else "the $word before"}")
+    val resources = LocalResources.current
+    Text(measure.text(now, me, resources), style = MaterialTheme.typography.displaySmall)
+    val compared = when (span) {
+        Span.WEEK -> if (back == 0) ProgressR.string.progress_than_last_week else ProgressR.string.progress_than_week_before
+        Span.MONTH -> if (back == 0) ProgressR.string.progress_than_last_month else ProgressR.string.progress_than_month_before
+        Span.YEAR -> if (back == 0) ProgressR.string.progress_than_last_year else ProgressR.string.progress_than_year_before
+    }
+    Note(stringResource(compared, measure.change(now, before, me, resources)))
     BarGraph(
-        bars.map { measure.value(it, me) }, slots.map { it.label }, "${measure.label}, ${span.title(state.today, back)}",
+        bars.map { measure.value(it, me) }, slots.map { it.label }, stringResource(ProgressR.string.progress_chart_name, stringResource(measure.label), span.title(state.today, back)),
         Modifier.padding(top = 10.dp), selected = picked, onSelect = { picked = it },
         tip = {
             val pattern = if (span == Span.YEAR) "MMMM" else "EEE d MMM"
-            Tip(measure.text(bars[it], me), slots[it].from.format(DateTimeFormatter.ofPattern(pattern)))
+            Tip(measure.text(bars[it], me, resources), slots[it].from.format(DateTimeFormatter.ofPattern(pattern)))
         },
         height = 160.dp,
         // One unit for the whole axis: the chart's top value decides it.
-        axis = if (measure == Measure.TIME) timeAxis(bars.maxOf { measure.value(it, me) }) else ::axisNumber,
+        axis = if (measure == Measure.TIME) timeAxis(bars.maxOf { measure.value(it, me) }, resources) else ::axisNumber,
     )
 }
 
 @Composable
 internal fun PeriodCard(state: ProgressState, inside: List<Activity>) = MeelCard {
     val units = state.profile.units
-    CardTitle("In this period")
+    CardTitle(stringResource(ProgressR.string.progress_in_period))
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
-        Metric("${inside.size}", "Activities", Modifier.weight(1f))
-        Metric(Format.hoursMinutes(inside.sumOf { it.movingMillis }), "Moving time", Modifier.weight(1.4f))
-        Metric(Format.climb(inside.sumOf { it.climbM ?: 0.0 }, units), "Climb", Modifier.weight(1f), Format.climbUnit(units))
+        Metric("${inside.size}", stringResource(ProgressR.string.progress_activities), Modifier.weight(1f))
+        Metric(Format.hoursMinutes(inside.sumOf { it.movingMillis }), stringResource(ProgressR.string.progress_moving_time), Modifier.weight(1.4f))
+        Metric(Format.climb(inside.sumOf { it.climbM ?: 0.0 }, units), stringResource(ProgressR.string.progress_climb), Modifier.weight(1f), Format.climbUnit(units))
     }
 }
 
 @Composable
 internal fun LoadCard(state: ProgressState, inside: List<Activity>, from: LocalDate, until: LocalDate) = MeelCard {
     val loads = inside.mapNotNull { it.load }
-    CardTitle("Training load")
+    CardTitle(stringResource(ProgressR.string.progress_load))
     if (loads.isEmpty()) {
-        Note("Rate how an activity felt and its load shows here.")
+        Note(stringResource(ProgressR.string.progress_load_empty))
         return@MeelCard
     }
     val weeks = ((ChronoUnit.DAYS.between(from, minOf(until, state.today)) + 1) / 7.0).coerceAtLeast(1.0)
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
-        Metric(Format.count(loads.sum().toLong()), "Total", Modifier.weight(1f))
-        Metric(Format.count((loads.sum() / weeks).toLong()), "A week", Modifier.weight(1f))
+        Metric(Format.count(loads.sum().toLong()), stringResource(ProgressR.string.progress_total), Modifier.weight(1f))
+        Metric(Format.count((loads.sum() / weeks).toLong()), stringResource(ProgressR.string.progress_a_week), Modifier.weight(1f))
     }
-    Note("Load is how hard it felt times minutes. A steady rise is safer than a jump.", Modifier.padding(top = 10.dp))
+    Note(stringResource(ProgressR.string.progress_load_explained), Modifier.padding(top = 10.dp))
 }
 
 @Composable
 internal fun Bests(state: ProgressState, onOpen: (Long) -> Unit) {
-    CardTitle("Personal bests", Modifier.padding(top = 10.dp))
+    CardTitle(stringResource(ProgressR.string.progress_bests), Modifier.padding(top = 10.dp))
     if (state.bests.isEmpty()) {
-        Note("Your fastest 1 km, 5 km and more show up here after a run.")
+        Note(stringResource(ProgressR.string.progress_bests_empty))
         return
     }
     state.bests.chunked(2).forEach { pair ->
@@ -128,6 +139,6 @@ internal fun Bests(state: ProgressState, onOpen: (Long) -> Unit) {
 @Composable
 internal fun HeatmapCard(onHeatmap: () -> Unit) {
     Column(Modifier.fillMaxWidth().card().contours().padding(horizontal = 18.dp, vertical = 8.dp)) {
-        ListRow("Heatmap", subtitle = "Everywhere you have been", icon = R.drawable.ic_map_trifold, onClick = onHeatmap)
+        ListRow(stringResource(ProgressR.string.progress_heatmap), subtitle = stringResource(ProgressR.string.progress_heatmap_text), icon = R.drawable.ic_map_trifold, onClick = onHeatmap)
     }
 }

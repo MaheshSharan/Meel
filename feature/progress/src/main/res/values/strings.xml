@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="progress_title">Progress</string>
+    <string name="progress_empty_title">Nothing to compare yet</string>
+    <string name="progress_empty_text">Your weeks, training load and personal bests build up from your runs and walks.</string>
+    <string name="progress_week">Week</string>
+    <string name="progress_month">Month</string>
+    <string name="progress_year">Year</string>
+    <string name="progress_distance">Distance</string>
+    <string name="progress_time">Time</string>
+    <string name="progress_activities">Activities</string>
+    <string name="progress_value_unit">%1$s %2$s</string>
+    <string name="progress_amount_more">%1$s more</string>
+    <string name="progress_amount_less">%1$s less</string>
+    <string name="progress_axis_hours">%1$s h</string>
+    <string name="progress_axis_minutes">%1$s min</string>
+    <string name="progress_than_last_week">%1$s than by this day last week</string>
+    <string name="progress_than_last_month">%1$s than by this day last month</string>
+    <string name="progress_than_last_year">%1$s than by this day last year</string>
+    <string name="progress_than_week_before">%1$s than the week before</string>
+    <string name="progress_than_month_before">%1$s than the month before</string>
+    <string name="progress_than_year_before">%1$s than the year before</string>
+    <string name="progress_chart_name">%1$s, %2$s</string>
+    <string name="progress_in_period">In this period</string>
+    <string name="progress_moving_time">Moving time</string>
+    <string name="progress_climb">Climb</string>
+    <string name="progress_load">Training load</string>
+    <string name="progress_load_empty">Rate how an activity felt and its load shows here.</string>
+    <string name="progress_total">Total</string>
+    <string name="progress_a_week">A week</string>
+    <string name="progress_load_explained">Load is how hard it felt times minutes. A steady rise is safer than a jump.</string>
+    <string name="progress_bests">Personal bests</string>
+    <string name="progress_bests_empty">Your fastest 1 km, 5 km and more show up here after a run.</string>
+    <string name="progress_heatmap">Heatmap</string>
+    <string name="progress_heatmap_text">Everywhere you have been</string>
+    <plurals name="progress_activity_count">
+        <item quantity="one">%1$d activity</item>
+        <item quantity="other">%1$d activities</item>
+    </plurals>
+</resources>
