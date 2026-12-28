@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check that the app version has release notes
@@ -25,7 +25,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: ./gradlew test lintDebug assembleDebug
+      # The release build shrinks with R8, which can break what the debug build does not. Unsigned here, without the key.
+      - run: ./gradlew test lintDebug assembleDebug assembleRelease
 
   secrets:
     runs-on: ubuntu-latest

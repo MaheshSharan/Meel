@@ -11,6 +11,8 @@ Needs JDK 21 and Android SDK 37.2.
 ./gradlew installDebug
 ```
 
+CI also runs `./gradlew assembleRelease`, so a change that breaks only the R8-shrunk build shows up before a tag.
+
 Google sign-in stays hidden until `meel.googleClientId` holds an OAuth web client id.
 
 ## Layout
