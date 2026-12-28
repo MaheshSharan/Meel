@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.data.BackupResult
 import app.meel.core.data.BackupStep
@@ -32,10 +33,12 @@ import app.meel.core.design.rememberSecretState
 import java.time.LocalDate
 
 @Composable
-internal fun BackupPage(model: AccountViewModel, onBack: () -> Unit, onRestore: () -> Unit) {
+internal fun BackupPage(model: AccountViewModel, onBack: () -> Unit, exporter: ExportViewModel = hiltViewModel(), onRestore: () -> Unit) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val work by model.backupWork.collectAsStateWithLifecycle()
+    val export by exporter.state.collectAsStateWithLifecycle()
+    val exportTarget = rememberLauncherForActivityResult(CreateDocument("application/zip")) { if (it != null) exporter.export(it) }
     // Kept with the page, so a result from while it was closed shows once when it is opened.
     var result by rememberSaveable { mutableStateOf<BackupResult?>(null) }
     LaunchedEffect(work) {
@@ -65,6 +68,15 @@ internal fun BackupPage(model: AccountViewModel, onBack: () -> Unit, onRestore: 
             )
         }
         MeelButton("Restore from a file", onRestore, Modifier.padding(top = 14.dp), ButtonKind.SECONDARY, R.drawable.ic_upload_simple, isEnabled = !isBusy && !work.isRunning)
+        MeelCard(Modifier.padding(top = 16.dp)) {
+            CardTitle("Export as GPX", Modifier.padding(bottom = 12.dp))
+            Note("A zip with one file for each activity that has a route, for other apps. It is not encrypted, and privacy zones are cut out. It is no backup.")
+            export.message?.let { Text(it, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall) }
+            MeelButton(
+                "Export all activities", { exportTarget.launch("meel-gpx-${LocalDate.now()}.zip") }, Modifier.padding(top = 12.dp), ButtonKind.SECONDARY,
+                R.drawable.ic_export, isBusy = export.isRunning,
+            )
+        }
     }
 }
 
