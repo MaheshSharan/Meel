@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meel.core.design.GoogleButton
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.Field
 import app.meel.core.design.MeelButton
@@ -55,7 +56,7 @@ private fun Login(model: AccountViewModel, onUnlocked: () -> Unit, onForgot: () 
         if (check == LockCheck.FINGERPRINT) MeelButton("Use fingerprint", { model.unlock(activity, onUnlocked) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_fingerprint)
         if (check == LockCheck.SCREEN_LOCK) MeelButton("Unlock", { model.unlock(activity, onUnlocked) }, icon = R.drawable.ic_lock)
         if (hasGoogle && me.email != null) {
-            MeelButton("Continue with Google", { model.google(activity, onUnlocked) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_google_logo, isEnabled = !isBusy)
+            GoogleButton({ model.google(activity, onUnlocked) }, isEnabled = !isBusy)
         }
     }) {
         Panda(PandaPose.WAVE, Modifier.width(170.dp).align(Alignment.CenterHorizontally).padding(bottom = 20.dp))

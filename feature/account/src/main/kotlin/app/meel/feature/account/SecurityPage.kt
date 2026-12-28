@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.Field
@@ -34,7 +35,7 @@ internal fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (
             }
             if (me.passwordHash != null) ListRow("New recovery codes", subtitle = "The old ones stop working", icon = R.drawable.ic_key, onClick = { onOpen(AccountPage.CODES) })
             if (hasGoogle && me.email == null && me.passwordHash != null) {
-                ListRow("Link Google", subtitle = "A second way in if you forget your password", icon = R.drawable.ic_google_logo, onClick = { onOpen(AccountPage.LINK_GOOGLE) })
+                ListRow("Link Google", subtitle = "A second way in if you forget your password", icon = R.drawable.ic_google_logo, iconColor = Color.Unspecified, onClick = { onOpen(AccountPage.LINK_GOOGLE) })
             }
         }
         PasswordCard(model, me.passwordHash != null, onBack)

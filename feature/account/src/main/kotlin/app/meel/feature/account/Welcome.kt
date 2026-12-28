@@ -48,6 +48,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.data.BackupResult
 import app.meel.core.data.OpenedBackup
+import app.meel.core.design.GoogleButton
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.Field
@@ -134,7 +135,7 @@ private fun SignUp(model: AccountViewModel, onBack: () -> Unit) {
             if (isNameGood && isPasswordGood) model.signUp(name.text.toString(), password.text.toString())
         }, isBusy = isBusy)
         if (hasGoogle && activity != null) {
-            MeelButton("Continue with Google", { model.google(activity) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_google_logo, isEnabled = !isBusy)
+            GoogleButton({ model.google(activity) }, isEnabled = !isBusy)
         }
     }) {
         Field(name, "Your name", error = "Enter your name".takeIf { isTried && !isNameGood }, keyboard = KeyboardOptions(KeyboardCapitalization.Words), autofill = ContentType.PersonFullName)

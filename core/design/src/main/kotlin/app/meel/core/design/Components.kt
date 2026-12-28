@@ -356,6 +356,8 @@ fun ListRow(
     @DrawableRes icon: Int? = null,
     onClick: (() -> Unit)? = null,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    /** [Color.Unspecified] keeps the icon's own colours. */
+    iconColor: Color = color,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -364,7 +366,7 @@ fun ListRow(
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), color)
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), iconColor)
         Column(Modifier.weight(1f)) {
             Text(title, color = color, style = MaterialTheme.typography.titleMedium)
             if (subtitle != null) Note(subtitle)
