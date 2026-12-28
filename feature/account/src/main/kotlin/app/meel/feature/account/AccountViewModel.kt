@@ -85,8 +85,16 @@ class AccountViewModel @Inject constructor(
 
     fun logIn(password: String, onDone: () -> Unit) = work { show(account.logIn(password), "Wrong password", onDone) }
 
+    /** Passes the app lock without typing. It never stands in for logging in. */
     fun unlock(activity: Activity, onDone: () -> Unit) = viewModelScope.launch {
-        if (confirmFingerprint(activity, "Unlock Meel")) {
+        val me = account.current()?.takeIf { it.hasAppLock && it.isSignedIn } ?: return@launch
+        val isPassed = when (activity.lockCheck(me.passwordHash != null)) {
+            LockCheck.PASSWORD -> false
+            LockCheck.FINGERPRINT -> confirmFingerprint(activity, "Unlock Meel")
+            LockCheck.SCREEN_LOCK -> confirmScreenLock(activity, "Unlock Meel")
+            LockCheck.NONE -> true
+        }
+        if (isPassed) {
             account.unlock()
             onDone()
         }

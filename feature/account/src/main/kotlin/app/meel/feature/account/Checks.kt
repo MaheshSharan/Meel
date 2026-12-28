@@ -1,6 +1,7 @@
 package app.meel.feature.account
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
@@ -36,23 +37,38 @@ internal fun Context.hasFingerprint(): Boolean {
     return result == BiometricManager.BIOMETRIC_SUCCESS
 }
 
-internal suspend fun confirmFingerprint(activity: Activity, title: String, dismiss: String = "Use password"): Boolean = suspendCancellableCoroutine { answer ->
-    val cancel = CancellationSignal()
-    answer.invokeOnCancellation { cancel.cancel() }
-    BiometricPrompt.Builder(activity)
-        .setTitle(title)
-        .setNegativeButton(dismiss, activity.mainExecutor) { _, _ -> if (answer.isActive) answer.resume(false) }
-        .build()
-        .authenticate(
-            cancel, activity.mainExecutor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    if (answer.isActive) answer.resume(true)
-                }
+internal fun Context.hasScreenLock() = getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
-                override fun onAuthenticationError(code: Int, text: CharSequence) {
-                    if (answer.isActive) answer.resume(false)
-                }
-            },
-        )
+internal fun Context.lockCheck(hasPassword: Boolean) = lockCheck(hasPassword, hasFingerprint(), hasScreenLock())
+
+internal suspend fun confirmFingerprint(activity: Activity, title: String, dismiss: String = "Use password"): Boolean =
+    confirm(activity, title) { answer -> setNegativeButton(dismiss, activity.mainExecutor) { _, _ -> answer(false) } }
+
+/** Fingerprint, PIN or pattern, whichever opens the phone. Android allows no button of our own beside it. */
+@Suppress("DEPRECATION") // the only way that exists on Android 10
+internal suspend fun confirmScreenLock(activity: Activity, title: String): Boolean = confirm(activity, title) {
+    if (Build.VERSION.SDK_INT >= 30) {
+        setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+    } else {
+        setDeviceCredentialAllowed(true)
+    }
 }
+
+private suspend fun confirm(activity: Activity, title: String, choose: BiometricPrompt.Builder.((Boolean) -> Unit) -> Unit): Boolean =
+    suspendCancellableCoroutine { answer ->
+        val cancel = CancellationSignal()
+        answer.invokeOnCancellation { cancel.cancel() }
+        val finish = { passed: Boolean -> if (answer.isActive) answer.resume(passed) }
+        BiometricPrompt.Builder(activity)
+            .setTitle(title)
+            .apply { choose(finish) }
+            .build()
+            .authenticate(
+                cancel, activity.mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = finish(true)
+
+                    override fun onAuthenticationError(code: Int, text: CharSequence) = finish(false)
+                },
+            )
+    }

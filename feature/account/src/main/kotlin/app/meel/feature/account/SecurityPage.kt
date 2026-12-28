@@ -24,10 +24,12 @@ internal fun SecurityPage(model: AccountViewModel, onBack: () -> Unit, onOpen: (
     Page("Password and app lock", onBack = onBack) {
         MeelCard {
             CardTitle(if (me.hasAppLock) "App lock is on" else "App lock is off")
-            if (me.passwordHash != null || activity.hasFingerprint()) {
-                SwitchRow("App lock", "Ask for fingerprint or password when Meel opens", me.hasAppLock) { on -> model.update { it.copy(hasAppLock = on) } }
+            // A lock that is on can always be switched off, whatever became of the ways to pass it.
+            if (me.hasAppLock || me.passwordHash != null || activity.hasScreenLock()) {
+                val asks = if (me.passwordHash != null) "Ask for fingerprint or password when Meel opens" else "Ask for the phone's screen lock when Meel opens"
+                SwitchRow("App lock", asks, me.hasAppLock) { on -> model.update { it.copy(hasAppLock = on) } }
             } else {
-                Note("Set a password below to lock the app.")
+                Note("To lock the app, set a password below or a screen lock on this phone.")
             }
             if (me.passwordHash != null) ListRow("New recovery codes", subtitle = "The old ones stop working", icon = R.drawable.ic_key, onClick = { onOpen(AccountPage.CODES) })
             if (hasGoogle && me.email == null && me.passwordHash != null) {

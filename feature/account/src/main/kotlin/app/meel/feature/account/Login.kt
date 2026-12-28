@@ -47,12 +47,13 @@ private fun Login(model: AccountViewModel, onUnlocked: () -> Unit, onForgot: () 
     val message by model.message.collectAsStateWithLifecycle()
     val password = rememberSecretState()
     val me = profile ?: return
-    // Fingerprint only stands in for the app lock. After logging out the password or Google is needed.
-    val canUseFinger = me.hasAppLock && me.isSignedIn && activity.hasFingerprint()
-    LaunchedEffect(canUseFinger) { if (canUseFinger) model.unlock(activity, onUnlocked) }
+    // The phone's checks only stand in for the app lock. After logging out the password or Google is needed.
+    val check = activity.lockCheck(me.passwordHash != null).takeIf { me.hasAppLock && me.isSignedIn && it != LockCheck.PASSWORD }
+    LaunchedEffect(check) { if (check != null) model.unlock(activity, onUnlocked) }
     Page("Welcome back, ${me.name}", bottom = {
         if (me.passwordHash != null) MeelButton("Log in", { model.logIn(password.text.toString(), onUnlocked) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
-        if (canUseFinger) MeelButton("Use fingerprint", { model.unlock(activity, onUnlocked) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_fingerprint)
+        if (check == LockCheck.FINGERPRINT) MeelButton("Use fingerprint", { model.unlock(activity, onUnlocked) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_fingerprint)
+        if (check == LockCheck.SCREEN_LOCK) MeelButton("Unlock", { model.unlock(activity, onUnlocked) }, icon = R.drawable.ic_lock)
         if (hasGoogle && me.email != null) {
             MeelButton("Continue with Google", { model.google(activity, onUnlocked) }, kind = ButtonKind.SECONDARY, icon = R.drawable.ic_google_logo, isEnabled = !isBusy)
         }
