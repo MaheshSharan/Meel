@@ -6,6 +6,7 @@ import app.meel.core.model.Fix
 import app.meel.core.model.RunEvent
 import app.meel.core.model.TrackPoint
 import kotlin.math.exp
+import kotlin.math.max
 
 private const val AUTO_PAUSE_MILLIS = 4_000
 private const val STILL_MPS = 0.4
@@ -19,6 +20,12 @@ internal const val STEPLESS_MILLIS = 12_000L
 
 /** Above this GPS speed movement counts without steps, for a phone in a pushed stroller. */
 private const val STEPLESS_MPS = 1.8f
+
+// Below that speed movement counts without steps once it has held for this long, on readings too good to be drift.
+private const val ROLLING_MILLIS = 10_000L
+private const val ROLLING_MPS = 0.6f
+private const val ROLLING_ACCURACY_M = 10f
+private const val ROLLING_LEAST_M = 6.0
 
 /** A restart after a kill takes seconds. A longer silence was not recorded, so it is not activity time. */
 private const val MAX_GAP_MILLIS = 60_000L
@@ -76,6 +83,9 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
     // Step counter readings of the last seconds, oldest first.
     private val counters = ArrayDeque<Pair<Long, Long>>()
 
+    // The last seconds of positions that all report movement, oldest first.
+    private val rolling = ArrayDeque<Fix>()
+
     // Time and distance since the person slowed down. Dropped if it turns out to be a stop.
     private var slowMillis = 0L
     private var slowDistanceM = 0.0
@@ -91,6 +101,7 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         filter = TrackFilter()
         speedMps = 0.0
         counters.clear()
+        rolling.clear()
         event.stepCounter?.let { counters.addLast(event.atMillis to it) }
         slowMillis = 0
         slowDistanceM = 0.0
@@ -155,12 +166,33 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         points.replaceAll { point -> point.copy(altitudeM = point.altitudeM?.plus(byM.toFloat())) }
     }
 
-    /** GPS drifts by many metres indoors. No steps means that drift is not a route. */
+    /** GPS drifts by many metres indoors. No steps means that drift is not a route, unless the phone is clearly rolling. */
     private fun isStandingStill(raw: Fix): Boolean {
+        val isRolling = isRolling(raw)
         val counter = raw.stepCounter ?: return false
         counters.addLast(raw.atMillis to counter)
         while (counters.size > 1 && counters[1].first <= raw.atMillis - STEPLESS_MILLIS) counters.removeFirst()
-        return counters.first().second == counter && (raw.speedMps ?: 0f) < STEPLESS_MPS
+        return counters.first().second == counter && (raw.speedMps ?: 0f) < STEPLESS_MPS && !isRolling
+    }
+
+    /**
+     * A stroller or a wheelchair moves the phone without a step. Unlike drift, that keeps reporting a speed on precise
+     * readings, and the positions get as far as the speed says.
+     */
+    private fun isRolling(raw: Fix): Boolean {
+        val last = rolling.lastOrNull()
+        if (last != null && raw.atMillis - last.atMillis >= SIGNAL_GAP_MILLIS) rolling.clear()
+        if ((raw.speedMps ?: 0f) < ROLLING_MPS || raw.accuracyM > ROLLING_ACCURACY_M) {
+            rolling.clear()
+            return false
+        }
+        rolling.addLast(raw)
+        while (rolling.size > 1 && rolling[1].atMillis <= raw.atMillis - ROLLING_MILLIS) rolling.removeFirst()
+        val first = rolling.first()
+        val millis = raw.atMillis - first.atMillis
+        if (millis < ROLLING_MILLIS) return false
+        val reachM = rolling.sumOf { it.speedMps!!.toDouble() } / rolling.size * millis / 1_000.0
+        return Geo.distance(first.latitude, first.longitude, raw.latitude, raw.longitude) >= max(ROLLING_LEAST_M, reachM / 2)
     }
 
     fun snapshot(nowMillis: Long): RunSnapshot {

@@ -51,7 +51,7 @@ object Analysis {
     private const val LEAP_ACCURACY_M = 20f
 
     /** Goes up when the maths improves, so older recordings are computed again. */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** Recomputes a run from its raw log with full smoothing. The last event must be the finish. */
     fun finish(type: ActivityType, hasAutoPause: Boolean, events: List<RunEvent>, rawFixes: List<Fix>): FinishedRun {

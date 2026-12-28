@@ -59,6 +59,23 @@ class RunEngineTest {
         assertTrue(RunEngine.replay(ActivityType.WALK, false, events, drift).snapshot(600_000).distanceM < 1)
     }
 
+    /** A walk at 1.2 m/s with the step counter not moving, as with the phone in a pushed stroller. */
+    @Test
+    fun `pushing a stroller keeps its distance`() {
+        val walk = List(500) { s ->
+            Fix(
+                s * 1_000L, s * 1_000_000_000L, 12.9 + (s * 1.2 + noise.nextGaussian() * 2) / Geo.METERS_PER_DEGREE, 77.6,
+                4f, null, null, null, 1.2f, 0.4f, 0f, stepCounter = 500,
+            )
+        }
+        val events = listOf(RunEvent(0, true, 500), RunEvent(500_000, false, 500))
+        // The first seconds pass before the movement has held long enough to be believed.
+        for (run in listOf(RunEngine.replay(ActivityType.WALK, true, events, walk).snapshot(500_000), Analysis.finish(ActivityType.WALK, true, events, walk).snapshot)) {
+            assertEquals(585.0, run.distanceM, 25.0)
+            assertEquals(490_000.0, run.movingMillis.toDouble(), 10_000.0)
+        }
+    }
+
     @Test
     fun `walking with steps in bursts keeps its distance`() {
         val walk = fixes(500).map { it.copy(stepCounter = it.atMillis / 5_000 * 8) }
