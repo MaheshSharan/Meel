@@ -1,7 +1,9 @@
 package app.meel
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -9,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
+import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -94,6 +97,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openRequested(intent: Intent) {
+        val files = intent.handedOverFiles()
+        if (files.isNotEmpty()) root.incoming.value = files
         when (intent.getStringExtra(RecordingService.EXTRA_OPEN)) {
             OPEN_RUN -> root.open(ReadyKey(isWalk = false))
             OPEN_WALK -> root.open(ReadyKey(isWalk = true))
@@ -101,6 +106,14 @@ class MainActivity : ComponentActivity() {
             RecordingService.OPEN_LIVE -> root.open(LiveKey)
         }
     }
+
+    /** Files another app asks to open or shares. Only content addresses, so none can point at Meel's own files. */
+    private fun Intent.handedOverFiles(): List<Uri> = when (action) {
+        Intent.ACTION_VIEW -> listOfNotNull(data)
+        Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java))
+        Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else -> emptyList()
+    }.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
 
     private fun addShortcuts() {
         val shortcuts = listOf(

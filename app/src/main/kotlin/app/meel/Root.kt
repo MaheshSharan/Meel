@@ -1,6 +1,7 @@
 package app.meel
 
 import android.content.Context
+import android.net.Uri
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -44,6 +45,7 @@ import app.meel.core.model.MapLook
 import app.meel.core.model.Profile
 import app.meel.core.model.ThemeMode
 import app.meel.core.sensors.RecordingService
+import app.meel.feature.activities.IncomingFiles
 import app.meel.feature.account.AccountPage
 import app.meel.feature.account.CodesScreen
 import app.meel.feature.account.LoginFlow
@@ -103,6 +105,9 @@ class RootViewModel @Inject constructor(
 ) : ViewModel() {
     private val isUnlocked = MutableStateFlow(false)
     val requested = MutableStateFlow<NavKey?>(null)
+
+    /** Files from another app, waiting for the person's answer. */
+    val incoming = MutableStateFlow<List<Uri>>(emptyList())
 
     /** When the app was last left. Kept here because the activity is recreated by a theme or size change. */
     var stoppedAt = 0L
@@ -239,4 +244,6 @@ private fun Main(model: RootViewModel) {
     }
     UnfinishedPrompt(model, hasStarted) { nav.open(LiveKey) }
     UpdatePrompt()
+    val incoming by model.incoming.collectAsStateWithLifecycle()
+    if (incoming.isNotEmpty()) IncomingFiles(incoming, { model.incoming.value = emptyList() })
 }

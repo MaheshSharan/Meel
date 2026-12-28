@@ -65,18 +65,19 @@ class LogViewModel @Inject constructor(
         message.value = summary(results)
         isImporting.value = false
     }
+}
 
-    private fun summary(results: List<AddResult?>): String {
-        val added = results.count { it == AddResult.ADDED }
-        val updated = results.count { it == AddResult.UPDATED }
-        val kept = results.count { it == AddResult.ALREADY_HERE }
-        val failed = results.count { it == null }
-        if (failed == results.size) return "No GPX track with times found"
-        return listOfNotNull(
-            "Imported $added".takeIf { added > 0 },
-            "$updated updated".takeIf { updated > 0 },
-            "$kept already here".takeIf { kept > 0 },
-            "$failed could not be read".takeIf { failed > 0 },
-        ).joinToString(", ")
-    }
+/** How an import went, null standing for a file that could not be read. */
+internal fun summary(results: List<AddResult?>): String {
+    val added = results.count { it == AddResult.ADDED }
+    val updated = results.count { it == AddResult.UPDATED }
+    val kept = results.count { it == AddResult.ALREADY_HERE }
+    val failed = results.count { it == null }
+    if (failed == results.size) return "No GPX track with times found"
+    return listOfNotNull(
+        "Imported $added".takeIf { added > 0 },
+        "$updated updated".takeIf { updated > 0 },
+        "$kept already here".takeIf { kept > 0 },
+        "$failed could not be read".takeIf { failed > 0 },
+    ).joinToString(", ")
 }
