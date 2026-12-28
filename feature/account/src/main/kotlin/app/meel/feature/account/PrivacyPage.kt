@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.MeelButton
 import app.meel.core.design.MeelCard
@@ -18,6 +19,7 @@ import app.meel.core.design.Page
  */
 @Composable
 fun PrivacyPage(onBack: () -> Unit, onLicenses: (() -> Unit)? = null) {
+    val updatesItself = hiltViewModel<BuildViewModel>().updatesItself
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     Page("Privacy and credits", onBack = onBack) {
@@ -38,8 +40,12 @@ fun PrivacyPage(onBack: () -> Unit, onLicenses: (() -> Unit)? = null) {
                 "If you add an ArcGIS key, satellite pictures come from Esri, which sees the key and the area you look at.\n\n" +
                 "If you turn on Google Maps, maps come from Google, which then sees your key and the area you look at. Offline areas and ground heights still come from the services above.\n\n" +
                 (if (hasGoogle) "If you sign in with Google, Google learns that you use Meel.\n\n" else "") +
-                "To look for a new version Meel asks GitHub, and downloads an update from there if you choose it. GitHub sees your internet address. " +
-                "You can switch the check off under Account, Updates.",
+                if (updatesItself) {
+                    "To look for a new version Meel asks GitHub, and downloads an update from there if you choose it. GitHub sees your internet address. " +
+                        "You can switch the check off under Account, Updates."
+                } else {
+                    "Meel does not look for new versions itself. Where you got it from does."
+                },
         )
         AboutCard("Health data", "A heart rate sensor is used only after you pick one, and only while you record or look at its page. Readings stay on this phone. Backups keep the average and the highest, not every reading.\n\nMeel only reads your step count from Health Connect, only to show your own history, and never writes there or passes it on. You can take the permission back in Android settings.")
         AboutCard("Limits", "Someone with your unlocked phone can open Meel unless app lock is on. A rooted phone can be read by other apps with root access.")

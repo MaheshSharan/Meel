@@ -1,5 +1,6 @@
-package app.meel.core.update
+package app.meel.core.selfupdate
 
+import app.meel.core.update.Release
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

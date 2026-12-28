@@ -8,8 +8,15 @@ Needs JDK 21 and Android SDK 37.2.
 
 ```
 ./gradlew test lintDebug assembleDebug
-./gradlew installDebug
+./gradlew installGithubDebug
 ```
+
+The app is built once for each place it is handed out. `assembleDebug` and `assembleRelease` build them all.
+
+| Variant | For | Differs |
+|---|---|---|
+| `github` | the APK on GitHub, the default | updates itself (`core/selfupdate`) |
+| `play` | Google Play | no updater and no permission to install apps |
 
 CI also runs `./gradlew assembleRelease`, so a change that breaks only the R8-shrunk build shows up before a tag.
 
@@ -28,6 +35,8 @@ Google sign-in stays hidden until `meel.googleClientId` holds an OAuth web clien
 | `core/data` | encrypted database, account, routes, GPX, backup |
 | `core/security` | database key, passwords, backup sealing |
 | `core/map` | map view and styles, offline areas, terrain heights |
+| `core/update` | what the screens know about updates |
+| `core/selfupdate` | finding, downloading and installing releases |
 | `build-logic` | shared Gradle setup |
 
 Dependencies point one way: app, feature, core. Features never depend on each other.
@@ -48,7 +57,7 @@ Contributions are accepted under the project's [license](LICENSE), including its
 Gradle checks every dependency against `gradle/verification-metadata.xml` and stops on one that is missing or differs. After adding or updating one, regenerate the file and review the diff:
 
 ```
-./gradlew --no-configuration-cache --write-verification-metadata sha256 test lintDebug assembleDebug assembleRelease bundleRelease
+./gradlew --no-configuration-cache --write-verification-metadata sha256 test lintDebug assembleDebug assembleRelease bundlePlayRelease
 ```
 
 This records only the build tools of the computer it runs on. CI runs on Linux, so after updating the Android Gradle plugin, also set the `aapt2-*-linux.jar` entry to the checksum Google publishes next to the file (the same address with `.sha256` added).
@@ -61,7 +70,7 @@ For maintainers. Versions are `x.y.z`: patch for fixes, minor for features, majo
 2. Commit to `main`. CI fails when the version has no notes.
 3. `git tag -a vx.y.z -m "Meel x.y.z"`, then `git push origin vx.y.z`.
 
-The tag builds a signed APK and AAB and publishes them with the changelog notes, the R8 mapping and checksums. The build job has no secret; a second job signs, only that one can write to the repository, and it waits for approval in the `release` environment.
+The tag builds a signed APK (`github`) and AAB (`play`) and publishes them with the changelog notes, the R8 mapping and checksums. The build job has no secret; a second job signs, only that one can write to the repository, and it waits for approval in the `release` environment.
 
 ### Setting up releases
 
@@ -77,4 +86,4 @@ Once, by the repository owner, in this order. A tagged commit carries its own wo
 
 Before approving a release, check that the tag points at the commit you meant and that it has not changed `.github/workflows`.
 
-A local build is `./gradlew assembleRelease bundleRelease`, signed when `keystore.properties` exists (`file`, `alias`, `password`).
+A local build is `./gradlew assembleRelease bundlePlayRelease`, signed when `keystore.properties` exists (`file`, `alias`, `password`).

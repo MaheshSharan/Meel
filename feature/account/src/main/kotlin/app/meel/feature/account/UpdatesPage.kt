@@ -17,18 +17,23 @@ import app.meel.core.design.Page
 import app.meel.core.design.R
 import app.meel.core.design.SwitchRow
 import app.meel.core.sensors.RecordingService
+import app.meel.core.update.AppUpdater
 import app.meel.core.update.CheckResult
-import app.meel.core.update.Updater
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 
 @HiltViewModel
-internal class UpdatesViewModel @Inject constructor(val updater: Updater) : ViewModel()
+internal class UpdatesViewModel @Inject constructor(updater: Optional<AppUpdater>) : ViewModel() {
+    val updater = updater.getOrNull()
+}
 
 /** The installed version, and looking for a newer one. The offer itself is shown over the app. */
 @Composable
 internal fun UpdatesPage(onBack: () -> Unit, model: UpdatesViewModel = hiltViewModel()) {
-    val updater = model.updater
+    // Account only leads here in a build that updates itself.
+    val updater = model.updater ?: return
     val state by updater.state.collectAsStateWithLifecycle()
     val live by RecordingService.state.collectAsStateWithLifecycle()
     val release = state.release

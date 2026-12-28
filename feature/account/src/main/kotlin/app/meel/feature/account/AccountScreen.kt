@@ -53,6 +53,7 @@ enum class AccountPage { GOALS, RECORDING, SHOES, MAP, OFFLINE, HEART, STEPS, PE
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
+    val updatesItself = hiltViewModel<BuildViewModel>().updatesItself
     val profile by model.profile.collectAsStateWithLifecycle()
     val zones by model.zones.collectAsStateWithLifecycle()
     var isLeaving by remember { mutableStateOf(false) }
@@ -60,7 +61,7 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
     val me = profile ?: return
     Page("Account") {
         ProfileCard(me)
-        Settings(me, zones.size, onOpen)
+        Settings(me, zones.size, updatesItself, onOpen)
         Group("Session") {
             ListRow("Log out", icon = R.drawable.ic_sign_out, onClick = { isLeaving = true })
             ListRow("Delete account", icon = R.drawable.ic_trash, color = MaterialTheme.colorScheme.error, onClick = { isDeleting = true })
@@ -98,7 +99,7 @@ private fun Group(title: String, rows: @Composable ColumnScope.() -> Unit) = Mee
 }
 
 @Composable
-private fun Settings(me: Profile, zones: Int, onOpen: (AccountPage) -> Unit) {
+private fun Settings(me: Profile, zones: Int, updatesItself: Boolean, onOpen: (AccountPage) -> Unit) {
     @Composable
     fun Item(title: String, value: String, icon: Int, page: AccountPage) = ListRow(title, subtitle = value, icon = icon, onClick = { onOpen(page) })
     Group("Training") {
@@ -123,8 +124,10 @@ private fun Settings(me: Profile, zones: Int, onOpen: (AccountPage) -> Unit) {
     Group("Your data") {
         Item("Backup and restore", "One encrypted file", R.drawable.ic_upload_simple, AccountPage.BACKUP)
     }
-    Group("App") {
-        Item("Updates", "New versions and their notes", R.drawable.ic_export, AccountPage.UPDATES)
+    if (updatesItself) {
+        Group("App") {
+            Item("Updates", "New versions and their notes", R.drawable.ic_export, AccountPage.UPDATES)
+        }
     }
 }
 

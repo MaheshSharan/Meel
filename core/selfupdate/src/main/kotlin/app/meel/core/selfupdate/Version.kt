@@ -1,4 +1,4 @@
-package app.meel.core.update
+package app.meel.core.selfupdate
 
 private val pattern = Regex("(\\d+)\\.(\\d+)\\.(\\d+)")
 

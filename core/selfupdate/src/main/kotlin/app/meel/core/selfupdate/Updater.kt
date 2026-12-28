@@ -1,5 +1,10 @@
-package app.meel.core.update
+package app.meel.core.selfupdate
 
+import app.meel.core.update.AppUpdater
+import app.meel.core.update.CheckResult
+import app.meel.core.update.InstallStep
+import app.meel.core.update.Release
+import app.meel.core.update.UpdateState
 import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -37,7 +42,7 @@ class Updater @Inject internal constructor(
     private val client: ReleaseClient,
     private val installer: ApkInstaller,
     private val preferences: UpdatePreferences,
-) {
+) : AppUpdater {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var checking: Job? = null
     private var installing: Job? = null
@@ -47,20 +52,19 @@ class Updater @Inject internal constructor(
     private var question: Intent? = null
     private var isQuestionShown = false
     private val mutable = MutableStateFlow(UpdateState(isAutomatic = preferences.isAutomatic))
-    val state = mutable.asStateFlow()
+    override val state = mutable.asStateFlow()
 
-    val installedVersion: String =
+    override val installedVersion: String =
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
 
     private val apk get() = File(context.cacheDir, "update.apk")
 
-    fun setAutomatic(isOn: Boolean) {
+    override fun setAutomatic(isOn: Boolean) {
         preferences.isAutomatic = isOn
         mutable.update { it.copy(isAutomatic = isOn) }
     }
 
-    /** The check on opening the app. A failure stays quiet; the next opening tries again. */
-    fun checkOnOpen() {
+    override fun checkOnOpen() {
         val since = System.currentTimeMillis() - preferences.checkedAtMillis
         // A development build has another app id, so a release cannot replace it.
         val isDevelopment = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -68,7 +72,7 @@ class Updater @Inject internal constructor(
         if (!isDevelopment && preferences.isAutomatic && since !in 0 until CHECK_EVERY_MILLIS) check(isAsked = false)
     }
 
-    fun check(isAsked: Boolean = true) {
+    override fun check(isAsked: Boolean) {
         // A check must not reset an install that is under way.
         if (checking?.isActive == true || installing?.isActive == true) return
         checking = scope.launch {
@@ -98,11 +102,9 @@ class Updater @Inject internal constructor(
         mutable.update { it.copy(check = if (isAsked) CheckResult.FAILED else CheckResult.NONE) }
     }
 
-    /** Shows the release already found, which needs no network. */
-    fun offer() = mutable.update { it.copy(isOffering = it.release != null) }
+    override fun offer() = mutable.update { it.copy(isOffering = it.release != null) }
 
-    /** Downloads what is missing and asks Android to install it. */
-    fun install() {
+    override fun install() {
         val release = mutable.value.release ?: return
         if (installing?.isActive == true) return
         abandonInstall()
@@ -167,15 +169,13 @@ class Updater @Inject internal constructor(
         }
     }
 
-    /** Carries on once the person comes back to Meel. */
-    fun onReturn() {
+    override fun onReturn() {
         if (mutable.value.step == InstallStep.NeedsPermission && installer.isAllowed()) install()
         // Only once by itself: closing Android's question also brings Meel back to the front.
         if (mutable.value.step == InstallStep.Confirming && !isQuestionShown) confirm()
     }
 
-    /** Shows Android's install question, again if it got lost. */
-    fun confirm() {
+    override fun confirm() {
         val intent = question ?: return
         isQuestionShown = true
         try {
@@ -187,8 +187,7 @@ class Updater @Inject internal constructor(
         }
     }
 
-    /** Stops a download or an install and hides the offer until the next check. */
-    fun dismiss() {
+    override fun dismiss() {
         installing?.cancel()
         abandonInstall()
         mutable.update { it.copy(isOffering = false, step = InstallStep.Offered) }

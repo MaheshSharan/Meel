@@ -23,6 +23,17 @@ android {
             }
         }
     }
+    // Where a build is handed out from. Each leaves out what that place does not allow.
+    flavorDimensions += "store"
+    productFlavors {
+        // The APK on GitHub, which updates itself.
+        create("github") {
+            dimension = "store"
+            isDefault = true
+        }
+        // Google Play does the updating.
+        create("play") { dimension = "store" }
+    }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release {
@@ -35,6 +46,7 @@ android {
 }
 
 dependencies {
+    "githubImplementation"(project(":core:selfupdate"))
     implementation(project(":core:data"))
     implementation(project(":core:design"))
     implementation(project(":core:map"))

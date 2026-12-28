@@ -1,11 +1,11 @@
 plugins {
     id("meel.android.library")
     id("meel.hilt")
-    id("meel.serialization")
 }
 
 dependencies {
+    api(libs.coroutines.android)
+    // Holds the older AndroidX libraries that Hilt brings in at the versions the app uses.
     implementation(libs.androidx.core)
-    implementation(libs.coroutines.android)
     testImplementation(libs.junit)
 }

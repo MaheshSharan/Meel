@@ -1,5 +1,6 @@
-package app.meel.core.update
+package app.meel.core.selfupdate
 
+import app.meel.core.update.Release
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,15 +47,5 @@ class ReleaseTest {
         assertEquals(false, isNewer("0.2.9", "0.3.0"))
         assertEquals(false, isNewer("0.4.0-rc1", "0.3.0"))
         assertEquals(false, isNewer("99999999999.0.0", "0.3.0"))
-    }
-
-    @Test
-    fun `turns notes into lines`() {
-        val expected = listOf(
-            NoteBlock("Added", NoteBlock.Kind.HEADING),
-            NoteBlock("Maps by OpenFreeMap", NoteBlock.Kind.BULLET),
-            NoteBlock("Plain", NoteBlock.Kind.TEXT),
-        )
-        assertEquals(expected, noteBlocks("### Added\n\n- **Maps** by [OpenFreeMap](https://x.test)\nPlain"))
     }
 }

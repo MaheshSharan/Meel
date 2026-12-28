@@ -26,20 +26,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.Note
 import app.meel.core.design.ProgressTrack
 import app.meel.core.sensors.RecordingService
+import app.meel.core.update.AppUpdater
 import app.meel.core.update.InstallStep
 import app.meel.core.update.NoteBlock
-import app.meel.core.update.Updater
 import app.meel.core.update.noteBlocks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 
 @HiltViewModel
-internal class UpdatePromptViewModel @Inject constructor(val updater: Updater) : ViewModel()
+internal class UpdatePromptViewModel @Inject constructor(updater: Optional<AppUpdater>) : ViewModel() {
+    val updater = updater.getOrNull()
+}
 
 /** Offers a new release with its notes. It waits while an activity is recorded, as installing closes Meel. */
 @Composable
 internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
-    val updater = model.updater
+    val updater = model.updater ?: return
     val state by updater.state.collectAsStateWithLifecycle()
     val live by RecordingService.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {

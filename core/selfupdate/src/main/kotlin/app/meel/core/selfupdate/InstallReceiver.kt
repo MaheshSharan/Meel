@@ -1,4 +1,4 @@
-package app.meel.core.update
+package app.meel.core.selfupdate
 
 import android.content.BroadcastReceiver
 import android.content.Context
