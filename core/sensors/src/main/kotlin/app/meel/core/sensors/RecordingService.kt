@@ -92,6 +92,11 @@ class RecordingService : LifecycleService() {
         var stepsFrom: Long? = null
         var intervals: IntervalClock? = null
         var guide: RouteGuide? = null
+        /** Time since boot of the pause that is on, null while recording. */
+        var pausedAtElapsed: Long? = null
+        /** Time since boot from which positions are due every second again. */
+        var resumedAtNanos = 0L
+        val positionInterval = MutableStateFlow(recordingInterval(null))
     }
 
     /** The latest run, null before the first. */
@@ -244,15 +249,18 @@ class RecordingService : LifecycleService() {
         followSteps()
         followHeart(run)
         keepTime(run, current.id)
-        location.positions.collect { position ->
-            val fix = position.toFix(run.clock, stepCounter)
-            if (state.value?.isPaused == false) {
-                run.engine?.add(fix)
-                run.pending += fix
-                // Walking to a shop during a pause is not leaving the route.
-                run.guide?.update(Position(fix.latitude, fix.longitude), fix.accuracyM)
+        // A new interval ends the running request and makes another.
+        run.positionInterval.collectLatest { interval ->
+            location.positions(interval).collect { position ->
+                val fix = position.toFix(run.clock, stepCounter)
+                if (state.value?.isPaused == false) {
+                    run.engine?.add(fix)
+                    run.pending += fix
+                    // Walking to a shop during a pause is not leaving the route.
+                    run.guide?.update(Position(fix.latitude, fix.longitude), fix.accuracyM)
+                }
+                publish(run, fix)
             }
-            publish(run, fix)
         }
     }
 
@@ -298,6 +306,7 @@ class RecordingService : LifecycleService() {
             if (from.isRunning && from.stepCounter != null && to.stepCounter != null) run.stepsBefore += to.stepCounter!! - from.stepCounter!!
         }
         run.stepsFrom = events.lastOrNull()?.takeIf { it.isRunning }?.stepCounter
+        run.pausedAtElapsed = SystemClock.elapsedRealtime().takeIf { events.lastOrNull()?.isRunning == false }
         mutableState.value = LiveRun(
             current.type, current.plan, me.units, isPaused = events.lastOrNull()?.isRunning == false, laps = journal.laps(current.id), route = way,
         )
@@ -371,9 +380,11 @@ class RecordingService : LifecycleService() {
         val from = run.stepsFrom
         val current = if (counter != null && from != null && !live.isPaused) (counter - from).coerceAtLeast(0) else 0
         val here = fix ?: live.here
+        run.positionInterval.value = recordingInterval(run.pausedAtElapsed?.let { SystemClock.elapsedRealtime() - it })
         mutableState.value = live.copy(
             snapshot = now, snapshotAt = SystemClock.elapsedRealtime(), here = here, accuracyM = here?.accuracyM,
-            isGpsLost = here != null && gpsExpiresIn(here.elapsedNanos, SystemClock.elapsedRealtime()) <= 0,
+            // Right after a long pause the last position is old only because few were asked for.
+            isGpsLost = here != null && gpsExpiresIn(maxOf(here.elapsedNanos, run.resumedAtNanos), SystemClock.elapsedRealtime()) <= 0,
             steps = if (counter == null) null else run.stepsBefore + current,
             stage = run.intervals?.advance(now.movingMillis, now.distanceM), routeState = run.guide?.state,
         )
@@ -411,6 +422,8 @@ class RecordingService : LifecycleService() {
         val counter = event.stepCounter
         if (!isRunning && from != null && counter != null) run.stepsBefore += (counter - from).coerceAtLeast(0)
         run.stepsFrom = counter.takeIf { isRunning }
+        run.pausedAtElapsed = SystemClock.elapsedRealtime().takeUnless { isRunning }
+        if (isRunning) run.resumedAtNanos = SystemClock.elapsedRealtimeNanos()
         // Before the write suspends, so no tick in between takes this for an automatic resume.
         mutableState.value = state.value?.copy(isPaused = !isRunning)
         // Before the write too, which a phone going back to sleep could hold up.
