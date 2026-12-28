@@ -39,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.data.ActivityRepository
-import app.meel.core.data.outside
 import app.meel.core.design.Choice
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
@@ -49,7 +48,6 @@ import app.meel.core.design.PandaPose
 import app.meel.core.design.R
 import app.meel.core.model.Activity
 import app.meel.core.model.Format
-import app.meel.core.model.TrackPoint
 import app.meel.core.model.Units
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -63,7 +61,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
 
-class ShareState(val activity: Activity, val units: Units, val route: List<TrackPoint>)
+internal class ShareState(val activity: Activity, val units: Units, val route: SharedRoute)
 
 @HiltViewModel(assistedFactory = ShareViewModel.Factory::class)
 class ShareViewModel @AssistedInject constructor(@Assisted id: Long, repository: ActivityRepository, account: Account) : ViewModel() {
@@ -72,8 +70,8 @@ class ShareViewModel @AssistedInject constructor(@Assisted id: Long, repository:
         fun create(id: Long): ShareViewModel
     }
 
-    val state = combine(repository.activity(id), account.profile, account.zones) { activity, profile, zones ->
-        activity?.let { ShareState(it, profile?.units ?: Units.METRIC, repository.points(id).outside(zones)) }
+    internal val state = combine(repository.activity(id), account.profile, account.zones) { activity, profile, zones ->
+        activity?.let { ShareState(it, profile?.units ?: Units.METRIC, sharedRoute(repository.points(id), zones)) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
@@ -113,7 +111,10 @@ fun ShareScreen(id: Long, onBack: () -> Unit, model: ShareViewModel = hiltViewMo
         }
         Text("Look", Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
         Choice(Look.entries.map { it to it.label }, look, { look = it }, Modifier.padding(bottom = 16.dp))
-        Note("Your privacy zones are cut from the route.")
+        state?.route?.privacy?.let { privacy ->
+            val colors = MaterialTheme.colorScheme
+            privacy.note?.let { Text(it, color = if (privacy.isWarning) colors.onSurface else colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+        }
     }
 }
 
@@ -127,7 +128,7 @@ private fun Card(state: ShareState, look: Look, modifier: Modifier) {
             Text("Meel", Modifier.weight(1f), look.ink, style = type.headlineMedium)
             Text(Format.date(activity.date), color = look.ink, style = type.titleSmall)
         }
-        if (state.route.size > 1) {
+        if (state.route.isDrawn) {
             Route(state.route, look, Modifier.weight(1f).fillMaxWidth().padding(vertical = 20.dp))
         } else {
             Panda(PandaPose.CHEER, Modifier.weight(1f).padding(12.dp).align(Alignment.CenterHorizontally), isMoving = false)
@@ -140,13 +141,14 @@ private fun Card(state: ShareState, look: Look, modifier: Modifier) {
                     color = look.ink, style = type.titleMedium,
                 )
             }
-            if (state.route.size > 1) Panda(PandaPose.RUN, Modifier.width(76.dp), isMoving = false)
+            if (state.route.isDrawn) Panda(PandaPose.RUN, Modifier.width(76.dp), isMoving = false)
         }
     }
 }
 
 @Composable
-private fun Route(route: List<TrackPoint>, look: Look, modifier: Modifier) = Canvas(modifier) {
+private fun Route(shared: SharedRoute, look: Look, modifier: Modifier) = Canvas(modifier) {
+    val route = shared.pieces.flatten()
     val squeeze = cos(Math.toRadians(route[0].latitude))
     val xs = route.map { it.longitude * squeeze }
     val ys = route.map { -it.latitude }
@@ -157,10 +159,12 @@ private fun Route(route: List<TrackPoint>, look: Look, modifier: Modifier) = Can
     val north = ys.min()
     fun at(i: Int) = Offset((left + (xs[i] - west) * scale).toFloat(), (top + (ys[i] - north) * scale).toFloat())
     val path = Path()
-    route.indices.forEach { i ->
-        val spot = at(i)
-        // A gap longer than a minute is a cut or a pause, so nothing is drawn across it.
-        if (i == 0 || route[i].atMillis - route[i - 1].atMillis > 60_000) path.moveTo(spot.x, spot.y) else path.lineTo(spot.x, spot.y)
+    var i = 0
+    shared.pieces.forEach { piece ->
+        piece.indices.forEach { step ->
+            val spot = at(i++)
+            if (step == 0) path.moveTo(spot.x, spot.y) else path.lineTo(spot.x, spot.y)
+        }
     }
     drawPath(path, look.line, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     drawCircle(look.line, 7.dp.toPx(), at(0))
