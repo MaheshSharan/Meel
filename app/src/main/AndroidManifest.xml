@@ -21,7 +21,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- GPX files opened from other apps. Nothing is saved before the person agrees. -->
+            <!-- Activity files opened from other apps. Nothing is saved before the person agrees. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -29,6 +29,8 @@
                 <data android:mimeType="application/gpx+xml" />
                 <data android:mimeType="application/gpx" />
                 <data android:mimeType="application/vnd.gpx+xml" />
+                <data android:mimeType="application/vnd.garmin.tcx+xml" />
+                <data android:mimeType="application/vnd.ant.fit" />
             </intent-filter>
             <!-- Sharing is chosen by hand, so the general types that many apps give such files count too. -->
             <intent-filter>
@@ -38,6 +40,8 @@
                 <data android:mimeType="application/gpx+xml" />
                 <data android:mimeType="application/gpx" />
                 <data android:mimeType="application/vnd.gpx+xml" />
+                <data android:mimeType="application/vnd.garmin.tcx+xml" />
+                <data android:mimeType="application/vnd.ant.fit" />
                 <data android:mimeType="application/xml" />
                 <data android:mimeType="text/xml" />
                 <data android:mimeType="application/octet-stream" />

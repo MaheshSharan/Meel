@@ -15,8 +15,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
 import app.meel.core.data.ActivityRepository
-import app.meel.core.data.AddResult
-import app.meel.core.data.Gpx
+import app.meel.core.data.ActivityFile
+import app.meel.core.data.FileActivity
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.model.Activity
 import app.meel.core.model.Format
@@ -58,11 +58,14 @@ class IncomingViewModel @Inject constructor(
         found.value = null
         viewModelScope.launch {
             val units = account.profile.first()?.units ?: Units.METRIC
-            val read = files.take(MOST_FILES).mapNotNull { uri -> read(uri)?.let { uri to it.first } }
+            val read = files.take(MOST_FILES).map { it to read(it) }
             // A later hand-over has taken this one's place.
             if (looked != files) return@launch
-            if (read.isEmpty()) outcome.value = summary(listOf(null))
-            else found.value = Incoming(files, read.map { it.first }, read.map { it.second }, units)
+            val readable = read.filter { (_, inside) -> inside.orEmpty().any { it is FileActivity.Found } }
+            val activities = readable.flatMap { (_, inside) -> inside.orEmpty().filterIsInstance<FileActivity.Found>().map { it.activity } }
+            // With nothing to ask about, say why: unreadable, or another sport.
+            if (activities.isEmpty()) outcome.value = summary(read.flatMap { (_, inside) -> inside?.map { Imported.OtherSport } ?: listOf(null) })
+            else found.value = Incoming(files, readable.map { it.first }, activities, units)
         }
     }
 
@@ -71,7 +74,16 @@ class IncomingViewModel @Inject constructor(
         found.value = null
         viewModelScope.launch {
             // Read again, as keeping every point of every file while asking could take much memory.
-            outcome.value = summary(incoming.readable.map { uri -> read(uri)?.let { repository.add(it.first, it.second) } })
+            outcome.value = summary(
+                incoming.readable.flatMap { uri ->
+                    read(uri)?.map {
+                        when (it) {
+                            is FileActivity.Found -> Imported.Saved(repository.add(it.activity, it.points))
+                            FileActivity.OtherSport -> Imported.OtherSport
+                        }
+                    } ?: listOf(null)
+                },
+            )
         }
     }
 
@@ -83,11 +95,11 @@ class IncomingViewModel @Inject constructor(
 
     private suspend fun read(uri: Uri) = withContext(Dispatchers.IO) {
         try {
-            checkNotNull(context.contentResolver.openInputStream(uri)).use(Gpx::read)
+            checkNotNull(context.contentResolver.openInputStream(uri)).use(ActivityFile::read)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { // any broken file counts as not readable
-            Log.w("IncomingFiles", "GPX not read: ${e.javaClass.simpleName}") // the message could quote the file
+            Log.w("IncomingFiles", "File not read: ${e.javaClass.simpleName}") // the message could quote the file
             null
         }
     }
@@ -111,7 +123,7 @@ fun IncomingFiles(files: List<Uri>, onDone: () -> Unit, model: IncomingViewModel
     val named = incoming.activities.take(MOST_NAMED).map {
         stringResource(R.string.incoming_line, it.title, Format.date(it.date), Format.distance(it.distanceM, incoming.units), Format.distanceUnit(incoming.units))
     }
-    val unread = incoming.files.size - count
+    val unread = incoming.files.size - incoming.readable.size
     val text = listOfNotNull(
         named.joinToString("\n\n"),
         stringResource(R.string.incoming_more, count - MOST_NAMED).takeIf { count > MOST_NAMED },
