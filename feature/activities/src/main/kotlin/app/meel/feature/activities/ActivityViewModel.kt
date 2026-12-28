@@ -9,7 +9,6 @@ import app.meel.core.data.Account
 import app.meel.core.data.ActivityRepository
 import app.meel.core.data.Gpx
 import app.meel.core.data.RouteRepository
-import app.meel.core.data.outside
 import app.meel.core.map.MapContent
 import app.meel.core.map.Terrain
 import app.meel.core.map.distanceMarks
@@ -117,7 +116,7 @@ class ActivityViewModel @AssistedInject constructor(
         val zones = account.zones.first()
         try {
             val file = withContext(Dispatchers.IO) {
-                sharedFile(context, "meel-${shown.activity.date}.gpx").apply { writeText(Gpx.write(shown.activity, shown.trace.points.outside(zones))) }
+                sharedFile(context, "meel-${shown.activity.date}.gpx").apply { writeText(Gpx.write(shown.activity, shown.trace.points, zones)) }
             }
             context.share(file, "application/gpx+xml")
         } catch (e: IOException) {

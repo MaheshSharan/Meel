@@ -19,4 +19,6 @@ dependencies {
     implementation(libs.sqlcipher)
     testImplementation(libs.androidx.sqlite.bundled)
     testImplementation(libs.junit)
+    // The parser Android has built in, for reading GPX files off-device.
+    testImplementation(libs.kxml)
 }

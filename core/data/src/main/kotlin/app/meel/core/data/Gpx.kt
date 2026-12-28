@@ -15,8 +15,10 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 
 /** Points that are outside every privacy zone. */
-fun List<TrackPoint>.outside(zones: List<PrivacyZone>): List<TrackPoint> =
-    filter { point -> zones.none { Geo.distance(point.latitude, point.longitude, it.latitude, it.longitude) <= it.radiusM } }
+fun List<TrackPoint>.outside(zones: List<PrivacyZone>): List<TrackPoint> = filterNot { it.isInside(zones) }
+
+private fun TrackPoint.isInside(zones: List<PrivacyZone>) =
+    zones.any { Geo.distance(latitude, longitude, it.latitude, it.longitude) <= it.radiusM }
 
 object Gpx {
     private const val WALK_BELOW_MPS = 1.9
@@ -24,23 +26,55 @@ object Gpx {
     private const val MAX_POINTS = 200_000
     private const val LEAST_GAP_MILLIS = 60_000L
     private const val GAP_STEPS = 10
+    private const val LEAST_PAUSE_MILLIS = 5_000L
 
-    fun write(activity: Activity, points: List<TrackPoint>): String = buildString {
+    /** Points inside a privacy zone are left out. No line is drawn across them or across a pause. */
+    fun write(activity: Activity, points: List<TrackPoint>, zones: List<PrivacyZone> = emptyList()): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         append("<gpx version=\"1.1\" creator=\"Meel\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         append("<trk><name>${escape(activity.title)}</name>")
-        append("<type>${if (activity.type == ActivityType.RUN) "running" else "walking"}</type><trkseg>\n")
-        points.forEach {
-            append("<trkpt lat=\"${it.latitude}\" lon=\"${it.longitude}\">")
-            it.altitudeM?.let { altitude -> append("<ele>$altitude</ele>") }
-            append("<time>${Instant.ofEpochMilli(it.atMillis)}</time></trkpt>\n")
+        append("<type>${if (activity.type == ActivityType.RUN) "running" else "walking"}</type>\n")
+        segments(points, zones).forEach { segment ->
+            append("<trkseg>\n")
+            segment.forEach {
+                append("<trkpt lat=\"${it.latitude}\" lon=\"${it.longitude}\">")
+                it.altitudeM?.let { altitude -> append("<ele>$altitude</ele>") }
+                append("<time>${Instant.ofEpochMilli(it.atMillis)}</time></trkpt>\n")
+            }
+            append("</trkseg>\n")
         }
-        append("</trkseg></trk></gpx>\n")
+        append("</trk></gpx>\n")
+    }
+
+    /**
+     * The stretches that are joined up on a map. A pause shows as time that passed without moving time or distance,
+     * which tells it from standing still in an automatic pause, where the points keep coming.
+     */
+    private fun segments(points: List<TrackPoint>, zones: List<PrivacyZone>): List<List<TrackPoint>> {
+        val segments = mutableListOf<MutableList<TrackPoint>>()
+        var last: TrackPoint? = null
+        for (point in points) {
+            if (point.isInside(zones)) {
+                last = null
+                continue
+            }
+            val before = last
+            if (before == null || point.distanceM == before.distanceM &&
+                (point.atMillis - before.atMillis) - (point.movingMillis - before.movingMillis) > LEAST_PAUSE_MILLIS
+            ) {
+                segments += mutableListOf<TrackPoint>()
+            }
+            segments.last() += point
+            last = point
+        }
+        return segments
     }
 
     /** Reads the tracks of one file as one activity. Throws when it holds no timed track. */
-    fun read(input: InputStream): Pair<Activity, List<TrackPoint>> {
-        val parser = Xml.newPullParser().apply { setInput(input, null) }
+    fun read(input: InputStream): Pair<Activity, List<TrackPoint>> = read(Xml.newPullParser().apply { setInput(input, null) })
+
+    /** For a test, which has no Android parser. */
+    internal fun read(parser: XmlPullParser): Pair<Activity, List<TrackPoint>> {
         val stamps = mutableListOf<Stamp>()
         var part = 0
         var name: String? = null
