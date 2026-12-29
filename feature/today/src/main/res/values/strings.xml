@@ -48,7 +48,11 @@
     <string name="today_line_afternoon">Time to stretch your legs?</string>
     <string name="today_line_evening">Ready for an evening run?</string>
     <string name="today_line_night">A short walk before bed?</string>
-    <string name="today_greeting">%1$s, %2$s</string>
+    <string name="today_greeting_first">%1$s,</string>
+    <string name="today_name_wave">%1$s 👋</string>
+    <string name="today_import">Import files</string>
+    <string name="today_add">Add an activity</string>
+    <string name="today_of_goal_dot">of %1$s • %2$s%%</string>
     <string name="today_latest_activity">Latest activity</string>
     <string name="today_latest_empty">Your first run or walk lands here.</string>
     <string name="today_view_all">View all</string>
@@ -145,4 +149,12 @@
         <item quantity="other">%1$s %2$s · %3$s steps</item>
     </plurals>
     <string name="today_no_hourly_log">This version of Meel keeps no hourly record</string>
+    <plurals name="today_streak_next">
+        <item quantity="one">%1$d day to a %2$d-day streak</item>
+        <item quantity="other">%1$d days to a %2$d-day streak</item>
+    </plurals>
+    <plurals name="today_streak_best">
+        <item quantity="one">Best so far: %1$d day</item>
+        <item quantity="other">Best so far: %1$d days</item>
+    </plurals>
 </resources>

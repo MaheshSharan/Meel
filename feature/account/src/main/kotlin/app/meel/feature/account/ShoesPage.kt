@@ -74,7 +74,7 @@ internal fun ShoesPage(onBack: () -> Unit, model: ShoesViewModel = hiltViewModel
                 ListRow(shoe.name, subtitle = distance) { RoundIcon(R.drawable.ic_trash, stringResource(AccountR.string.account_delete_named, shoe.name), { leaving = shoe }) }
             }
         }
-        Field(name, stringResource(AccountR.string.account_pair_name), Modifier.padding(top = 16.dp), keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+        Field(name, stringResource(AccountR.string.account_pair_name), Modifier.padding(top = 16.dp), keyboard = KeyboardOptions(KeyboardCapitalization.Words), placeholder = stringResource(AccountR.string.account_pair_example))
         MeelButton(
             stringResource(AccountR.string.account_add_shoes), {
                 model.add(name.text.toString())

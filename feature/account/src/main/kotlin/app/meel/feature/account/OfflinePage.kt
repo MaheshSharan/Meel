@@ -144,7 +144,7 @@ internal fun AreaChooser(here: Position?, onBack: () -> Unit, onSave: (String, M
         }
         Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { formHeight = it.height }.navigationBarsPadding().imePadding().padding(12.dp).fillMaxWidth().card().padding(16.dp)) {
             Note(stringResource(if (fits) AccountR.string.account_area_fits else AccountR.string.account_area_zoom), Modifier.padding(bottom = 12.dp))
-            Field(name, stringResource(AccountR.string.account_name), keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+            Field(name, stringResource(AccountR.string.account_name), keyboard = KeyboardOptions(KeyboardCapitalization.Words), placeholder = stringResource(AccountR.string.account_place_example))
             val unnamed = stringResource(AccountR.string.account_area)
             MeelButton(
                 stringResource(AccountR.string.account_save_area), { area?.let { onSave(name.text.toString().trim().ifEmpty { unnamed }.take(NAME_LENGTH), it) } },

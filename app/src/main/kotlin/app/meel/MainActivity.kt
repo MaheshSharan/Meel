@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
 
     private fun addShortcuts() {
         val shortcuts = listOf(
-            Triple(OPEN_RUN, R.string.start_run, DesignR.drawable.ic_person_simple_run),
+            Triple(OPEN_RUN, R.string.start_run, DesignR.drawable.ic_sneaker),
             Triple(OPEN_WALK, R.string.start_walk, DesignR.drawable.ic_person_simple_walk),
         ).map { (target, label, icon) ->
             ShortcutInfoCompat.Builder(this, target).setShortLabel(getString(label))

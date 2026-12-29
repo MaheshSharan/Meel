@@ -1,5 +1,15 @@
 package app.meel.feature.account
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import app.meel.core.design.pressable
+import app.meel.core.design.AvatarPicker
+import app.meel.core.design.Avatar
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -61,15 +71,19 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
     val zones by model.zones.collectAsStateWithLifecycle()
     var isLeaving by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
+    var isChoosing by rememberSaveable { mutableStateOf(false) }
     val me = profile ?: return
     Page(stringResource(AccountR.string.account_title)) {
-        ProfileCard(me)
+        ProfileCard(me) { isChoosing = true }
         Settings(me, zones.size, updatesItself, onOpen)
         Group(stringResource(AccountR.string.account_session)) {
             // Logging out of an account that has no way back in would shut the person out.
             if (me.passwordHash != null || model.hasGoogle) ListRow(stringResource(AccountR.string.account_log_out), icon = R.drawable.ic_sign_out, onClick = { isLeaving = true })
             ListRow(stringResource(AccountR.string.account_delete_account), icon = R.drawable.ic_trash, color = MaterialTheme.colorScheme.error, onClick = { isDeleting = true })
         }
+    }
+    if (isChoosing) {
+        PictureDialog(me.avatar, { chosen -> model.update { it.copy(avatar = chosen) } }, { isChoosing = false })
     }
     if (isLeaving) {
         ConfirmDialog(stringResource(AccountR.string.account_log_out_title), stringResource(if (model.hasGoogle) AccountR.string.account_log_out_text_google else AccountR.string.account_log_out_text), stringResource(AccountR.string.account_log_out), { model.logOut() }, { isLeaving = false }, isDanger = false)
@@ -83,17 +97,31 @@ fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltV
 }
 
 @Composable
-private fun ProfileCard(me: Profile) = MeelCard {
+private fun ProfileCard(me: Profile, onPicture: () -> Unit) = MeelCard(Modifier.pressable(onClick = onPicture)) {
     val since = Instant.ofEpochMilli(me.createdAtMillis).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("MMMM yyyy"))
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), Alignment.Center) {
-            Text(me.name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.headlineMedium)
-        }
-        Column {
+        Avatar(me.avatar, me.name, 64.dp)
+        Column(Modifier.weight(1f)) {
             Text(me.name, style = MaterialTheme.typography.headlineSmall)
             Note(me.email ?: stringResource(AccountR.string.account_on_phone_since, since))
         }
+        Icon(painterResource(R.drawable.ic_caret_right), null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** The picture changes only on Save. */
+@Composable
+private fun PictureDialog(current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
+    var chosen by rememberSaveable { mutableIntStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton({ onDismiss(); onSave(chosen) }) { Text(stringResource(AccountR.string.account_save)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(AccountR.string.account_cancel)) } },
+        title = { Text(stringResource(AccountR.string.account_pick_picture), style = MaterialTheme.typography.titleLarge) },
+        text = { AvatarPicker(chosen, { chosen = it }, Modifier.verticalScroll(rememberScrollState())) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+    )
 }
 
 @Composable
@@ -189,7 +217,7 @@ private fun MapPage(model: AccountViewModel, onBack: () -> Unit) {
         ListRow(stringResource(AccountR.string.account_open_cloud), icon = R.drawable.ic_globe_hemisphere_west, onClick = {
             context.openScreen(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/library/tile.googleapis.com")))
         })
-        Field(key, stringResource(AccountR.string.account_api_key), Modifier.padding(top = 8.dp), isPassword = true)
+        Field(key, stringResource(AccountR.string.account_api_key), Modifier.padding(top = 8.dp), isPassword = true, placeholder = stringResource(AccountR.string.account_key_paste))
         message?.let { Text(it, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleSmall) }
         MeelButton(stringResource(AccountR.string.account_test_key), { model.useGoogleMaps(key.text.toString().trim()) }, isEnabled = key.text.length > 20, isBusy = isBusy)
         if (me.googleMapsKey != null) {

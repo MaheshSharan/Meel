@@ -92,6 +92,11 @@ class MigrationTest {
     }
 
     @Test
+    fun `from version 9`() = migrated(9) { db ->
+        assertEquals(0, db.profile().get()!!.profile.avatar)
+    }
+
+    @Test
     fun `an update marks what computing again must keep`() {
         fun session(id: Int, engine: Int, plan: String, isFinished: Int) =
             "INSERT INTO live_session (id, type, isFinished, engineVersion, plan) VALUES ($id, 'RUN', $isFinished, $engine, $plan)"

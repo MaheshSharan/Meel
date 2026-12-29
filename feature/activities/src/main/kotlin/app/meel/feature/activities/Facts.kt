@@ -2,6 +2,11 @@ package app.meel.feature.activities
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -23,9 +28,18 @@ import app.meel.feature.activities.R as Strings
 internal fun Facts(state: ActivityState) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Summary(state)
     val steps = steps(state)
-    if (steps.isNotEmpty()) StatGroup(R.drawable.ic_footprints, stringResource(Strings.string.fact_steps), steps)
     val effort = effort(state)
-    if (effort.isNotEmpty()) StatGroup(R.drawable.ic_fire, stringResource(Strings.string.fact_effort), effort)
+    // A few numbers each share a row. Many of them, or large text, need the width.
+    val isShared = steps.isNotEmpty() && effort.size in 1..3 && LocalDensity.current.fontScale <= 1.3f
+    val groups: @Composable (Modifier) -> Unit = { modifier ->
+        if (steps.isNotEmpty()) StatGroup(R.drawable.ic_footprints, stringResource(Strings.string.fact_steps), steps, modifier, isShared)
+        if (effort.isNotEmpty()) StatGroup(R.drawable.ic_fire, stringResource(Strings.string.fact_effort), effort, modifier, isShared)
+    }
+    if (isShared) {
+        Row(Modifier.height(IntrinsicSize.Max), Arrangement.spacedBy(12.dp)) { groups(Modifier.weight(1f).fillMaxHeight()) }
+    } else {
+        groups(Modifier)
+    }
 }
 
 /** How far and how long, the two things looked at first. */

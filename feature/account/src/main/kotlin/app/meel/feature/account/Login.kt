@@ -67,7 +67,7 @@ private fun Login(model: AccountViewModel, onUnlocked: () -> Unit, onForgot: () 
     }) {
         Panda(PandaPose.WAVE, Modifier.width(170.dp).align(Alignment.CenterHorizontally).padding(bottom = 20.dp))
         if (me.passwordHash != null) {
-            Field(password, stringResource(AccountR.string.account_password), isPassword = true)
+            Field(password, stringResource(AccountR.string.account_password), isPassword = true, placeholder = stringResource(AccountR.string.account_password_enter))
             Problem(message)
             TextButton(onForgot, Modifier.fillMaxWidth()) { Text(stringResource(AccountR.string.account_forgot), style = MaterialTheme.typography.titleSmall) }
         } else {
@@ -87,8 +87,8 @@ private fun Reset(model: AccountViewModel, onDone: () -> Unit, onBack: () -> Uni
         MeelButton(stringResource(AccountR.string.account_set_new_password), { model.reset(code.text.toString(), password.text.toString(), onDone) }, isEnabled = code.text.isNotBlank() && isPasswordGood, isBusy = isBusy)
     }) {
         Note(stringResource(AccountR.string.account_use_code), Modifier.padding(bottom = 20.dp))
-        Field(code, stringResource(AccountR.string.account_recovery_code), hint = stringResource(AccountR.string.account_code_example), keyboard = KeyboardOptions(KeyboardCapitalization.Characters))
-        Field(password, stringResource(AccountR.string.account_new_password), hint = stringResource(AccountR.string.account_at_least, SHORTEST_PASSWORD), isPassword = true)
+        Field(code, stringResource(AccountR.string.account_recovery_code), hint = stringResource(AccountR.string.account_code_example), keyboard = KeyboardOptions(KeyboardCapitalization.Characters), placeholder = stringResource(AccountR.string.account_code_enter))
+        Field(password, stringResource(AccountR.string.account_new_password), hint = stringResource(AccountR.string.account_at_least, SHORTEST_PASSWORD), isPassword = true, placeholder = stringResource(AccountR.string.account_password_choose))
         Problem(message)
     }
 }

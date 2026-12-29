@@ -77,7 +77,7 @@
         <service
             android:name=".StartTile"
             android:exported="true"
-            android:icon="@drawable/ic_person_simple_run"
+            android:icon="@drawable/ic_sneaker"
             android:label="@string/start_run"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

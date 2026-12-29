@@ -58,9 +58,9 @@ internal fun BackupPage(model: AccountViewModel, onBack: () -> Unit, exporter: E
         Note(stringResource(AccountR.string.account_backup_text))
         MeelCard(Modifier.padding(top = 16.dp)) {
             CardTitle(stringResource(AccountR.string.account_make_backup), Modifier.padding(bottom = 12.dp))
-            Field(password, stringResource(AccountR.string.account_backup_password), hint = stringResource(AccountR.string.account_write_it_down, SHORTEST_PASSWORD), isPassword = true)
+            Field(password, stringResource(AccountR.string.account_backup_password), hint = stringResource(AccountR.string.account_write_it_down, SHORTEST_PASSWORD), isPassword = true, placeholder = stringResource(AccountR.string.account_password_choose))
             // A typo here would make a backup that nobody can open.
-            Field(repeated, stringResource(AccountR.string.account_repeat_password), error = stringResource(AccountR.string.account_passwords_differ).takeIf { repeated.text.isNotEmpty() && !isSame }, isPassword = true)
+            Field(repeated, stringResource(AccountR.string.account_repeat_password), error = stringResource(AccountR.string.account_passwords_differ).takeIf { repeated.text.isNotEmpty() && !isSame }, isPassword = true, placeholder = stringResource(AccountR.string.account_password_retype))
             Problem(message ?: result?.problem?.let { stringResource(it) })
             Done(result?.done?.let { stringResource(it) })
             BackupProgress(work)

@@ -62,6 +62,6 @@ private fun KeyEntry(save: (String?) -> Unit) {
             Log.w("SharpSatellite", "No browser to open the sign-up page: ${e.javaClass.simpleName}")
         }
     }, Modifier, ButtonKind.SECONDARY, R.drawable.ic_globe_hemisphere_west)
-    Field(field, stringResource(MapR.string.map_key_field), isPassword = true)
+    Field(field, stringResource(MapR.string.map_key_field), isPassword = true, placeholder = stringResource(MapR.string.map_key_paste))
     MeelButton(stringResource(MapR.string.map_key_save), { save(key) }, isEnabled = isPlausibleEsriKey(key))
 }

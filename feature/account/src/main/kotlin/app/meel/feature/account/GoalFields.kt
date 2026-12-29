@@ -97,6 +97,7 @@ private fun WeightField(me: Profile, onChange: ((Profile) -> Profile) -> Unit) {
         weight, stringResource(if (me.units == Units.METRIC) R.string.account_weight_kg else R.string.account_weight_pounds),
         error = stringResource(if (me.units == Units.METRIC) R.string.account_weight_range_kg else R.string.account_weight_range_pounds).takeIf { isRejected },
         hint = stringResource(R.string.account_weight_hint), keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
+        placeholder = stringResource(if (me.units == Units.METRIC) R.string.account_weight_example_kg else R.string.account_weight_example_pounds),
     )
     LaunchedEffect(weight.text) {
         // Saving the rounded number just for opening the page would change the weight.

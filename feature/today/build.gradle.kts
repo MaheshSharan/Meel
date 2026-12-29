@@ -3,5 +3,6 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":core:map"))
     implementation(project(":core:sensors"))
 }

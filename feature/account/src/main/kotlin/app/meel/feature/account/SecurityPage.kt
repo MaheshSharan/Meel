@@ -53,11 +53,11 @@ private fun PasswordCard(model: AccountViewModel, hasPassword: Boolean, onDone: 
     CardTitle(stringResource(if (hasPassword) AccountR.string.account_change_password else AccountR.string.account_set_password), Modifier.padding(bottom = 12.dp))
     val activity = LocalActivity.current ?: return@MeelCard
     if (hasPassword) {
-        Field(old, stringResource(AccountR.string.account_current_password), isPassword = true)
+        Field(old, stringResource(AccountR.string.account_current_password), isPassword = true, placeholder = stringResource(AccountR.string.account_password_enter))
     } else {
         Note(stringResource(if (model.hasGoogle) AccountR.string.account_confirm_first_google else AccountR.string.account_confirm_first), Modifier.padding(bottom = 12.dp))
     }
-    Field(new, stringResource(AccountR.string.account_new_password), hint = stringResource(AccountR.string.account_at_least, SHORTEST_PASSWORD), isPassword = true)
+    Field(new, stringResource(AccountR.string.account_new_password), hint = stringResource(AccountR.string.account_at_least, SHORTEST_PASSWORD), isPassword = true, placeholder = stringResource(AccountR.string.account_password_choose))
     Problem(message)
     MeelButton(
         stringResource(AccountR.string.account_save_password),
@@ -80,7 +80,7 @@ internal fun NewCodesPage(model: AccountViewModel, onBack: () -> Unit) {
     val password = rememberSecretState()
     Page(stringResource(AccountR.string.account_new_codes), onBack = onBack) {
         Note(stringResource(AccountR.string.account_ten_codes), Modifier.padding(bottom = 20.dp))
-        Field(password, stringResource(AccountR.string.account_current_password), isPassword = true)
+        Field(password, stringResource(AccountR.string.account_current_password), isPassword = true, placeholder = stringResource(AccountR.string.account_password_enter))
         Problem(message)
         MeelButton(stringResource(AccountR.string.account_make_codes), { model.renewCodes(password.text.toString()) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
     }
@@ -95,7 +95,7 @@ internal fun LinkGooglePage(model: AccountViewModel, onBack: () -> Unit) {
     val password = rememberSecretState()
     Page(stringResource(AccountR.string.account_link_google), onBack = onBack) {
         Note(stringResource(AccountR.string.account_google_opens), Modifier.padding(bottom = 20.dp))
-        Field(password, stringResource(AccountR.string.account_current_password), isPassword = true)
+        Field(password, stringResource(AccountR.string.account_current_password), isPassword = true, placeholder = stringResource(AccountR.string.account_password_enter))
         Problem(message)
         MeelButton(stringResource(AccountR.string.account_choose_google), { model.linkGoogle(activity, password.text.toString(), onBack) }, isEnabled = password.text.isNotEmpty(), isBusy = isBusy)
     }

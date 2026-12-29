@@ -4,10 +4,15 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.4] - 2026-12-29
+
 New backups cannot be restored by earlier versions of Meel. Backups made before still open.
 
 ### Added
 
+- A redesigned Home screen with a new greeting, today's steps, this week, your streak and your latest activity.
+- Profile pictures: choose one of 20 when you set up, and change it under Account. It shows on the Account tab.
+- Your streak card shows how far the next streak is and your best so far.
 - Trim the start or end of an activity, cut a stretch out of the middle, or split it into two.
 - Import TCX and FIT files besides GPX, and open activity files from other apps. Meel asks before saving.
 - Export all activities at once as a zip of GPX files.
@@ -20,6 +25,12 @@ New backups cannot be restored by earlier versions of Meel. Backups made before 
 
 ### Changed
 
+- A new tab bar, screen transitions and selectors, and no grey wash on press.
+- Activity, Progress and Account have a cleaner layout, with new run and walk icons.
+- The route on Home is coloured by pace, as on the map.
+- Steps and effort share a row on an activity.
+- Days of the week show whether they counted, were missed or are today.
+- Text boxes show an example of what to type.
 - Finishing takes a hold, and the notification offers it only after a pause.
 - Restoring a backup shows what it holds and asks first. It works on large histories and shows its progress.
 - Deleting a saved route asks first.
@@ -49,7 +60,7 @@ New backups cannot be restored by earlier versions of Meel. Backups made before 
 - Passwords and map keys are not kept in saved screen state, and cached map pictures and shared files are cleared.
 - Releases are built from pinned actions and verified dependencies, and signed in a protected environment.
 
-## [0.3.0] - 2026-12-27
+## [0.3] - 2026-12-27
 
 ### Added
 
@@ -127,7 +138,7 @@ New backups cannot be restored by earlier versions of Meel. Backups made before 
 - With step permission permanently denied, Start no longer opens system settings behind the countdown.
 - An activity without distance can be edited without making one up.
 
-## [0.2.0] - 2026-12-23
+## [0.2] - 2026-12-23
 
 ### Added
 
@@ -147,7 +158,7 @@ New backups cannot be restored by earlier versions of Meel. Backups made before 
 - Goals stay round when units change.
 - Day names follow a change of language.
 
-## [0.1.0] - 2026-12-23
+## [0.1] - 2026-12-23
 
 ### Added
 

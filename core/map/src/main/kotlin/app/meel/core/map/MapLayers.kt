@@ -62,7 +62,7 @@ private const val EDGE = 4f
 private const val ROUTE_FILL = -1f
 
 /** From slow to fast. Told apart by brightness too, not only by hue. */
-internal val PaceColors = listOf(0xFFD9423A, 0xFFF08A3C, 0xFFF5CF58, 0xFF56C7B0, 0xFF2F8CFF).map { it.toInt() }
+val PaceColors = listOf(0xFFD9423A, 0xFFF08A3C, 0xFFF5CF58, 0xFF56C7B0, 0xFF2F8CFF).map { it.toInt() }
 
 /** Colours for drawing over the current map. */
 internal class Ink(val line: Int, val edge: Int, val accent: Int, val pill: Int, val onPill: Int, val scale: Float)
