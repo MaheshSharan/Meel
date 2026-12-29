@@ -1,5 +1,11 @@
 package app.meel.core.design
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.spring
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -310,24 +316,55 @@ fun Field(
 }
 
 /** One choice out of a few. */
+/** One line to search in, with its own words inside it until something is typed. */
+@Composable
+fun SearchBox(state: TextFieldState, hint: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    BasicTextField(
+        state, modifier.fillMaxWidth().semantics { contentDescription = hint }, lineLimits = TextFieldLineLimits.SingleLine,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.onSurface),
+        decorator = { typed ->
+            Row(
+                Modifier.clip(CircleShape).background(colors.surfaceContainer).border(1.dp, colors.outlineVariant, CircleShape)
+                    .heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_magnifying_glass), null, Modifier.size(20.dp), colors.onSurfaceVariant)
+                Box(Modifier.weight(1f)) {
+                    if (state.text.isEmpty()) Text(hint, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                    typed()
+                }
+            }
+        },
+    )
+}
+
 @Composable
 fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val place by animateFloatAsState(index.toFloat(), spring(dampingRatio = 0.8f, stiffness = 420f), label = "choice")
     Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer).padding(4.dp).selectableGroup(),
-        Arrangement.spacedBy(4.dp),
+        modifier.fillMaxWidth().clip(CircleShape).background(colors.surfaceContainer).border(1.dp, colors.outlineVariant, CircleShape).padding(4.dp)
+            .drawBehind {
+                if (options.isEmpty()) return@drawBehind
+                val slot = size.width / options.size
+                // Counted from the right where the page reads that way.
+                val at = if (layoutDirection == LayoutDirection.Rtl) options.size - 1 - place else place
+                drawRoundRect(colors.surfaceContainerHighest, Offset(slot * at, 0f), Size(slot, size.height), CornerRadius(size.height / 2))
+            }
+            .selectableGroup(),
     ) {
         options.forEach { (value, label) ->
             val isSelected = value == selected
-            val fill by animateColorAsState(if (isSelected) colors.primary else Color.Transparent, label = "fill")
             Box(
-                Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(fill)
+                Modifier.weight(1f).clip(CircleShape)
                     .selectable(isSelected, role = Role.RadioButton) { onSelect(value) }
-                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+                    .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 8.dp),
                 Alignment.Center,
             ) {
                 Text(
-                    label, color = if (isSelected) colors.onPrimary else colors.onSurface, textAlign = TextAlign.Center,
+                    label, color = if (isSelected) colors.onSurface else colors.onSurfaceVariant, textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

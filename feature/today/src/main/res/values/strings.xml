@@ -48,7 +48,11 @@
     <string name="today_line_afternoon">Time to stretch your legs?</string>
     <string name="today_line_evening">Ready for an evening run?</string>
     <string name="today_line_night">A short walk before bed?</string>
-    <string name="today_greeting">%1$s, %2$s</string>
+    <string name="today_greeting_first">%1$s,</string>
+    <string name="today_name_wave">%1$s 👋</string>
+    <string name="today_import">Import files</string>
+    <string name="today_add">Add an activity</string>
+    <string name="today_of_goal_dot">of %1$s • %2$s%%</string>
     <string name="today_latest_activity">Latest activity</string>
     <string name="today_latest_empty">Your first run or walk lands here.</string>
     <string name="today_view_all">View all</string>

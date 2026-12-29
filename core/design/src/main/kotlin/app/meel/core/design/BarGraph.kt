@@ -56,6 +56,8 @@ fun BarGraph(
     goal: GoalLine? = null,
     /** Drawn in the accent colour, for the current hour or day. */
     marked: Int? = null,
+    /** One colour for every bar, for a chart that says nothing by colour. */
+    tint: Color? = null,
     height: Dp = 130.dp,
     hasAxis: Boolean = true,
     axis: (Double) -> String = ::axisNumber,
@@ -80,7 +82,8 @@ fun BarGraph(
         val x = { i: Int -> slot * i + slot / 2 }
         grid(style, plot, sides)
         values.forEachIndexed { i, value ->
-            val color = barColor(colors, i, value, goal?.value, marked)
+            // An empty place keeps a faint stub of the same colour.
+            val color = tint?.let { if (value > 0) it else it.copy(alpha = 0.35f) } ?: barColor(colors, i, value, goal?.value, marked)
             val shown = if (chosen == null || chosen == i || value <= 0) color else color.copy(alpha = DIMMED)
             bar(plot, x(i), slot, (value / top * plot.height * growth.value).toFloat(), shown)
         }

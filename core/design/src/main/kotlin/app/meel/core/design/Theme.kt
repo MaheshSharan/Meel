@@ -1,6 +1,13 @@
 package app.meel.core.design
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -43,11 +50,11 @@ private val Dark = darkColorScheme(
     secondary = Color(0xFF3D94FF), onSecondary = Color.White,
     secondaryContainer = Color(0xFF14263D), onSecondaryContainer = Color(0xFFBBD9FF),
     tertiary = Color(0xFF3EC17A), onTertiary = Color.Black,
-    background = Color(0xFF0A0B10), onBackground = Color.White,
-    surface = Color(0xFF0A0B10), onSurface = Color.White, onSurfaceVariant = Color(0xFFA4AAB8),
-    surfaceContainerLowest = Color(0xFF0A0B10), surfaceContainerLow = Color(0xFF12141B),
-    surfaceContainer = Color(0xFF181B24), surfaceContainerHigh = Color(0xFF242835), surfaceContainerHighest = Color(0xFF353A4A),
-    outline = Color(0xFF7F8697), outlineVariant = Color(0xFF2A2F3C),
+    background = Color(0xFF06080D), onBackground = Color.White,
+    surface = Color(0xFF06080D), onSurface = Color.White, onSurfaceVariant = Color(0xFFA4AAB8),
+    surfaceContainerLowest = Color(0xFF06080D), surfaceContainerLow = Color(0xFF0D1017),
+    surfaceContainer = Color(0xFF121621), surfaceContainerHigh = Color(0xFF1D2230), surfaceContainerHighest = Color(0xFF2C3243),
+    outline = Color(0xFF7F8697), outlineVariant = Color(0xFF222838),
     error = Color(0xFFFF6B7A), onError = Color.Black,
 )
 
@@ -97,6 +104,15 @@ private val Corners = Shapes(
 
 val LocalIsDark = staticCompositionLocalOf { false }
 
+private object NoIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
+
+    override fun equals(other: Any?) = other === this
+
+    override fun hashCode() = 0
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MeelTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val isDark = when (mode) {
@@ -105,6 +121,9 @@ fun MeelTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         ThemeMode.DARK -> true
     }
     CompositionLocalProvider(LocalIsDark provides isDark) {
-        MaterialTheme(if (isDark) Dark else Light, Corners, Type, content)
+        MaterialTheme(if (isDark) Dark else Light, Corners, Type) {
+            // No grey wash under a finger. What can be pressed shrinks a little instead, see pressable.
+            CompositionLocalProvider(LocalRippleConfiguration provides null, LocalIndication provides NoIndication, content = content)
+        }
     }
 }

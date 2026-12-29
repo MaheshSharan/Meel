@@ -2,6 +2,9 @@ package app.meel
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,21 +24,31 @@ internal class TabNavigation(private val stacks: List<NavBackStack<NavKey>>, pri
     private val roots = stacks.map { it.first() }
     private val stack get() = stacks[selected.intValue]
 
+    /** 1 when the next screen lies to the right of this one, -1 when to the left. */
+    var direction = 1
+        private set
+
+    /** Set by Home's import button, for the log to open its file picker. */
+    var isImportAsked by mutableStateOf(false)
+
     val tab: NavKey get() = roots[selected.intValue]
     val top: NavKey get() = stack.last()
     val isAtRoot: Boolean get() = stack.size == 1
 
     fun open(key: NavKey) {
+        direction = 1
         if (stack.lastOrNull() != key) stack.add(key)
     }
 
     fun back() {
+        direction = -1
         if (stack.size > 1) stack.removeLastOrNull() else selected.intValue = 0
     }
 
     /** Choosing the tab that is already open goes back to its first screen. */
     fun openTab(key: NavKey) {
         val index = roots.indexOf(key)
+        direction = if (index < selected.intValue) -1 else 1
         if (index == selected.intValue) reset(index) else selected.intValue = index
     }
 

@@ -1,5 +1,6 @@
 package app.meel.feature.activities
 
+import app.meel.core.design.SearchBox
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +42,6 @@ import app.meel.core.design.ActivityRow
 import app.meel.core.design.ButtonKind
 import app.meel.core.design.Choice
 import app.meel.core.design.EmptyState
-import app.meel.core.design.Field
 import app.meel.core.design.MeelButton
 import app.meel.core.design.Note
 import app.meel.core.design.PandaPose
@@ -68,11 +69,24 @@ internal class LogActions(
 
 /** Every activity, newest first, grouped by month. */
 @Composable
-fun LogScreen(onOpen: (Long) -> Unit, onAdd: () -> Unit, onStart: (isWalk: Boolean) -> Unit, model: LogViewModel = hiltViewModel()) {
+fun LogScreen(
+    onOpen: (Long) -> Unit,
+    onAdd: () -> Unit,
+    onStart: (isWalk: Boolean) -> Unit,
+    /** Asked from another screen to pick files to import. */
+    isImportAsked: Boolean = false,
+    onImportAsked: () -> Unit = {},
+    model: LogViewModel = hiltViewModel(),
+) {
     val state by model.state.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
     val isImporting by model.isImporting.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(OpenMultipleDocuments()) { if (it.isNotEmpty()) model.import(it) }
+    LaunchedEffect(isImportAsked) {
+        if (!isImportAsked) return@LaunchedEffect
+        onImportAsked()
+        picker.launch(arrayOf("*/*"))
+    }
     val actions = LogActions(onOpen, onAdd, { picker.launch(arrayOf("*/*")) }, onStart) { model.message.value = null }
     state?.let { LogPage(it, isImporting, message, actions) }
 }
@@ -96,7 +110,7 @@ internal fun LogPage(log: LogState, isImporting: Boolean, message: String?, acti
                 val kinds = listOf(null to Strings.string.filter_all, ActivityType.RUN to Strings.string.filter_runs, ActivityType.WALK to Strings.string.filter_walks)
                 Choice(kinds.map { (kind, name) -> kind to stringResource(name) }, filter, { filter = it }, Modifier.padding(top = 16.dp))
             }
-            item { Field(search, stringResource(Strings.string.log_search), Modifier.padding(top = 12.dp)) }
+            item { SearchBox(search, stringResource(Strings.string.log_search), Modifier.padding(top = 12.dp)) }
             if (months.isEmpty()) {
                 item {
                     if (query.isBlank()) NoneOfKind(filter == ActivityType.RUN, actions.onStart) else Note(stringResource(Strings.string.log_no_match), Modifier.padding(top = 24.dp, start = 4.dp))

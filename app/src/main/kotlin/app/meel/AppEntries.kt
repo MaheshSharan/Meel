@@ -26,10 +26,17 @@ internal fun appEntries(nav: TabNavigation, openReady: (isWalk: Boolean) -> Unit
             HomeActions(
                 openReady, { nav.open(StepsKey) }, { nav.open(WeekKey) }, { nav.open(StreakKey) },
                 { nav.open(ActivityKey(it)) }, { nav.openTab(LogKey) },
+                onImport = {
+                    nav.isImportAsked = true
+                    nav.openTab(LogKey)
+                },
+                onAdd = { nav.open(EditKey(null)) },
             ),
         )
     }
-    entry<LogKey> { LogScreen({ nav.open(ActivityKey(it)) }, { nav.open(EditKey(null)) }, openReady) }
+    entry<LogKey> {
+        LogScreen({ nav.open(ActivityKey(it)) }, { nav.open(EditKey(null)) }, openReady, nav.isImportAsked, onImportAsked = { nav.isImportAsked = false })
+    }
     entry<ProgressKey> { ProgressScreen({ nav.open(ActivityKey(it)) }, { nav.open(HeatmapKey) }) }
     entry<AccountKey> { AccountScreen({ nav.open(AccountPageKey(it)) }) }
     entry<ReadyKey> { key ->

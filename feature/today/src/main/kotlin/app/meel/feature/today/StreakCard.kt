@@ -1,5 +1,6 @@
 package app.meel.feature.today
 
+import androidx.compose.ui.graphics.Color
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +49,8 @@ internal fun streakLine(days: Int, isTodayDone: Boolean) = when {
     else -> TodayR.string.today_streak_begin
 }
 
+private val GOLD = Color(0xFFF5B942)
+
 /** The streak and which days of this week counted. */
 @Composable
 internal fun StreakCard(home: HomeState, onStreak: () -> Unit) {
@@ -63,10 +66,10 @@ internal fun StreakCard(home: HomeState, onStreak: () -> Unit) {
 }
 
 @Composable
-private fun WeekDots(today: LocalDate, activeDays: Set<LocalDate>) {
+internal fun WeekDots(today: LocalDate, activeDays: Set<LocalDate>, isHollow: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val locale = LocalConfiguration.current.locales[0]
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().padding(top = if (isHollow) 6.dp else 10.dp), Arrangement.SpaceBetween) {
         repeat(7) { offset ->
             val day = today.weekStart().plusDays(offset.toLong())
             val isActive = day in activeDays
@@ -77,11 +80,25 @@ private fun WeekDots(today: LocalDate, activeDays: Set<LocalDate>) {
                 },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val mark = when {
+                    isActive -> R.drawable.ic_check
+                    day == today -> R.drawable.ic_person_simple_run
+                    day < today -> R.drawable.ic_minus
+                    else -> null
+                }
+                // The week counts in green, the streak in gold, so the two rows are told apart.
+                val done = if (isHollow) colors.tertiary else GOLD
                 Box(
-                    Modifier.size(32.dp).clip(CircleShape).background(if (isActive) colors.tertiary else colors.surfaceContainerHigh)
-                        .border(2.dp, if (day == today) colors.onSurface else colors.outlineVariant, CircleShape),
+                    Modifier.size(if (isHollow) 26.dp else 32.dp).clip(CircleShape)
+                        .background(if (isActive) done else if (isHollow) Color.Transparent else colors.surfaceContainerHigh)
+                        .border(2.dp, if (day == today) colors.onSurface else if (isHollow) colors.surfaceContainerHighest else colors.outlineVariant, CircleShape),
                     Alignment.Center,
-                ) { if (isActive) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp), colors.onTertiary) }
+                ) {
+                    if (mark != null) {
+                        val tint = if (isActive) Color.Black else if (day == today) colors.onSurface else colors.outline
+                        Icon(painterResource(mark), null, Modifier.size(if (isHollow) 14.dp else 16.dp), tint)
+                    }
+                }
                 Text(weekdayLabels(locale)[offset], Modifier.padding(top = 4.dp), colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
         }

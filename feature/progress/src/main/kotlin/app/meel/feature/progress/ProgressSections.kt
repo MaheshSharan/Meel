@@ -1,5 +1,15 @@
 package app.meel.feature.progress
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.annotation.DrawableRes
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import app.meel.core.design.BarGraph
 import app.meel.core.design.ListRow
 import app.meel.core.design.MeelCard
-import app.meel.core.design.Metric
 import app.meel.core.design.Note
 import app.meel.core.design.R
 import app.meel.core.design.Tip
@@ -56,7 +65,10 @@ private fun timeAxis(longest: Double, resources: Resources): (Double) -> String 
 
 /** The total of the period, how it compares, and a bar for each day or month. */
 @Composable
-internal fun TrendCard(state: ProgressState, span: Span, back: Int, measure: Measure) = MeelCard {
+internal fun TrendCard(state: ProgressState, span: Span, back: Int, measure: Measure, onMeasure: (Measure) -> Unit) = MeelCard {
+    Row(Modifier.padding(bottom = 16.dp).selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        Measure.entries.forEach { MeasureChip(stringResource(it.label), it == measure) { onMeasure(it) } }
+    }
     val me = state.profile
     var picked by rememberSaveable(span, back, measure) { mutableStateOf<Int?>(null) }
     val slots = span.slots(state.today, back)
@@ -78,20 +90,46 @@ internal fun TrendCard(state: ProgressState, span: Span, back: Int, measure: Mea
             val pattern = if (span == Span.YEAR) "MMMM" else "EEE d MMM"
             Tip(measure.text(bars[it], me, resources), slots[it].from.format(DateTimeFormatter.ofPattern(pattern)))
         },
-        height = 160.dp,
+        tint = BarBlue, height = 150.dp,
         // One unit for the whole axis: the chart's top value decides it.
         axis = if (measure == Measure.TIME) timeAxis(bars.maxOf { measure.value(it, me) }, resources) else ::axisNumber,
     )
+}
+
+private val BarBlue = Color(0xFF4AA8FF)
+private val Gold = Color(0xFFF5B942)
+
+@Composable
+private fun MeasureChip(label: String, isSelected: Boolean, onSelect: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        label,
+        Modifier.clip(CircleShape).background(if (isSelected) colors.onSurface else Color.Transparent)
+            .border(1.dp, if (isSelected) colors.onSurface else colors.outlineVariant, CircleShape)
+            .selectable(isSelected, role = Role.RadioButton, onClick = onSelect).padding(horizontal = 14.dp, vertical = 8.dp),
+        if (isSelected) colors.surface else colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall,
+    )
+}
+
+/** A number under its sign, one of a row of them. */
+@Composable
+private fun Stat(@DrawableRes icon: Int, value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    }
 }
 
 @Composable
 internal fun PeriodCard(state: ProgressState, inside: List<Activity>) = MeelCard {
     val units = state.profile.units
     CardTitle(stringResource(ProgressR.string.progress_in_period))
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
-        Metric("${inside.size}", stringResource(ProgressR.string.progress_activities), Modifier.weight(1f))
-        Metric(Format.hoursMinutes(inside.sumOf { it.movingMillis }), stringResource(ProgressR.string.progress_moving_time), Modifier.weight(1.4f))
-        Metric(Format.climb(inside.sumOf { it.climbM ?: 0.0 }, units), stringResource(ProgressR.string.progress_climb), Modifier.weight(1f), Format.climbUnit(units))
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(12.dp)) {
+        Stat(R.drawable.ic_sneaker, "${inside.size}", stringResource(ProgressR.string.progress_activities), Modifier.weight(1f))
+        Stat(R.drawable.ic_timer, Format.hoursMinutes(inside.sumOf { it.movingMillis }), stringResource(ProgressR.string.progress_moving_time), Modifier.weight(1.4f))
+        val climb = "${Format.climb(inside.sumOf { it.climbM ?: 0.0 }, units)} ${Format.climbUnit(units)}"
+        Stat(R.drawable.ic_mountains, climb, stringResource(ProgressR.string.progress_climb), Modifier.weight(1f))
     }
 }
 
@@ -104,9 +142,9 @@ internal fun LoadCard(state: ProgressState, inside: List<Activity>, from: LocalD
         return@MeelCard
     }
     val weeks = ((ChronoUnit.DAYS.between(from, minOf(until, state.today)) + 1) / 7.0).coerceAtLeast(1.0)
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
-        Metric(Format.count(loads.sum().toLong()), stringResource(ProgressR.string.progress_total), Modifier.weight(1f))
-        Metric(Format.count((loads.sum() / weeks).toLong()), stringResource(ProgressR.string.progress_a_week), Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(12.dp)) {
+        Stat(R.drawable.ic_lightning, Format.count(loads.sum().toLong()), stringResource(ProgressR.string.progress_total), Modifier.weight(1f))
+        Stat(R.drawable.ic_calendar_blank, Format.count((loads.sum() / weeks).toLong()), stringResource(ProgressR.string.progress_a_week), Modifier.weight(1f))
     }
     Note(stringResource(ProgressR.string.progress_load_explained), Modifier.padding(top = 10.dp))
 }
@@ -118,20 +156,22 @@ internal fun Bests(state: ProgressState, onOpen: (Long) -> Unit) {
         Note(stringResource(ProgressR.string.progress_bests_empty))
         return
     }
-    state.bests.chunked(2).forEach { pair ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            pair.forEach { best ->
-                val date = state.activity(best.activityId)?.date
-                Column(Modifier.weight(1f).pressable { onOpen(best.activityId) }.card().padding(14.dp), Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_trophy), null, Modifier.padding(end = 6.dp).size(18.dp), MaterialTheme.colorScheme.tertiary)
-                        Text(Format.raceName(best.distanceM), style = MaterialTheme.typography.titleSmall)
-                    }
-                    Text(Format.duration(best.movingMillis), style = MaterialTheme.typography.headlineSmall)
-                    Note(date?.let { Format.date(it) } ?: Format.EMPTY)
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().card().padding(horizontal = 18.dp)) {
+        state.bests.forEachIndexed { i, best ->
+            if (i > 0) HorizontalDivider(color = colors.outlineVariant)
+            val date = state.activity(best.activityId)?.date
+            Row(
+                Modifier.fillMaxWidth().pressable { onOpen(best.activityId) }.padding(vertical = 14.dp).semantics(mergeDescendants = true) {},
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_trophy), null, Modifier.size(24.dp), Gold)
+                Column(Modifier.weight(1f)) {
+                    Text(Format.raceName(best.distanceM), style = MaterialTheme.typography.titleMedium)
+                    Text(date?.let { Format.date(it) } ?: Format.EMPTY, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
+                Text(Format.duration(best.movingMillis), style = MaterialTheme.typography.headlineSmall)
             }
-            if (pair.size == 1) Column(Modifier.weight(1f)) {}
         }
     }
 }

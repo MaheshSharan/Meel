@@ -1,9 +1,7 @@
 package app.meel.core.design
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,20 +31,25 @@ fun ActivityRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val isRun = activity.type == ActivityType.RUN
-    Row(
-        modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 14.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(52.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer), Alignment.Center) {
-            Icon(painterResource(if (isRun) R.drawable.ic_person_simple_run else R.drawable.ic_person_simple_walk), stringResource(if (isRun) R.string.design_run else R.string.design_walk), Modifier.size(26.dp))
+    Column(modifier.fillMaxWidth().pressable(onClick = onOpen).padding(vertical = 16.dp).semantics(mergeDescendants = true) {}) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Icon(painterResource(if (isRun) R.drawable.ic_sneaker else R.drawable.ic_person_simple_walk), stringResource(if (isRun) R.string.design_run else R.string.design_walk), Modifier.size(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(activity.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(moment, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(painterResource(R.drawable.ic_caret_right), null, Modifier.size(16.dp), colors.onSurfaceVariant)
         }
-        Column(Modifier.weight(1f)) {
-            Text(activity.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Note("$moment · ${Format.duration(activity.movingMillis)}")
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text("${Format.distance(activity.distanceM, units)} ${Format.distanceUnit(units)}", style = MaterialTheme.typography.titleMedium)
-            Note("${Format.pace(activity.movingMillis, activity.distanceM, units)} ${Format.paceUnit(units)}")
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            Number("${Format.distance(activity.distanceM, units)} ${Format.distanceUnit(units)}", stringResource(R.string.design_distance), Modifier.weight(1f))
+            Number(Format.duration(activity.movingMillis), stringResource(R.string.design_time), Modifier.weight(1f))
+            Number("${Format.pace(activity.movingMillis, activity.distanceM, units)} ${Format.paceUnit(units)}", stringResource(R.string.design_pace), Modifier.weight(1f))
         }
     }
+}
+
+@Composable
+private fun Number(value: String, label: String, modifier: Modifier) = Column(modifier) {
+    Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
 }

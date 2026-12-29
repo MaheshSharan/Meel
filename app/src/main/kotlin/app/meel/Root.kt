@@ -8,7 +8,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
@@ -197,6 +200,11 @@ internal fun SystemBars() {
     }
 }
 
+/** The next screen comes a short way in from its side while the old one leaves the other way. */
+private fun slide(direction: Int) =
+    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { direction * it / 5 } + fadeIn(tween(220))) togetherWith
+        (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -direction * it / 5 } + fadeOut(tween(140)))
+
 @Composable
 private fun Main(model: RootViewModel) {
     val nav = rememberTabNavigation()
@@ -233,8 +241,8 @@ private fun Main(model: RootViewModel) {
             // The tab bar already keeps clear of the system bar, so the screen above must not do it again.
             modifier = Modifier.weight(1f).then(if (hasBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
             onBack = nav::back,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-            popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            transitionSpec = { slide(nav.direction) },
+            popTransitionSpec = { slide(nav.direction) },
             predictivePopTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
         )
         if (hasBar) {

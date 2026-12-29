@@ -26,4 +26,7 @@
     <string name="design_activity_reason">Counts your steps</string>
     <string name="design_notifications">Notifications</string>
     <string name="design_notifications_reason">Your run on the lock screen</string>
+    <string name="design_distance">Distance</string>
+    <string name="design_time">Time</string>
+    <string name="design_pace">Pace</string>
 </resources>

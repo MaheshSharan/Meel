@@ -46,8 +46,7 @@ internal fun ProgressPage(state: ProgressState, onOpen: (Long) -> Unit, onHeatma
             Modifier.padding(vertical = 12.dp),
         )
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Choice(Measure.entries.map { it to stringResource(it.label) }, measure, { measure = it })
-            TrendCard(state, span, back, measure)
+            TrendCard(state, span, back, measure) { measure = it }
             val inside = state.within(slots.first().from, slots.last().until)
             PeriodCard(state, inside)
             LoadCard(state, inside, slots.first().from, slots.last().until)

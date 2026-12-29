@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,10 +33,12 @@ import app.meel.core.model.Format
 import app.meel.core.model.Lap
 import kotlin.math.sin
 
-/** The one surface of the app: soft grey fade, thin edge, 16 dp corners. */
+private val CardShape = RoundedCornerShape(22.dp)
+
+/** The one surface of the app: soft grey fade, thin edge, 22 dp corners. */
 @Composable
-fun Modifier.card(): Modifier = clip(MaterialTheme.shapes.large).background(Fades.surface)
-    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.large)
+fun Modifier.card(): Modifier = clip(CardShape).background(Fades.surface)
+    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CardShape)
 
 @Composable
 fun MeelCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
