@@ -4,6 +4,51 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+New backups cannot be restored by earlier versions of Meel. Backups made before still open.
+
+### Added
+
+- Trim the start or end of an activity, cut a stretch out of the middle, or split it into two.
+- Import TCX and FIT files besides GPX, and open activity files from other apps. Meel asks before saving.
+- Export all activities at once as a zip of GPX files.
+- Heart rate zones from a maximum heart rate you set, live and on each activity.
+- Shoes: note which pair you wore and see how far each has gone.
+- Search the log by title or note.
+- A recovery screen when the phone has lost the key to Meel's data.
+- A privacy policy.
+- Builds for Google Play, without the self updater, and for free software stores, without Google libraries.
+
+### Changed
+
+- Finishing takes a hold, and the notification offers it only after a pause.
+- Restoring a backup shows what it holds and asks first. It works on large histories and shows its progress.
+- Deleting a saved route asks first.
+- With app lock on, Meel also locks during a recording and blocks screenshots. Android 13 and newer never show Meel in the recent apps list.
+- A long pause asks for fewer positions, to save battery.
+- Running periods are compared with the same part of the one before, and the week starts on your region's first day.
+
+### Fixed
+
+- Distance, climb, time and steps after jumps in position, lost signal, mixed altitude sources, clock changes and drops in the step counter.
+- Walking while the step counter stays still, as with a stroller, now measures distance.
+- Recording is harder to lose: starting just before locking the phone, starting while the last run is still saving, and a sleeping phone.
+- A warning when the GPS signal is lost, and clearer voice cues.
+- Updating Meel no longer overwrites a distance or time you typed, heights from a file or your auto-pause choice.
+- Recovery codes are offered again until you confirm you saved them.
+- Importing no longer duplicates or shortens an activity, leaves out other sports and rides, and keeps pauses as breaks in exported files.
+- Maps appear without waiting for Google or Esri, keep their credits visible, and offline downloads carry on and can be resumed.
+- App lock keeps your screen and unsaved edits, and can always be passed or turned off.
+- The share picture says truthfully what your privacy zones hide, and draws no line across them.
+- Charts, large text, TalkBack and right-to-left layouts.
+- Many smaller crashes, including ones from missing system screens and Health Connect.
+
+### Security
+
+- The login wait can no longer be skipped by changing the phone's clock.
+- Adding a password or linking Google asks you to confirm it is you.
+- Passwords and map keys are not kept in saved screen state, and cached map pictures and shared files are cleared.
+- Releases are built from pinned actions and verified dependencies, and signed in a protected environment.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
