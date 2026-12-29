@@ -29,4 +29,5 @@
     <string name="design_distance">Distance</string>
     <string name="design_time">Time</string>
     <string name="design_pace">Pace</string>
+    <string name="design_avatar">Picture %1$d</string>
 </resources>

@@ -180,7 +180,7 @@
     <string name="account_start_using">Start using Meel</string>
     <string name="account_allow_all">Allow all</string>
     <string name="account_not_now">Not now</string>
-    <string name="account_step_two">Step 2 of 2. Your activities are saved on this phone.</string>
+    <string name="account_step_two">Step 3 of 3. Your activities are saved on this phone.</string>
     <string name="account_optional">Optional</string>
     <string name="account_bluetooth_after">Bluetooth, only after you pick one</string>
     <string name="account_android_settings">Android app settings</string>
@@ -248,7 +248,9 @@
     <string name="account_choose_google">Choose Google account</string>
     <string name="account_set_goals">Set your goals, %1$s</string>
     <string name="account_continue">Continue</string>
-    <string name="account_step_one">Step 1 of 2</string>
+    <string name="account_step_one">Step 1 of 3</string>
+    <string name="account_step_goals">Step 2 of 3</string>
+    <string name="account_pick_picture">Choose your picture</string>
     <string name="account_shoes_text">Choose the shoes on an activity\'s page, and their distance adds up here.</string>
     <string name="account_pair_name">Name of the pair</string>
     <string name="account_add_shoes">Add shoes</string>
@@ -337,4 +339,15 @@
         <item quantity="one">%1$s privacy zone</item>
         <item quantity="other">%1$s privacy zones</item>
     </plurals>
+    <string name="account_key_paste">Paste key</string>
+    <string name="account_password_choose">Choose a password</string>
+    <string name="account_password_retype">Type it again</string>
+    <string name="account_password_enter">Enter password</string>
+    <string name="account_code_enter">Enter code</string>
+    <string name="account_weight_example_kg">e.g. 70</string>
+    <string name="account_weight_example_pounds">e.g. 150</string>
+    <string name="account_max_heart_example">e.g. 190</string>
+    <string name="account_place_example">e.g. Home</string>
+    <string name="account_pair_example">e.g. Daily trainers</string>
+    <string name="account_name_example">e.g. Asha</string>
 </resources>

@@ -215,4 +215,8 @@
     <string name="shoes_title">Shoes</string>
     <string name="shoes_none_chosen">None chosen</string>
     <string name="shoes_none">No shoes</string>
+    <string name="edit_note_example">How did it go?</string>
+    <string name="edit_title_example">e.g. Morning run</string>
+    <string name="edit_distance_example">e.g. 5.0</string>
+    <string name="edit_zero">0</string>
 </resources>

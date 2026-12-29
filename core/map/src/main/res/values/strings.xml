@@ -15,4 +15,5 @@
     <string name="map_key_get">Get a free key</string>
     <string name="map_key_field">Your ArcGIS key</string>
     <string name="map_key_save">Save key</string>
+    <string name="map_key_paste">Paste key</string>
 </resources>

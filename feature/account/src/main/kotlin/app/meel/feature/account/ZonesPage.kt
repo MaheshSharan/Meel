@@ -64,7 +64,7 @@ private fun AddZone(model: AccountViewModel) = MeelCard(Modifier.padding(top = 1
     val add = { model.addZoneHere(name.text.toString().trim().ifEmpty { unnamed }.take(40), radius) {} }
     val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) { if (it) add() }
     CardTitle(stringResource(AccountR.string.account_add_here), Modifier.padding(bottom = 12.dp))
-    Field(name, stringResource(AccountR.string.account_name), keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+    Field(name, stringResource(AccountR.string.account_name), keyboard = KeyboardOptions(KeyboardCapitalization.Words), placeholder = stringResource(AccountR.string.account_place_example))
     Choice(listOf(100, 200, 400).map { it to stringResource(AccountR.string.account_metres, it) }, radius, { radius = it }, Modifier.padding(bottom = 16.dp))
     Problem(message)
     MeelButton(stringResource(AccountR.string.account_add_zone), { if (location.isGranted) add() else location.ask() }, icon = R.drawable.ic_plus, isBusy = isBusy)

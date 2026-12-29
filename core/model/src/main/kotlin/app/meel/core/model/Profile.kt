@@ -16,6 +16,8 @@ enum class MapLook(val label: String) { STANDARD("Standard"), SATELLITE("Satelli
 data class Profile(
     val createdAtMillis: Long,
     val name: String,
+    /** Number of the chosen picture, from 1. 0 shows the first letter of the name. */
+    val avatar: Int = 0,
     /** Set when a Google account is linked. */
     val email: String? = null,
     val passwordHash: String? = null,

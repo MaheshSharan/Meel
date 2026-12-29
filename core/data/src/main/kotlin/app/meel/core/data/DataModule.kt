@@ -99,9 +99,15 @@ private object Shoes : Migration(8, 9) {
     }
 }
 
+private object Avatars : Migration(9, 10) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE profile ADD COLUMN avatar INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 /** Every step from the first version to the current one. */
 internal val MIGRATIONS = arrayOf(
-    LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause, HeartZonesColumns, Shoes,
+    LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause, HeartZonesColumns, Shoes, Avatars,
 )
 
 @Module

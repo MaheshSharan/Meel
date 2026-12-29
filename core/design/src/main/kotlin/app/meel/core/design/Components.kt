@@ -249,6 +249,8 @@ fun Field(
     isSingleLine: Boolean = true,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     autofill: ContentType? = null,
+    /** Shown inside the box until something is typed. Keep it short enough for one line. */
+    placeholder: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
@@ -276,7 +278,12 @@ fun Field(
                     .border(2.dp, edge, MaterialTheme.shapes.small).heightIn(min = 54.dp).padding(start = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f).padding(vertical = 14.dp)) { text() }
+                Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                    if (state.text.isEmpty() && placeholder != null) {
+                        Text(placeholder, color = colors.onSurfaceVariant.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    text()
+                }
                 if (isPassword) {
                     RoundIcon(
                         if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,

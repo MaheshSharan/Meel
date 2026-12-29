@@ -208,6 +208,7 @@ private fun slide(direction: Int) =
 @Composable
 private fun Main(model: RootViewModel) {
     val nav = rememberTabNavigation()
+    val me = model.state.collectAsStateWithLifecycle().value.profile
     val requested by model.requested.collectAsStateWithLifecycle()
     val finished by RecordingService.finished.collectAsStateWithLifecycle()
     // Once something new is recorded, "Save it" would end that instead.
@@ -247,7 +248,7 @@ private fun Main(model: RootViewModel) {
         )
         if (hasBar) {
             LiveBar { nav.open(LiveKey) }
-            TabBar(nav.tab, nav::openTab)
+            TabBar(nav.tab, me?.avatar ?: 0, me?.name.orEmpty(), nav::openTab)
         }
     }
     UnfinishedPrompt(model, hasStarted) { nav.open(LiveKey) }

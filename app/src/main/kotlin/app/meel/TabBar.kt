@@ -1,5 +1,6 @@
 package app.meel
 
+import app.meel.core.design.Avatar
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
@@ -53,7 +54,7 @@ private val PillHeight = 36.dp
 
 /** One marker for the open tab, which slides to the next one. */
 @Composable
-internal fun TabBar(current: NavKey, onSelect: (NavKey) -> Unit) {
+internal fun TabBar(current: NavKey, avatar: Int, name: String, onSelect: (NavKey) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val index = tabs.indexOfFirst { it.key == current }.coerceAtLeast(0)
     val place by animateFloatAsState(index.toFloat(), spring(dampingRatio = 0.8f, stiffness = 420f), label = "tab")
@@ -75,7 +76,12 @@ internal fun TabBar(current: NavKey, onSelect: (NavKey) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(Modifier.size(PillWidth, PillHeight), Alignment.Center) {
-                        Icon(painterResource(if (isSelected) tab.selectedIcon else tab.icon), null, Modifier.size(24.dp), color)
+                        // The Account tab is the person: their picture, ringed while open.
+                        if (tab.key == AccountKey && avatar > 0) {
+                            Avatar(avatar, name, 26.dp, Modifier.border(if (isSelected) 2.dp else 0.dp, if (isSelected) color else colors.surface.copy(alpha = 0f), CircleShape))
+                        } else {
+                            Icon(painterResource(if (isSelected) tab.selectedIcon else tab.icon), null, Modifier.size(24.dp), color)
+                        }
                     }
                     Text(stringResource(tab.label), Modifier.padding(top = 4.dp), color, style = MaterialTheme.typography.labelMedium)
                 }

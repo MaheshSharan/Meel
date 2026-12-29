@@ -30,6 +30,8 @@ fun StatGroup(
     title: String,
     stats: List<Stat>,
     modifier: Modifier = Modifier,
+    /** One number under the other, for a card that shares its row with another. */
+    isStacked: Boolean = false,
     footer: @Composable ColumnScope.() -> Unit = {},
 ) = MeelCard(modifier) {
     val colors = MaterialTheme.colorScheme
@@ -37,7 +39,11 @@ fun StatGroup(
         Icon(painterResource(icon), null, Modifier.size(18.dp), colors.onSurfaceVariant)
         Text(title, Modifier.semantics { heading() }, colors.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
     }
-    StatRows(stats)
+    if (isStacked) {
+        stats.forEachIndexed { index, it -> Metric(it.value, it.label, Modifier.padding(top = if (index == 0) 0.dp else 14.dp), it.unit, MaterialTheme.typography.headlineSmall) }
+    } else {
+        StatRows(stats)
+    }
     footer()
 }
 

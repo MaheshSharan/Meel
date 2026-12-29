@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.Flow
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
         HeartSampleEntity::class, SavedRouteEntity::class, ShoeEntity::class,
     ],
-    version = 9,
+    version = 10,
 )
 @ColumnTypeConverters(HeartZonesColumn::class)
 internal abstract class MeelDatabase : RoomDatabase() {

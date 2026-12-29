@@ -1,5 +1,12 @@
 package app.meel.feature.today
 
+import app.meel.core.tracking.Streaks
+import app.meel.core.design.contours
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Color
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -51,15 +58,39 @@ internal fun streakLine(days: Int, isTodayDone: Boolean) = when {
 
 private val GOLD = Color(0xFFF5B942)
 
-/** The streak and which days of this week counted. */
+/** The streak, the next one to reach and which days of this week counted, warmed by a gold light. */
 @Composable
 internal fun StreakCard(home: HomeState, onStreak: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val isDone = home.today in home.activeDays
-    Column(Modifier.pressable(onClick = onStreak).fillMaxWidth().card().padding(18.dp)) {
-        OpenTitle(streakTitle(home.streak))
+    Column(
+        Modifier.pressable(onClick = onStreak).fillMaxWidth().card().contours()
+            .drawBehind {
+                val corner = Offset(size.width * 0.08f, 0f)
+                drawRect(Brush.radialGradient(listOf(GOLD.copy(alpha = 0.16f), Color.Transparent), corner, size.width * 0.75f))
+            }
+            .padding(18.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_fire), null, Modifier.size(24.dp), GOLD)
+            Box(Modifier.weight(1f)) { OpenTitle(streakTitle(home.streak)) }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Note(stringResource(streakLine(home.streak, isDone)), Modifier.weight(1f))
-            Panda(if (home.streak > 0) PandaPose.CHEER else PandaPose.STAND, Modifier.width(88.dp).glow(), isMoving = false)
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Note(stringResource(streakLine(home.streak, isDone)))
+                Streaks.MILESTONES.firstOrNull { it > home.streak }?.let { next ->
+                    val left = next - home.streak
+                    Text(pluralStringResource(TodayR.plurals.today_streak_next, left, left, next), Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleSmall)
+                    Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.surfaceContainerHighest)) {
+                        Box(Modifier.fillMaxWidth(home.streak / next.toFloat()).fillMaxHeight().background(GOLD))
+                    }
+                }
+                Text(
+                    pluralStringResource(TodayR.plurals.today_streak_best, home.bestStreak, home.bestStreak), Modifier.padding(top = 10.dp),
+                    colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            Panda(if (home.streak > 0) PandaPose.CHEER else PandaPose.STAND, Modifier.width(96.dp).glow())
         }
         WeekDots(home.today, home.activeDays)
     }
@@ -82,7 +113,7 @@ internal fun WeekDots(today: LocalDate, activeDays: Set<LocalDate>, isHollow: Bo
             ) {
                 val mark = when {
                     isActive -> R.drawable.ic_check
-                    day == today -> R.drawable.ic_person_simple_run
+                    day == today -> R.drawable.ic_person_simple_walk
                     day < today -> R.drawable.ic_minus
                     else -> null
                 }

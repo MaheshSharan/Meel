@@ -89,7 +89,8 @@ private fun MaxHeartCard(saved: Int?, onSave: (Int?) -> Unit) {
             field, stringResource(AccountR.string.account_max_heart), keyboard = KeyboardOptions(keyboardType = KeyboardType.Number),
             hint = stringResource(AccountR.string.account_max_heart_hint),
             error = stringResource(AccountR.string.account_between, MAX_HEART_RANGE.first, MAX_HEART_RANGE.last).takeIf { text.isNotEmpty() && bpm == null },
-        )
+        placeholder = stringResource(AccountR.string.account_max_heart_example),
+    )
         MeelButton(stringResource(AccountR.string.account_save), { onSave(bpm) }, Modifier.padding(top = 4.dp), ButtonKind.SECONDARY, isEnabled = (text.isEmpty() || bpm != null) && bpm != saved)
     }
 }

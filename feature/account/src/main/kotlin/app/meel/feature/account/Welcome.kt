@@ -157,11 +157,12 @@ private fun SignUp(model: AccountViewModel, onBack: () -> Unit) {
             GoogleButton({ model.google(activity) }, isEnabled = !isBusy)
         }
     }) {
-        Field(name, stringResource(AccountR.string.account_your_name), error = nameProblem?.let { stringResource(it, LONGEST_NAME) }.takeIf { isTried }, keyboard = KeyboardOptions(KeyboardCapitalization.Words), autofill = ContentType.PersonFullName)
+        Field(name, stringResource(AccountR.string.account_your_name), error = nameProblem?.let { stringResource(it, LONGEST_NAME) }.takeIf { isTried }, keyboard = KeyboardOptions(KeyboardCapitalization.Words), autofill = ContentType.PersonFullName, placeholder = stringResource(AccountR.string.account_name_example))
         Field(
             password, stringResource(AccountR.string.account_password), error = stringResource(AccountR.string.account_use_at_least, SHORTEST_PASSWORD).takeIf { isTried && !isPasswordGood },
             hint = stringResource(AccountR.string.account_at_least, SHORTEST_PASSWORD), isPassword = true, autofill = ContentType.NewPassword,
-        )
+        placeholder = stringResource(AccountR.string.account_password_choose),
+    )
         Problem(message)
         Note(stringResource(AccountR.string.account_lives_here))
     }
@@ -194,7 +195,7 @@ internal fun RestorePage(model: AccountViewModel, title: String, onBack: () -> U
     }) {
         Panda(PandaPose.WAVE, Modifier.width(150.dp).align(Alignment.CenterHorizontally))
         Note(stringResource(AccountR.string.account_restore_text), Modifier.padding(vertical = 20.dp))
-        Field(password, stringResource(AccountR.string.account_backup_password), isPassword = true, autofill = ContentType.Password)
+        Field(password, stringResource(AccountR.string.account_backup_password), isPassword = true, autofill = ContentType.Password, placeholder = stringResource(AccountR.string.account_password_enter))
         BackupProgress(work)
         Problem(message ?: work.result?.takeIf { isAsked }?.problem?.let { stringResource(it) })
     }

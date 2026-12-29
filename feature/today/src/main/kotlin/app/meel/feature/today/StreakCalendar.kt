@@ -60,7 +60,7 @@ internal fun StreakCalendar(state: StreakState, month: YearMonth, picked: LocalD
         Row(Modifier.padding(top = 10.dp)) {
             Box(Modifier.padding(top = 2.dp, end = 6.dp).size(14.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
             Text(stringResource(TodayR.string.today_step_goal), Modifier.padding(end = 18.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            IconNote(R.drawable.ic_person_simple_run, stringResource(TodayR.string.today_run_or_walk))
+            IconNote(R.drawable.ic_person_simple_walk, stringResource(TodayR.string.today_run_or_walk))
         }
     }
 }
@@ -97,7 +97,7 @@ private fun DayCell(state: StreakState, day: LocalDate, isPicked: Boolean, modif
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("${day.dayOfMonth}", Modifier.padding(top = if (hasActivity) 4.dp else 11.dp), ink, style = MaterialTheme.typography.titleSmall)
-            if (hasActivity) Icon(painterResource(R.drawable.ic_person_simple_run), null, Modifier.size(14.dp), ink)
+            if (hasActivity) Icon(painterResource(R.drawable.ic_person_simple_walk), null, Modifier.size(14.dp), ink)
         }
     }
 }

@@ -63,7 +63,7 @@ internal fun EditPage(state: EditState, onBack: () -> Unit, onSave: (Activity) -
             NameCard(draft)
             if (draft.hasMeasures) MeasuresCard(draft, isTried)
             if (draft.old == null) WhenCard(draft, isTried)
-            MeelCard { Field(draft.note, stringResource(Strings.string.edit_note), isSingleLine = false, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
+            MeelCard { Field(draft.note, stringResource(Strings.string.edit_note), isSingleLine = false, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences), placeholder = stringResource(Strings.string.edit_note_example)) }
         }
     }
     if (isLeaving) {
@@ -80,6 +80,7 @@ private fun NameCard(draft: EditDraft) = MeelCard {
     Field(
         draft.title, stringResource(Strings.string.edit_name), hint = if (draft.old == null) stringResource(Strings.string.edit_name_hint) else null,
         keyboard = KeyboardOptions(KeyboardCapitalization.Sentences),
+        placeholder = stringResource(Strings.string.edit_title_example),
     )
 }
 
@@ -90,11 +91,12 @@ private fun MeasuresCard(draft: EditDraft, isTried: Boolean) = MeelCard {
     Field(
         draft.distance, stringResource(Strings.string.edit_distance, Format.distanceUnit(draft.units)),
         error = missing.takeIf { isTried && draft.meters == null }, keyboard = number,
+        placeholder = stringResource(Strings.string.edit_distance_example),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field(draft.hours, stringResource(Strings.string.edit_hours), Modifier.weight(1f), keyboard = number)
-        Field(draft.minutes, stringResource(Strings.string.edit_minutes), Modifier.weight(1f), error = timeError(draft)?.takeIf { isTried }?.let { stringResource(it) }, keyboard = number)
-        Field(draft.seconds, stringResource(Strings.string.edit_seconds), Modifier.weight(1f), keyboard = number)
+        Field(draft.hours, stringResource(Strings.string.edit_hours), Modifier.weight(1f), keyboard = number, placeholder = stringResource(Strings.string.edit_zero))
+        Field(draft.minutes, stringResource(Strings.string.edit_minutes), Modifier.weight(1f), error = timeError(draft)?.takeIf { isTried }?.let { stringResource(it) }, keyboard = number, placeholder = stringResource(Strings.string.edit_zero))
+        Field(draft.seconds, stringResource(Strings.string.edit_seconds), Modifier.weight(1f), keyboard = number, placeholder = stringResource(Strings.string.edit_zero))
     }
 }
 

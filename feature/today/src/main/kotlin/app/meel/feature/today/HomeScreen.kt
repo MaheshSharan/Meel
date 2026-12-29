@@ -81,7 +81,7 @@ internal fun HomePage(home: HomeState, hasStepSensor: Boolean, needsSteps: Boole
         StepsCard(home, hasStepSensor, actions.onSteps)
         WeekCard(home, actions.onWeek)
         StreakCard(home, actions.onStreak)
-        LatestCard(home.latest, home.latestRoute, home.profile.units, actions.onOpen, actions.onLog)
+        LatestCard(home.latest, home.latestRoute, home.latestPaces, home.profile.units, actions.onOpen, actions.onLog)
         Spacer(Modifier.height(10.dp))
     }
 }

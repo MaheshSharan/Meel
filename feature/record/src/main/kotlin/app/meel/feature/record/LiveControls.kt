@@ -123,7 +123,7 @@ fun LiveBar(onOpen: () -> Unit) {
             .background(Fades.action).padding(horizontal = 16.dp, vertical = 14.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Icon(painterResource(if (live.type == ActivityType.RUN) R.drawable.ic_person_simple_run else R.drawable.ic_person_simple_walk), null, tint = colors.onPrimary)
+        Icon(painterResource(if (live.type == ActivityType.RUN) R.drawable.ic_sneaker else R.drawable.ic_person_simple_walk), null, tint = colors.onPrimary)
         Text(stringResource(if (live.isPaused) RecordR.string.record_paused else RecordR.string.record_recording), Modifier.weight(1f), colors.onPrimary, style = MaterialTheme.typography.titleSmall)
         Text(
             "${Format.distance(live.snapshot.distanceM, live.units)} ${Format.distanceUnit(live.units)}  ${Format.duration(live.snapshot.movingMillis)}",
