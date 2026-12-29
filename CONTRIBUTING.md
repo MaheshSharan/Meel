@@ -19,7 +19,7 @@ The app is built once for each place it is handed out. `assembleDebug` and `asse
 | `play` | Google Play | no updater and no permission to install apps |
 | `foss` | F-Droid | no Google libraries (GPS and step counter straight from Android, no Google sign-in) and no updater |
 
-CI also runs `./gradlew assembleRelease`, so a change that breaks only the R8-shrunk build shows up before a tag.
+CI also builds the release of each variant, so a change that breaks only the R8-shrunk build shows up before a tag.
 
 Google sign-in and its libraries are left out until `meel.googleClientId` holds an OAuth web client id.
 
