@@ -10,14 +10,16 @@ import app.meel.core.model.RunEvent
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class JournalSession(val id: Long, val type: ActivityType, val plan: Plan)
+data class JournalSession(val id: Long, val type: ActivityType, val plan: Plan, val hasAutoPause: Boolean)
 
 /** Crash-safe log of the run in progress. */
 @Singleton
 class RunJournal @Inject internal constructor(private val dao: JournalDao) {
-    suspend fun start(session: JournalSession) = dao.start(LiveSessionEntity(session.id, session.type, session.plan.toJson()))
+    suspend fun start(session: JournalSession) = dao.start(
+        LiveSessionEntity(session.id, session.type, session.plan.toJson(), hasAutoPause = session.hasAutoPause),
+    )
 
-    suspend fun unfinished(): JournalSession? = dao.unfinished()?.let { JournalSession(it.id, it.type, it.plan.toPlan()) }
+    suspend fun unfinished(): JournalSession? = dao.unfinished()?.let { JournalSession(it.id, it.type, it.plan.toPlan(), it.hasAutoPause) }
 
     suspend fun append(sessionId: Long, event: RunEvent) = dao.append(LiveEventEntity(sessionId, event))
 

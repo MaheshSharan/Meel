@@ -1,8 +1,5 @@
 package app.meel.feature.account
 
-import app.meel.core.model.Format
-import app.meel.core.model.Goals
-import androidx.compose.foundation.text.input.clearText
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -16,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,36 +42,42 @@ import app.meel.core.design.Note
 import app.meel.core.design.Page
 import app.meel.core.design.R
 import app.meel.core.design.SectionTitle
+import app.meel.core.design.rememberSecretState
+import app.meel.core.model.Format
+import app.meel.core.model.Goals
 import app.meel.core.model.MapSource
 import app.meel.core.model.Profile
+import app.meel.feature.account.R as AccountR
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class AccountPage { GOALS, RECORDING, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, ZONES, BACKUP, RESTORE, UPDATES, ABOUT, LICENSES }
+enum class AccountPage { GOALS, RECORDING, SHOES, MAP, OFFLINE, HEART, STEPS, PERMISSIONS, SECURITY, CODES, LINK_GOOGLE, ZONES, BACKUP, RESTORE, UPDATES, ABOUT, LICENSES }
 
 @Composable
 fun AccountScreen(onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
+    val updatesItself = hiltViewModel<BuildViewModel>().updatesItself
     val profile by model.profile.collectAsStateWithLifecycle()
     val zones by model.zones.collectAsStateWithLifecycle()
     var isLeaving by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     val me = profile ?: return
-    Page("Account") {
+    Page(stringResource(AccountR.string.account_title)) {
         ProfileCard(me)
-        Settings(me, zones.size, onOpen)
-        Group("Session") {
-            ListRow("Log out", icon = R.drawable.ic_sign_out, onClick = { isLeaving = true })
-            ListRow("Delete account", icon = R.drawable.ic_trash, color = MaterialTheme.colorScheme.error, onClick = { isDeleting = true })
+        Settings(me, zones.size, updatesItself, onOpen)
+        Group(stringResource(AccountR.string.account_session)) {
+            // Logging out of an account that has no way back in would shut the person out.
+            if (me.passwordHash != null || model.hasGoogle) ListRow(stringResource(AccountR.string.account_log_out), icon = R.drawable.ic_sign_out, onClick = { isLeaving = true })
+            ListRow(stringResource(AccountR.string.account_delete_account), icon = R.drawable.ic_trash, color = MaterialTheme.colorScheme.error, onClick = { isDeleting = true })
         }
     }
     if (isLeaving) {
-        ConfirmDialog("Log out?", "Your data stays on this phone. You need your password or Google to get back in.", "Log out", { model.logOut() }, { isLeaving = false }, isDanger = false)
+        ConfirmDialog(stringResource(AccountR.string.account_log_out_title), stringResource(if (model.hasGoogle) AccountR.string.account_log_out_text_google else AccountR.string.account_log_out_text), stringResource(AccountR.string.account_log_out), { model.logOut() }, { isLeaving = false }, isDanger = false)
     }
     if (isDeleting) {
         ConfirmDialog(
-            "Delete everything?", "Your account, activities, steps and settings are erased from this phone and the app closes. This cannot be undone.",
-            "Delete everything", model::deleteAccount, { isDeleting = false },
+            stringResource(AccountR.string.account_delete_title), stringResource(AccountR.string.account_delete_text),
+            stringResource(AccountR.string.account_delete_everything), model::deleteAccount, { isDeleting = false },
         )
     }
 }
@@ -86,7 +91,7 @@ private fun ProfileCard(me: Profile) = MeelCard {
         }
         Column {
             Text(me.name, style = MaterialTheme.typography.headlineSmall)
-            Note(me.email ?: "On this phone since $since")
+            Note(me.email ?: stringResource(AccountR.string.account_on_phone_since, since))
         }
     }
 }
@@ -98,44 +103,52 @@ private fun Group(title: String, rows: @Composable ColumnScope.() -> Unit) = Mee
 }
 
 @Composable
-private fun Settings(me: Profile, zones: Int, onOpen: (AccountPage) -> Unit) {
+private fun Settings(me: Profile, zones: Int, updatesItself: Boolean, onOpen: (AccountPage) -> Unit) {
     @Composable
     fun Item(title: String, value: String, icon: Int, page: AccountPage) = ListRow(title, subtitle = value, icon = icon, onClick = { onOpen(page) })
-    Group("Training") {
-        Item("Goals and units", "${Format.count(me.stepGoal.toLong())} steps a day, ${Goals.weekly(me)} ${Format.distanceUnit(me.units)} a week", R.drawable.ic_target, AccountPage.GOALS)
-        Item("Recording and display", "Voice coach ${onOff(me.hasVoice)}, auto-pause ${onOff(me.hasAutoPause)}", R.drawable.ic_gear, AccountPage.RECORDING)
+    Group(stringResource(AccountR.string.account_training)) {
+        Item(
+            stringResource(AccountR.string.account_goals_and_units),
+            stringResource(AccountR.string.account_goals_summary, Format.count(me.stepGoal.toLong()), Goals.weekly(me).toString(), Format.distanceUnit(me.units)),
+            R.drawable.ic_target, AccountPage.GOALS)
+        Item(stringResource(AccountR.string.account_recording), stringResource(AccountR.string.account_recording_summary, onOff(me.hasVoice), onOff(me.hasAutoPause)), R.drawable.ic_gear, AccountPage.RECORDING)
+        Item(stringResource(AccountR.string.account_shoes), stringResource(AccountR.string.account_shoes_summary), R.drawable.ic_footprints, AccountPage.SHOES)
     }
-    Group("Maps") {
-        Item("Map", if (me.mapSource == MapSource.GOOGLE) "Google Maps" else "Open maps", R.drawable.ic_map_trifold, AccountPage.MAP)
-        Item("Offline maps", "Streets without a signal", R.drawable.ic_download_simple, AccountPage.OFFLINE)
+    Group(stringResource(AccountR.string.account_maps)) {
+        Item(stringResource(AccountR.string.account_map), stringResource(if (me.mapSource == MapSource.GOOGLE) AccountR.string.account_google_maps else AccountR.string.account_open_maps), R.drawable.ic_map_trifold, AccountPage.MAP)
+        Item(stringResource(AccountR.string.account_offline_maps), stringResource(AccountR.string.account_offline_summary), R.drawable.ic_download_simple, AccountPage.OFFLINE)
     }
-    Group("Sensors and data") {
-        Item("Heart rate sensor", me.heartSensorName ?: "None chosen", R.drawable.ic_heart, AccountPage.HEART)
-        Item("Step history", "Health Connect", R.drawable.ic_heartbeat, AccountPage.STEPS)
+    Group(stringResource(AccountR.string.account_sensors)) {
+        Item(stringResource(AccountR.string.account_heart_sensor), me.heartSensorName ?: stringResource(AccountR.string.account_none_chosen), R.drawable.ic_heart, AccountPage.HEART)
+        Item(stringResource(AccountR.string.account_step_history), stringResource(AccountR.string.account_health_connect), R.drawable.ic_heartbeat, AccountPage.STEPS)
     }
-    Group("Privacy and security") {
-        Item("Permissions", "What Meel may access", R.drawable.ic_shield_check, AccountPage.PERMISSIONS)
-        Item("Password and app lock", "App lock ${onOff(me.hasAppLock)}", R.drawable.ic_lock, AccountPage.SECURITY)
-        Item("Privacy zones", if (zones == 0) "None yet" else "$zones ${if (zones == 1) "zone" else "zones"}", R.drawable.ic_map_pin, AccountPage.ZONES)
-        Item("Privacy and credits", "What stays on this phone", R.drawable.ic_eye, AccountPage.ABOUT)
+    Group(stringResource(AccountR.string.account_privacy_security)) {
+        Item(stringResource(AccountR.string.account_permissions), stringResource(AccountR.string.account_permissions_summary), R.drawable.ic_shield_check, AccountPage.PERMISSIONS)
+        Item(stringResource(AccountR.string.account_password_lock), stringResource(AccountR.string.account_app_lock_summary, onOff(me.hasAppLock)), R.drawable.ic_lock, AccountPage.SECURITY)
+        Item(stringResource(AccountR.string.account_privacy_zones), if (zones == 0) stringResource(AccountR.string.account_none_yet) else pluralStringResource(AccountR.plurals.account_zone_count, zones, zones), R.drawable.ic_map_pin, AccountPage.ZONES)
+        Item(stringResource(AccountR.string.account_privacy_credits), stringResource(AccountR.string.account_privacy_summary), R.drawable.ic_eye, AccountPage.ABOUT)
     }
-    Group("Your data") {
-        Item("Backup and restore", "One encrypted file", R.drawable.ic_upload_simple, AccountPage.BACKUP)
+    Group(stringResource(AccountR.string.account_your_data)) {
+        Item(stringResource(AccountR.string.account_backup_restore), stringResource(AccountR.string.account_backup_summary), R.drawable.ic_upload_simple, AccountPage.BACKUP)
     }
-    Group("App") {
-        Item("Updates", "New versions and their notes", R.drawable.ic_export, AccountPage.UPDATES)
+    if (updatesItself) {
+        Group(stringResource(AccountR.string.account_app)) {
+            Item(stringResource(AccountR.string.account_updates), stringResource(AccountR.string.account_updates_summary), R.drawable.ic_export, AccountPage.UPDATES)
+        }
     }
 }
 
-private fun onOff(isOn: Boolean) = if (isOn) "on" else "off"
+@Composable
+private fun onOff(isOn: Boolean) = stringResource(if (isOn) AccountR.string.account_on else AccountR.string.account_off)
 
 @Composable
 fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPage) -> Unit, model: AccountViewModel = hiltViewModel()) {
     val profile by model.profile.collectAsStateWithLifecycle()
     val me = profile ?: return
     when (page) {
-        AccountPage.GOALS -> Page("Goals and units", onBack = onBack) { GoalFields(me, model::update) }
+        AccountPage.GOALS -> Page(stringResource(AccountR.string.account_goals_and_units), onBack = onBack) { GoalFields(me, model::update) }
         AccountPage.RECORDING -> RecordingPage(model, onBack)
+        AccountPage.SHOES -> ShoesPage(onBack)
         AccountPage.MAP -> MapPage(model, onBack)
         AccountPage.OFFLINE -> OfflinePage(onBack)
         AccountPage.HEART -> HeartPage(onBack)
@@ -143,9 +156,10 @@ fun AccountPageScreen(page: AccountPage, onBack: () -> Unit, onOpen: (AccountPag
         AccountPage.PERMISSIONS -> PermissionsPage(model, onBack, onOpen)
         AccountPage.SECURITY -> SecurityPage(model, onBack, onOpen)
         AccountPage.CODES -> NewCodesPage(model, onBack)
+        AccountPage.LINK_GOOGLE -> LinkGooglePage(model, onBack)
         AccountPage.ZONES -> ZonesPage(model, onBack)
         AccountPage.BACKUP -> BackupPage(model, onBack) { onOpen(AccountPage.RESTORE) }
-        AccountPage.RESTORE -> RestorePage(model, "Restore a backup", onBack)
+        AccountPage.RESTORE -> RestorePage(model, stringResource(AccountR.string.account_restore_title), onBack)
         AccountPage.UPDATES -> UpdatesPage(onBack)
         AccountPage.ABOUT -> PrivacyPage(onBack) { onOpen(AccountPage.LICENSES) }
         AccountPage.LICENSES -> LicensesPage(onBack)
@@ -158,35 +172,32 @@ private fun MapPage(model: AccountViewModel, onBack: () -> Unit) {
     val me = model.profile.collectAsStateWithLifecycle().value ?: return
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val key = rememberTextFieldState(me.googleMapsKey.orEmpty())
+    val key = rememberSecretState(me.googleMapsKey.orEmpty())
     var isGoogle by rememberSaveable { mutableStateOf(me.mapSource == MapSource.GOOGLE) }
-    Page("Map", onBack = onBack) {
-        Choice(listOf(false to "Open maps", true to "Google Maps"), isGoogle, {
+    Page(stringResource(AccountR.string.account_map), onBack = onBack) {
+        Choice(listOf(false to stringResource(AccountR.string.account_open_maps), true to stringResource(AccountR.string.account_google_maps)), isGoogle, {
             isGoogle = it
             if (!it) model.update { me -> me.copy(mapSource = MapSource.OPEN) } else if (me.googleMapsKey != null) model.update { me -> me.copy(mapSource = MapSource.GOOGLE) }
         })
         if (!isGoogle) {
-            Note("Free, no key needed. Pick streets, satellite or terrain with the layers button on any map. Village roads can be missing in some areas.", Modifier.padding(top = 16.dp))
+            Note(stringResource(AccountR.string.account_open_maps_text), Modifier.padding(top = 16.dp))
             return@Page
         }
-        Note("More detail and sharp satellite pictures. It needs your own key. Google gives 100,000 map tiles a month for free, which is plenty for one person.", Modifier.padding(top = 16.dp))
-        SectionTitle("Get a key")
-        Note(
-            "1. Open Google Cloud and create a project with billing turned on.\n2. Turn on the Map Tiles API.\n3. Create an API key and limit it to the Map Tiles API.\n" +
-                "4. Under Quotas, set a daily limit of 3,000 tiles, which keeps you inside the free amount.",
-        )
-        ListRow("Open Google Cloud", icon = R.drawable.ic_globe_hemisphere_west, onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/library/tile.googleapis.com")))
+        Note(stringResource(AccountR.string.account_google_maps_text), Modifier.padding(top = 16.dp))
+        SectionTitle(stringResource(AccountR.string.account_get_key))
+        Note(stringResource(AccountR.string.account_key_steps))
+        ListRow(stringResource(AccountR.string.account_open_cloud), icon = R.drawable.ic_globe_hemisphere_west, onClick = {
+            context.openScreen(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/library/tile.googleapis.com")))
         })
-        Field(key, "Your API key", Modifier.padding(top = 8.dp), isPassword = true)
+        Field(key, stringResource(AccountR.string.account_api_key), Modifier.padding(top = 8.dp), isPassword = true)
         message?.let { Text(it, Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.titleSmall) }
-        MeelButton("Test and save key", { model.useGoogleMaps(key.text.toString().trim()) }, isEnabled = key.text.length > 20, isBusy = isBusy)
+        MeelButton(stringResource(AccountR.string.account_test_key), { model.useGoogleMaps(key.text.toString().trim()) }, isEnabled = key.text.length > 20, isBusy = isBusy)
         if (me.googleMapsKey != null) {
             MeelButton(
-                "Remove key", { model.update { it.copy(googleMapsKey = null, mapSource = MapSource.OPEN) }; key.clearText(); isGoogle = false },
+                stringResource(AccountR.string.account_remove_key), { model.update { it.copy(googleMapsKey = null, mapSource = MapSource.OPEN) }; key.clearText(); isGoogle = false },
                 Modifier.padding(top = 12.dp), ButtonKind.SECONDARY, R.drawable.ic_trash,
             )
         }
-        Note("The key is stored encrypted on this phone and goes only to Google.", Modifier.padding(top = 16.dp))
+        Note(stringResource(AccountR.string.account_key_stored), Modifier.padding(top = 16.dp))
     }
 }

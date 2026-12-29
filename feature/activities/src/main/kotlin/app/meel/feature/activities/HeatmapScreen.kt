@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,7 @@ import app.meel.core.design.card
 import app.meel.core.map.MapContent
 import app.meel.core.map.MeelMap
 import app.meel.core.model.ActivityType
+import app.meel.feature.activities.R as Strings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,18 +75,20 @@ internal fun HeatmapPage(state: HeatmapState, onBack: () -> Unit, onType: (Activ
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         when {
             content == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            content.heat.isEmpty() -> EmptyState(PandaPose.WALK, "Nothing here yet", "Record outside and your streets light up.", Modifier.align(Alignment.Center))
+            content.heat.isEmpty() -> EmptyState(PandaPose.WALK, stringResource(Strings.string.empty_title), stringResource(Strings.string.heatmap_empty), Modifier.align(Alignment.Center))
             else -> MeelMap(content, Modifier.fillMaxSize(), topInset = 80.dp, bottomInset = 150.dp)
         }
         Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
-            Text("Heatmap", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            RoundIcon(R.drawable.ic_arrow_left, stringResource(Strings.string.back), onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
+            Text(stringResource(Strings.string.heatmap_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
         Column(
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).fillMaxWidth().card().padding(14.dp), Arrangement.spacedBy(10.dp),
         ) {
-            Choice(listOf(null to "All", ActivityType.RUN to "Runs", ActivityType.WALK to "Walks"), state.type, onType)
-            Note(content?.let { "${it.heat.size} recorded ${if (it.heat.size == 1) "way" else "ways"}. Only you can see this." } ?: "Reading your routes")
+            val kinds = listOf(null to Strings.string.filter_all, ActivityType.RUN to Strings.string.filter_runs, ActivityType.WALK to Strings.string.filter_walks)
+            Choice(kinds.map { (kind, name) -> kind to stringResource(name) }, state.type, onType)
+            val ways = content?.heat?.size
+            Note(if (ways == null) stringResource(Strings.string.heatmap_reading) else pluralStringResource(Strings.plurals.heatmap_ways, ways, ways))
         }
     }
 }

@@ -65,7 +65,7 @@ class HeartRateSensor @Inject constructor(@ApplicationContext private val contex
         val found = linkedMapOf<String, NearbySensor>()
         val callback = object : ScanCallback() {
             override fun onScanResult(type: Int, result: ScanResult) {
-                val name = result.scanRecord?.deviceName ?: result.device.name ?: "Heart rate sensor"
+                val name = result.scanRecord?.deviceName ?: result.device.name ?: context.getString(R.string.sensor_unnamed)
                 found[result.device.address] = NearbySensor(result.device.address, name.take(40))
                 trySend(found.values.toList())
             }

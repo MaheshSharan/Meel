@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="incoming_title_one">Import this activity?</string>
+    <string name="incoming_title_many">Import %1$d activities?</string>
+    <string name="incoming_line">%1$s\n%2$s · %3$s %4$s</string>
+    <string name="incoming_more">and %1$d more</string>
+    <string name="incoming_unreadable">%1$d could not be read and will be left out.</string>
+    <string name="incoming_confirm">Import</string>
+</resources>

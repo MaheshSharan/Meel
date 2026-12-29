@@ -19,6 +19,8 @@ data class LiveRun(
     val isPaused: Boolean = false,
     val isSaving: Boolean = false,
     val accuracyM: Float? = null,
+    /** The last position is too old to say how good the signal is. */
+    val isGpsLost: Boolean = false,
     val here: Fix? = null,
     val snapshot: RunSnapshot = RunSnapshot(),
     /** Phone uptime when [snapshot] was taken, so the screen can run the clock on between updates. */

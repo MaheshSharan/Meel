@@ -10,6 +10,9 @@ private const val ACCELERATION = 0.7
 private const val TOP_SPEED = 12.0
 private const val WARM_UP_MILLIS = 60_000
 
+/** More than a runner can cover in [seconds], even with two readings as poor as [accuracyM] allows. */
+internal fun isJump(meters: Double, seconds: Double, accuracyM: Float) = meters > TOP_SPEED * seconds + 3 * accuracyM
+
 /** Position and speed along one axis, with how uncertain they are. */
 private data class Axis(val p: Double, val v: Double, val pp: Double, val pv: Double, val vv: Double) {
     fun predict(dt: Double): Axis {
@@ -50,16 +53,19 @@ private data class Axis(val p: Double, val v: Double, val pp: Double, val pv: Do
     }
 }
 
+/** Where the flat x and y of one stretch of track are measured from. */
+private class Origin(val latitude: Double, val longitude: Double) {
+    val lonScale = Geo.METERS_PER_DEGREE * cos(Math.toRadians(latitude))
+}
+
 /** Drops bad fixes and smooths the rest with a constant-speed Kalman filter that also uses GPS speed. */
 internal class TrackFilter {
-    private class Step(val fix: Fix, val x: Axis, val y: Axis)
+    /** [startsStretch] after a jump or lost signal, where nothing carries over from the steps before. */
+    private class Step(val fix: Fix, val x: Axis, val y: Axis, val origin: Origin, val startsStretch: Boolean = false)
 
     private val steps = mutableListOf<Step>()
     private var firstAtMillis: Long? = null
     private var rejected = 0
-    private var originLat = 0.0
-    private var originLon = 0.0
-    private var lonScale = 1.0
 
     /** The filtered fix, or null when it was too poor to use. */
     fun accept(fix: Fix): Fix? {
@@ -72,11 +78,14 @@ internal class TrackFilter {
         if (dt <= 0) return null
         var x = last.x.predict(dt)
         var y = last.y.predict(dt)
-        val zx = (fix.longitude - originLon) * lonScale
-        val zy = (fix.latitude - originLat) * Geo.METERS_PER_DEGREE
-        // A runner cannot jump. After three misses in a row the jump is believed.
-        if (hypot(zx - last.x.p, zy - last.y.p) > TOP_SPEED * dt + 3 * fix.accuracyM && ++rejected < 3) return null
+        val origin = last.origin
+        val zx = Geo.wrapLongitude(fix.longitude - origin.longitude) * origin.lonScale
+        val zy = (fix.latitude - origin.latitude) * Geo.METERS_PER_DEGREE
+        // A runner cannot jump. After three misses in a row the new place is believed, and the track starts afresh there.
+        if (isJump(hypot(zx - last.x.p, zy - last.y.p), dt, fix.accuracyM)) return if (++rejected < 3) null else begin(fix)
         rejected = 0
+        // The speed from before lost signal says nothing about now, and carried over the gap it would invent movement.
+        if (fix.atMillis - last.fix.atMillis >= SIGNAL_GAP_MILLIS) return begin(fix)
         val variance = fix.accuracyM.toDouble() * fix.accuracyM
         x = x.measurePosition(zx, variance)
         y = y.measurePosition(zy, variance)
@@ -87,32 +96,32 @@ internal class TrackFilter {
             x = x.measureSpeed(speed * sin(Math.toRadians(bearing.toDouble())), sigma * sigma)
             y = y.measureSpeed(speed * cos(Math.toRadians(bearing.toDouble())), sigma * sigma)
         }
-        return Step(fix, x, y).also { steps += it }.toFix()
+        return Step(fix, x, y, origin).also { steps += it }.toFix()
     }
 
     /** The whole track again, each point corrected by the points after it. */
     fun smoothed(): List<Fix> {
         val result = steps.toMutableList()
         for (i in steps.size - 2 downTo 0) {
-            val dt = (steps[i + 1].fix.atMillis - steps[i].fix.atMillis) / 1_000.0
-            result[i] = Step(steps[i].fix, steps[i].x.smoothed(result[i + 1].x, dt), steps[i].y.smoothed(result[i + 1].y, dt))
+            if (steps[i + 1].startsStretch) continue
+            val step = steps[i]
+            val dt = (steps[i + 1].fix.atMillis - step.fix.atMillis) / 1_000.0
+            result[i] = Step(step.fix, step.x.smoothed(result[i + 1].x, dt), step.y.smoothed(result[i + 1].y, dt), step.origin, step.startsStretch)
         }
         return result.map { it.toFix() }
     }
 
     private fun begin(fix: Fix): Fix {
-        originLat = fix.latitude
-        originLon = fix.longitude
-        lonScale = Geo.METERS_PER_DEGREE * cos(Math.toRadians(originLat))
+        rejected = 0
         val variance = fix.accuracyM.toDouble() * fix.accuracyM
         val axis = Axis(0.0, 0.0, variance, 0.0, 9.0)
-        steps += Step(fix, axis, axis)
+        steps += Step(fix, axis, axis, Origin(fix.latitude, fix.longitude), startsStretch = true)
         return fix
     }
 
     private fun Step.toFix() = fix.copy(
-        latitude = originLat + y.p / Geo.METERS_PER_DEGREE,
-        longitude = originLon + x.p / lonScale,
+        latitude = origin.latitude + y.p / Geo.METERS_PER_DEGREE,
+        longitude = Geo.wrapLongitude(origin.longitude + x.p / origin.lonScale),
         speedMps = hypot(x.v, y.v).toFloat(),
     )
 }

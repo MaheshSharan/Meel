@@ -23,6 +23,19 @@ android {
             }
         }
     }
+    // Where a build is handed out from. Each leaves out what that place does not allow.
+    flavorDimensions += "store"
+    productFlavors {
+        // The APK on GitHub, which updates itself.
+        create("github") {
+            dimension = "store"
+            isDefault = true
+        }
+        // Google Play does the updating.
+        create("play") { dimension = "store" }
+        // F-Droid and others that take free software only: no Google libraries, and they do the updating.
+        create("foss") { dimension = "store" }
+    }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release {
@@ -35,6 +48,14 @@ android {
 }
 
 dependencies {
+    "githubImplementation"(project(":core:selfupdate"))
+    "githubImplementation"(project(":core:playservices"))
+    "playImplementation"(project(":core:playservices"))
+    // Without a client id there is nothing to sign in to, so its libraries stay out too.
+    if (!providers.gradleProperty("meel.googleClientId").orNull.isNullOrEmpty()) {
+        "githubImplementation"(project(":core:googlesignin"))
+        "playImplementation"(project(":core:googlesignin"))
+    }
     implementation(project(":core:data"))
     implementation(project(":core:design"))
     implementation(project(":core:map"))
@@ -52,4 +73,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    testImplementation(libs.junit)
 }

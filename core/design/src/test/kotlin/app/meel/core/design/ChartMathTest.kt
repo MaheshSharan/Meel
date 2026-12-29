@@ -2,6 +2,7 @@ package app.meel.core.design
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 class ChartMathTest {
     @Test
@@ -39,6 +40,30 @@ class ChartMathTest {
         assertEquals(1_000.0, niceTop(873.0), 1e-9)
         assertEquals(8_000.0, niceTop(8_000.0), 1e-9)
         assertEquals(0.4, niceTop(0.3), 1e-9)
-        assertEquals(listOf("0", "2.5", "500", "1k", "1.5k"), listOf(0.0, 2.5, 500.0, 1_000.0, 1_500.0).map(::axisNumber))
+        assertEquals(1.0, niceTop(Double.NaN), 0.0)
+        assertEquals(1.0, niceTop(Double.POSITIVE_INFINITY), 0.0)
+    }
+
+    @Test
+    fun `side numbers are short, also below zero`() {
+        inLanguage(Locale.US) {
+            val values = listOf(0.0, 2.5, 500.0, 1_000.0, 1_500.0, -2.5, -0.01, -1_500.0, Double.NaN)
+            assertEquals(listOf("0", "2.5", "500", "1k", "1.5k", "-2.5", "0", "-1.5k", ""), values.map(::axisNumber))
+        }
+    }
+
+    @Test
+    fun `side numbers use the decimal sign of the language`() {
+        inLanguage(Locale.GERMANY) { assertEquals("2,5", axisNumber(2.5)) }
+    }
+
+    private fun inLanguage(locale: Locale, check: () -> Unit) {
+        val before = Locale.getDefault()
+        Locale.setDefault(locale)
+        try {
+            check()
+        } finally {
+            Locale.setDefault(before)
+        }
     }
 }

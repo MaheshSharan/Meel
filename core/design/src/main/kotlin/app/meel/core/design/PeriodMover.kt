@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -19,11 +20,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PeriodMover(title: String, onEarlier: (() -> Unit)?, onLater: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (onEarlier != null) RoundIcon(R.drawable.ic_caret_left, "Earlier", onEarlier) else Spacer(Modifier.size(48.dp))
+        if (onEarlier != null) RoundIcon(R.drawable.ic_caret_left, stringResource(R.string.design_earlier), onEarlier) else Spacer(Modifier.size(48.dp))
         Text(
             title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge,
         )
-        if (onLater != null) RoundIcon(R.drawable.ic_caret_right, "Later", onLater) else Spacer(Modifier.size(48.dp))
+        if (onLater != null) RoundIcon(R.drawable.ic_caret_right, stringResource(R.string.design_later), onLater) else Spacer(Modifier.size(48.dp))
     }
 }

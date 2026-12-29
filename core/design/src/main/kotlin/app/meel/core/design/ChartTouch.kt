@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -42,10 +43,12 @@ internal fun Modifier.chartTouch(
         pick(((chosen ?: if (by > 0) -1 else count) + by).coerceIn(0, count - 1))
         return true
     }
+    val next = stringResource(R.string.design_next)
+    val previous = stringResource(R.string.design_previous)
     return semantics {
         contentDescription = description
         selected?.takeIf { it in 0 until count }?.let { stateDescription = tip(it).let { said -> "${said.note}: ${said.value}" } }
-        customActions = listOf(CustomAccessibilityAction("Next") { step(1) }, CustomAccessibilityAction("Previous") { step(-1) })
+        customActions = listOf(CustomAccessibilityAction(next) { step(1) }, CustomAccessibilityAction(previous) { step(-1) })
     }.pointerInput(count) {
         detectTapGestures { find(it.x, size.width.toFloat()).let { at -> pick(at.takeIf { at != chosen }) } }
     }.pointerInput(count) {

@@ -10,8 +10,7 @@ dependencies {
     implementation(project(":core:design"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.service)
-    implementation(libs.coroutines.play.services)
+    implementation(libs.coroutines.android)
     api(libs.health.connect)
-    implementation(libs.play.fitness)
-    implementation(libs.play.location)
+    testImplementation(libs.junit)
 }

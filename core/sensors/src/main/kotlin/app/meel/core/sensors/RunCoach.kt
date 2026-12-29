@@ -1,6 +1,9 @@
 package app.meel.core.sensors
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import app.meel.core.model.Format
@@ -13,6 +16,20 @@ import app.meel.core.tracking.RouteState
 import app.meel.core.tracking.RunSnapshot
 import kotlin.math.roundToInt
 
+/** The signal is only worth a warning while the run is counting. */
+internal val LiveRun.isMissingGps get() = isGpsLost && !isPaused && !isSaving
+
+/** Tells once when the signal goes and once when it is back. A pause changes nothing until it is over. */
+internal class GpsWatch {
+    private var isMissing = false
+
+    fun cue(live: LiveRun): String? {
+        if (live.isPaused || live.isSaving || live.isMissingGps == isMissing) return null
+        isMissing = live.isMissingGps
+        return if (isMissing) "GPS signal lost" else "GPS signal is back"
+    }
+}
+
 /** Notices what is worth telling during a recording. It always vibrates, and speaks when the voice is on. */
 internal class RunCoach(context: Context, private val voice: Voice) {
     private val vibrator = context.getSystemService(Vibrator::class.java)
@@ -22,6 +39,7 @@ internal class RunCoach(context: Context, private val voice: Voice) {
     private var isTimeReached = false
     private var stage: Pair<IntervalPhase, Int>? = null
     private var routeState: RouteState? = null
+    private var gps = GpsWatch()
 
     /** Remembers what was already told before the app was closed. */
     fun begin(now: RunSnapshot, units: Units, plan: Plan) {
@@ -31,6 +49,7 @@ internal class RunCoach(context: Context, private val voice: Voice) {
         isTimeReached = plan.targetMillis?.let { now.movingMillis >= it } == true
         stage = null
         routeState = null
+        gps = GpsWatch()
     }
 
     /** True when another whole kilometre or mile was finished. */
@@ -48,6 +67,7 @@ internal class RunCoach(context: Context, private val voice: Voice) {
         val isStillNow = !live.isPaused && now.isAutoPaused && now.distanceM > 0
         if (isStillNow != isAutoPaused && !live.isPaused) cues += if (isStillNow) "Auto paused" else "Resumed"
         isAutoPaused = isStillNow
+        gps.cue(live)?.let { cues += it }
         live.plan.targetM?.let {
             if (!isDistanceReached && now.distanceM >= it) cues += "Target reached. Well done!".also { isDistanceReached = true }
         }
@@ -69,7 +89,16 @@ internal class RunCoach(context: Context, private val voice: Voice) {
         return isNewSplit
     }
 
-    fun buzz() = vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK))
+    /** Says what the vibration is for, as Android may drop one without a purpose while the app is not on the screen. */
+    fun buzz() {
+        val effect = VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
+        if (Build.VERSION.SDK_INT >= 33) {
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION))
+        } else {
+            @Suppress("DEPRECATION") // the only way to name the purpose before Android 13
+            vibrator.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+        }
+    }
 
     private fun splitCue(now: RunSnapshot, units: Units): String {
         val last = Analysis.splits(now.points, units.splitM).getOrNull(splits - 1)

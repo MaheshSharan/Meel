@@ -1,9 +1,12 @@
 package app.meel.feature.account
 
+import dagger.hilt.android.qualifiers.ApplicationContext
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
+import app.meel.core.data.ActivityRepository
 import app.meel.core.sensors.HeartRateSensor
 import app.meel.core.sensors.NearbySensor
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,14 +32,27 @@ data class Search(val isRunning: Boolean = false, val found: List<NearbySensor> 
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class HeartViewModel @Inject constructor(private val account: Account, private val sensor: HeartRateSensor) : ViewModel() {
+class HeartViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val account: Account,
+    private val sensor: HeartRateSensor,
+    private val activities: ActivityRepository,
+) : ViewModel() {
     val exists = sensor.exists
     val isOn get() = sensor.isOn
     val search = MutableStateFlow(Search())
     private var scan: Job? = null
 
+    /** Null until it is read. */
+    val profile = account.profile.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setMaxHeartRate(bpm: Int?) = viewModelScope.launch {
+        account.update { it.copy(maxHeartRate = bpm) }
+        activities.refreshHeartZones()
+    }
+
     /** The chosen sensor, or null. */
-    val chosen = account.profile.map { me -> me?.heartSensor?.let { NearbySensor(it, me.heartSensorName ?: "Heart rate sensor") } }
+    val chosen = account.profile.map { me -> me?.heartSensor?.let { NearbySensor(it, me.heartSensorName ?: context.getString(R.string.account_heart_sensor)) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The pulse right now, to see that the sensor works. */
@@ -50,11 +66,11 @@ class HeartViewModel @Inject constructor(private val account: Account, private v
             withTimeoutOrNull(SCAN_TIME) {
                 sensor.nearby().catch {
                     Log.w("HeartViewModel", "Search failed: ${it.javaClass.simpleName}")
-                    search.value = search.value.copy(message = "The search did not start. Check that Bluetooth is on.")
+                    search.value = search.value.copy(message = context.getString(R.string.account_search_failed))
                 }.collect { search.value = search.value.copy(found = it) }
             }
             val end = search.value
-            search.value = end.copy(isRunning = false, message = end.message ?: "Nothing found. Wear the sensor and try again.".takeIf { end.found.isEmpty() })
+            search.value = end.copy(isRunning = false, message = end.message ?: context.getString(R.string.account_nothing_found).takeIf { end.found.isEmpty() })
         }
     }
 

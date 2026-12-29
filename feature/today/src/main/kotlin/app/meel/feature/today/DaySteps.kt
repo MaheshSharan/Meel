@@ -10,6 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.CardGrid
 import app.meel.core.design.GoalRing
@@ -22,6 +25,7 @@ import app.meel.core.design.is24Hour
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Goals
+import app.meel.feature.today.R as TodayR
 
 private const val STEPS_PER_MINUTE = 100
 
@@ -38,15 +42,15 @@ internal fun DaySteps(state: StepsState, measure: StepMeasure, onGoal: (Int) -> 
     // The measure on the ring is not repeated below it.
     CardGrid(
         buildList {
-            if (measure != StepMeasure.STEPS) add { MetricCard(R.drawable.ic_footprints, Format.count(steps), "Steps", Modifier.weight(1f)) }
+            if (measure != StepMeasure.STEPS) add { MetricCard(R.drawable.ic_footprints, Format.count(steps), stringResource(TodayR.string.today_steps), Modifier.weight(1f)) }
             if (measure != StepMeasure.DISTANCE) {
-                add { MetricCard(R.drawable.ic_path, Format.distance(meters, me.units, 1), "Distance, about", Modifier.weight(1f), Format.distanceUnit(me.units)) }
+                add { MetricCard(R.drawable.ic_path, Format.distance(meters, me.units, 1), stringResource(TodayR.string.today_distance_about), Modifier.weight(1f), Format.distanceUnit(me.units)) }
             }
-            add { MetricCard(R.drawable.ic_timer, "${steps / STEPS_PER_MINUTE}", "On your feet, about", Modifier.weight(1f), "min") }
+            add { MetricCard(R.drawable.ic_timer, "${steps / STEPS_PER_MINUTE}", stringResource(TodayR.string.today_on_feet_about), Modifier.weight(1f), stringResource(TodayR.string.today_minutes_unit)) }
             me.weightKg?.takeIf { measure != StepMeasure.ENERGY }?.let { weight ->
-                add { MetricCard(R.drawable.ic_fire, Format.count(Format.calories(ActivityType.WALK, weight, meters)), "Energy, about", Modifier.weight(1f), "kcal") }
+                add { MetricCard(R.drawable.ic_fire, Format.count(Format.calories(ActivityType.WALK, weight, meters)), stringResource(TodayR.string.today_energy_about), Modifier.weight(1f), stringResource(TodayR.string.today_unit_kcal)) }
             }
-            add { MetricCard(R.drawable.ic_trend_up, best?.let { Format.hour(it.index, is24) } ?: Format.EMPTY, "Busiest hour", Modifier.weight(1f)) }
+            add { MetricCard(R.drawable.ic_trend_up, best?.let { Format.hour(it.index, is24) } ?: Format.EMPTY, stringResource(TodayR.string.today_busiest_hour), Modifier.weight(1f)) }
         },
     )
 }
@@ -58,23 +62,27 @@ private fun Goal(state: StepsState, steps: Long, measure: StepMeasure, onGoal: (
     GoalRing(steps / me.stepGoal.toFloat(), Modifier.padding(vertical = 8.dp).size(212.dp).align(Alignment.CenterHorizontally)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(measure.text(steps, me), style = MaterialTheme.typography.displaySmall)
-            Note(measure.unit(me))
+            Note(measure.unit(me, LocalResources.current))
             val tone = if (left <= 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary
             Text("${steps * 100 / me.stepGoal}%", Modifier.padding(top = 4.dp), tone, style = MaterialTheme.typography.titleMedium)
         }
     }
-    val rest = if (left <= 0) "Step goal reached" else "${Format.count(left)} steps to go"
+    val rest = if (left <= 0) {
+        stringResource(TodayR.string.today_step_goal_reached)
+    } else {
+        pluralStringResource(TodayR.plurals.today_steps_to_go, left.toInt(), Format.count(left))
+    }
     if (measure != StepMeasure.STEPS) {
         Note(rest, Modifier.align(Alignment.CenterHorizontally))
         return@MeelCard
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            CardTitle("Daily goal")
+            CardTitle(stringResource(TodayR.string.today_daily_goal))
             Note(rest)
         }
         Stepper(
-            Format.count(me.stepGoal.toLong()), "steps", { onGoal(-1) }.takeIf { me.stepGoal > Goals.STEPS.first }, { onGoal(1) }.takeIf { me.stepGoal < Goals.STEPS.last }, isSmall = true,
+            Format.count(me.stepGoal.toLong()), stringResource(TodayR.string.today_unit_steps), { onGoal(-1) }.takeIf { me.stepGoal > Goals.STEPS.first }, { onGoal(1) }.takeIf { me.stepGoal < Goals.STEPS.last }, isSmall = true,
         )
     }
 }

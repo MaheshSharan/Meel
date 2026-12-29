@@ -44,17 +44,19 @@ internal object EsriImagery {
     private const val TRUSTED_MILLIS = 3_600_000L
     private val opened = ConcurrentHashMap<String, Pair<Imagery, Long>>()
 
+    /** The answer from a check that is still trusted, so there is nothing to wait for. */
+    fun earlier(key: String): Imagery? = opened[key]?.takeIf { System.currentTimeMillis() - it.second < TRUSTED_MILLIS }?.first
+
     /** Fails with [EsriRefusal] when the key is wrong, expired or lacks the basemap privilege. */
     suspend fun open(key: String): Result<Imagery> = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        opened[key]?.takeIf { now - it.second < TRUSTED_MILLIS }?.let { return@withContext Result.success(it.first) }
+        earlier(key)?.let { return@withContext Result.success(it) }
         try {
             call("$CHECK?token=$key")
             val imagery = Imagery(
                 "$SERVICE/tile/{z}/{y}/{x}?token=$key", "Powered by Esri · ${suppliers(key)}",
                 "<a href=\"https://www.esri.com\">Powered by Esri</a>", mostZoom = 18f, isSoft = false,
             )
-            opened[key] = imagery to now
+            opened[key] = imagery to System.currentTimeMillis()
             Result.success(imagery)
         } catch (e: IOException) {
             warn("check", e)

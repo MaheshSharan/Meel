@@ -10,7 +10,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -18,14 +20,16 @@ import kotlin.time.Duration.Companion.seconds
 class StepTracker @Inject constructor(
     @ApplicationContext private val context: Context,
     private val sensor: StepSensor,
-    private val playLog: PlayStepLog,
+    stepLog: Optional<StepLog>,
     private val healthConnect: HealthConnect,
     private val repository: StepRepository,
 ) {
+    private val stepLog = stepLog.getOrNull()
+
     /** Runs while a Meel screen is visible. */
     suspend fun track(activity: Activity) = coroutineScope {
         launch {
-            playLog.subscribe(activity)
+            stepLog?.subscribe(activity)
             while (true) {
                 sync()
                 delay(1.minutes)
@@ -47,17 +51,25 @@ class StepTracker @Inject constructor(
     /** Everything that can be read without the sensor, so the widget can call it too. */
     suspend fun sync() {
         val today = LocalDate.now()
-        repository.save(playLog.recentHours())
-        repository.raise(healthConnect.days(today.minusDays(7), today))
+        stepLog?.let { repository.save(it.recentHours()) }
+        healthConnect.days(today.minusDays(7), today)?.let { repository.raise(it) }
     }
 
-    /** All days Health Connect has. Returns how many had steps. */
-    suspend fun importHistory(): Int {
+    /** All days Health Connect has. Returns how many had steps, or null when not all of them could be read. */
+    suspend fun importHistory(): Int? {
         val today = LocalDate.now()
-        val days = (0L..4L).flatMap { year ->
-            healthConnect.days(today.minusYears(year + 1).plusDays(1), today.minusYears(year)).toList()
-        }.toMap().filterValues { it > 0 }
-        repository.raise(days)
-        return days.size
+        val history = historyOf(
+            (0L..4L).map { year -> healthConnect.days(today.minusYears(year + 1).plusDays(1), today.minusYears(year)) },
+        )
+        repository.raise(history.days)
+        return history.days.size.takeIf { history.isComplete }
     }
+}
+
+internal data class StepHistory(val days: Map<LocalDate, Long>, val isComplete: Boolean)
+
+/** The days with steps out of the [parts] that were read. A part that was not read is null. */
+internal fun historyOf(parts: List<Map<LocalDate, Long>?>): StepHistory {
+    val days = parts.filterNotNull().flatMap { it.toList() }.toMap().filterValues { it > 0 }
+    return StepHistory(days, isComplete = null !in parts)
 }

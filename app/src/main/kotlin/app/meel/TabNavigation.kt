@@ -39,10 +39,14 @@ internal class TabNavigation(private val stacks: List<NavBackStack<NavKey>>, pri
         if (index == selected.intValue) reset(index) else selected.intValue = index
     }
 
-    /** Home with nothing on top of it, for a screen asked for from outside. */
+    /**
+     * The Home tab, for a screen asked for from outside. What lies on it is closed, down to an open edit:
+     * that stays, so nothing typed is lost, and Back returns to it.
+     */
     fun goHome() {
         selected.intValue = 0
-        reset(0)
+        val home = stacks[0]
+        while (home.size > 1 && home.last() !is EditKey) home.removeLastOrNull()
     }
 
     fun remove(key: NavKey) = stacks.forEach { it.remove(key) }

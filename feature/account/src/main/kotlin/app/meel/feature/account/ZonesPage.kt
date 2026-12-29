@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,24 +30,25 @@ import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
 import app.meel.core.design.rememberPermission
 import app.meel.core.model.PrivacyZone
+import app.meel.feature.account.R as AccountR
 
 @Composable
 internal fun ZonesPage(model: AccountViewModel, onBack: () -> Unit) {
     val zones by model.zones.collectAsStateWithLifecycle()
     var leaving by remember { mutableStateOf<PrivacyZone?>(null) }
-    Page("Privacy zones", onBack = onBack) {
-        Note("Routes inside a zone are cut from shared pictures and exported files. Your own map still shows them.")
-        if (zones.isEmpty()) EmptyState(PandaPose.SLEEP, "No zones yet", "Stand at home and add one, so nobody sees where you start.")
+    Page(stringResource(AccountR.string.account_privacy_zones), onBack = onBack) {
+        Note(stringResource(AccountR.string.account_zones_text))
+        if (zones.isEmpty()) EmptyState(PandaPose.SLEEP, stringResource(AccountR.string.account_no_zones), stringResource(AccountR.string.account_no_zones_text))
         zones.forEach { zone ->
-            ListRow(zone.name, subtitle = "${zone.radiusM} m around it", icon = R.drawable.ic_map_pin) {
-                RoundIcon(R.drawable.ic_trash, "Delete ${zone.name}", { leaving = zone })
+            ListRow(zone.name, subtitle = stringResource(AccountR.string.account_around_it, zone.radiusM), icon = R.drawable.ic_map_pin) {
+                RoundIcon(R.drawable.ic_trash, stringResource(AccountR.string.account_delete_named, zone.name), { leaving = zone })
             }
         }
         AddZone(model)
     }
     leaving?.let { zone ->
         ConfirmDialog(
-            "Delete ${zone.name}?", "Routes there will show again in shared pictures and exported files.", "Delete",
+            stringResource(AccountR.string.account_delete_question, zone.name), stringResource(AccountR.string.account_delete_zone_text), stringResource(AccountR.string.account_delete),
             { model.deleteZone(zone.id) }, { leaving = null },
         )
     }
@@ -56,13 +58,14 @@ internal fun ZonesPage(model: AccountViewModel, onBack: () -> Unit) {
 private fun AddZone(model: AccountViewModel) = MeelCard(Modifier.padding(top = 16.dp)) {
     val isBusy by model.isBusy.collectAsStateWithLifecycle()
     val message by model.message.collectAsStateWithLifecycle()
-    val name = rememberTextFieldState("Home")
+    val name = rememberTextFieldState(stringResource(AccountR.string.account_home))
     var radius by rememberSaveable { mutableIntStateOf(200) }
-    val add = { model.addZoneHere(name.text.toString().trim().ifEmpty { "Zone" }.take(40), radius) {} }
+    val unnamed = stringResource(AccountR.string.account_zone)
+    val add = { model.addZoneHere(name.text.toString().trim().ifEmpty { unnamed }.take(40), radius) {} }
     val location = rememberPermission(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) { if (it) add() }
-    CardTitle("Add where you are now", Modifier.padding(bottom = 12.dp))
-    Field(name, "Name", keyboard = KeyboardOptions(KeyboardCapitalization.Words))
-    Choice(listOf(100 to "100 m", 200 to "200 m", 400 to "400 m"), radius, { radius = it }, Modifier.padding(bottom = 16.dp))
+    CardTitle(stringResource(AccountR.string.account_add_here), Modifier.padding(bottom = 12.dp))
+    Field(name, stringResource(AccountR.string.account_name), keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+    Choice(listOf(100, 200, 400).map { it to stringResource(AccountR.string.account_metres, it) }, radius, { radius = it }, Modifier.padding(bottom = 16.dp))
     Problem(message)
-    MeelButton("Add zone", { if (location.isGranted) add() else location.ask() }, icon = R.drawable.ic_plus, isBusy = isBusy)
+    MeelButton(stringResource(AccountR.string.account_add_zone), { if (location.isGranted) add() else location.ask() }, icon = R.drawable.ic_plus, isBusy = isBusy)
 }

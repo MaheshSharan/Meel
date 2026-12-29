@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.IconNote
 import app.meel.core.design.R
+import app.meel.core.model.weekDays
+import app.meel.feature.today.R as TodayR
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -38,7 +41,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun StreakCalendar(state: StreakState, month: YearMonth, picked: LocalDate, onPick: (LocalDate) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    val blanks = month.atDay(1).dayOfWeek.value - 1
+    val blanks = weekDays(locale).indexOf(month.atDay(1).dayOfWeek)
     val cells = List(blanks) { null } + List(month.lengthOfMonth()) { month.atDay(it + 1) }
     Column(Modifier.padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth()) {
@@ -56,8 +59,8 @@ internal fun StreakCalendar(state: StreakState, month: YearMonth, picked: LocalD
         }
         Row(Modifier.padding(top = 10.dp)) {
             Box(Modifier.padding(top = 2.dp, end = 6.dp).size(14.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
-            Text("Step goal", Modifier.padding(end = 18.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            IconNote(R.drawable.ic_person_simple_run, "Run or walk")
+            Text(stringResource(TodayR.string.today_step_goal), Modifier.padding(end = 18.dp), MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            IconNote(R.drawable.ic_person_simple_run, stringResource(TodayR.string.today_run_or_walk))
         }
     }
 }
@@ -67,8 +70,10 @@ private fun DayCell(state: StreakState, day: LocalDate, isPicked: Boolean, modif
     val colors = MaterialTheme.colorScheme
     val isGoal = state.reachedGoal(day)
     val hasActivity = state.activitiesOn(day).any { it.distanceM > 0 }
+    val goalSaid = stringResource(TodayR.string.today_said_goal_reached)
+    val recordedSaid = stringResource(TodayR.string.today_said_recorded)
     val said = listOfNotNull(
-        day.format(DateTimeFormatter.ofPattern("d MMMM")), "step goal reached".takeIf { isGoal }, "run or walk recorded".takeIf { hasActivity },
+        day.format(DateTimeFormatter.ofPattern("d MMMM")), goalSaid.takeIf { isGoal }, recordedSaid.takeIf { hasActivity },
     ).joinToString()
     val ink = when {
         isGoal -> colors.onTertiary

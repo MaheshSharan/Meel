@@ -3,13 +3,15 @@ package app.meel.feature.record
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.ButtonKind
@@ -35,11 +38,13 @@ import app.meel.core.design.Fades
 import app.meel.core.design.MeelButton
 import app.meel.core.design.R
 import app.meel.core.design.card
+import app.meel.core.design.holdable
 import app.meel.core.design.pressable
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.sensors.LiveRun
 import app.meel.core.sensors.RecordingService
+import app.meel.feature.record.R as RecordR
 
 /** One big button while moving. Finish and discard only show up after a pause, so neither is hit by accident. */
 @Composable
@@ -52,19 +57,24 @@ internal fun Controls(live: LiveRun, actions: LiveActions, modifier: Modifier = 
     }
     Column(modifier) {
         if (live.isPaused || live.isSaving) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MeelButton("Finish", { act { RecordingService.finish(context) } }, Modifier.weight(1f), ButtonKind.SECONDARY, R.drawable.ic_stop_fill, isBusy = live.isSaving)
-                MeelButton("Resume", { act { RecordingService.resume(context) } }, Modifier.weight(1f), icon = R.drawable.ic_play_fill, isEnabled = !live.isSaving)
+            // The longer label can wrap, and both buttons then grow together.
+            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
+                // A second tap on Pause lands here, so finishing takes a hold.
+                MeelButton(
+                    stringResource(RecordR.string.record_hold_to_finish), { act { RecordingService.finish(context) } }, Modifier.weight(1f).fillMaxHeight(), ButtonKind.SECONDARY, R.drawable.ic_stop_fill,
+                    isBusy = live.isSaving, holdLabel = stringResource(RecordR.string.record_finish),
+                )
+                MeelButton(stringResource(RecordR.string.record_resume), { act { RecordingService.resume(context) } }, Modifier.weight(1f).fillMaxHeight(), icon = R.drawable.ic_play_fill, isEnabled = !live.isSaving)
             }
         } else {
-            MeelButton("Pause", { act { RecordingService.pause(context) } }, icon = R.drawable.ic_pause_fill)
+            MeelButton(stringResource(RecordR.string.record_pause), { act { RecordingService.pause(context) } }, icon = R.drawable.ic_pause_fill)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceEvenly) {
-            SmallAction(R.drawable.ic_lock, "Lock touch", MaterialTheme.colorScheme.onSurface, actions.onLock)
+            SmallAction(R.drawable.ic_lock, stringResource(RecordR.string.record_lock_touch), MaterialTheme.colorScheme.onSurface, actions.onLock)
             when {
                 live.isSaving -> Unit
-                live.isPaused -> SmallAction(R.drawable.ic_trash, "Discard", MaterialTheme.colorScheme.error, actions.onDiscard)
-                else -> SmallAction(R.drawable.ic_flag_fill, "Add lap", MaterialTheme.colorScheme.onSurface) { act { RecordingService.lap(context) } }
+                live.isPaused -> SmallAction(R.drawable.ic_trash, stringResource(RecordR.string.record_discard), MaterialTheme.colorScheme.error, actions.onDiscard)
+                else -> SmallAction(R.drawable.ic_flag_fill, stringResource(RecordR.string.record_add_lap), MaterialTheme.colorScheme.onSurface) { act { RecordingService.lap(context) } }
             }
         }
     }
@@ -81,6 +91,7 @@ private fun SmallAction(@DrawableRes icon: Int, text: String, color: Color, onCl
 internal fun TouchLock(onUnlock: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     BackHandler { }
+    val unlock = stringResource(RecordR.string.record_unlock)
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         // Beside the button, not around it: a parent that takes every touch would also cancel the long press.
         Box(
@@ -89,18 +100,14 @@ internal fun TouchLock(onUnlock: () -> Unit) {
             },
         )
         Row(
-            Modifier.navigationBarsPadding().padding(bottom = 72.dp).card().combinedClickable(
-                onClick = {},
-                onLongClickLabel = "Unlock",
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onUnlock()
-                },
-            ).padding(horizontal = 28.dp, vertical = 18.dp),
+            Modifier.navigationBarsPadding().padding(bottom = 72.dp).holdable(unlock) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onUnlock()
+            }.card().padding(horizontal = 28.dp, vertical = 18.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_lock_open), null, Modifier.size(22.dp))
-            Text("Hold to unlock", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(RecordR.string.record_hold_to_unlock), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -117,7 +124,7 @@ fun LiveBar(onOpen: () -> Unit) {
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Icon(painterResource(if (live.type == ActivityType.RUN) R.drawable.ic_person_simple_run else R.drawable.ic_person_simple_walk), null, tint = colors.onPrimary)
-        Text(if (live.isPaused) "Paused" else "Recording", Modifier.weight(1f), colors.onPrimary, style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(if (live.isPaused) RecordR.string.record_paused else RecordR.string.record_recording), Modifier.weight(1f), colors.onPrimary, style = MaterialTheme.typography.titleSmall)
         Text(
             "${Format.distance(live.snapshot.distanceM, live.units)} ${Format.distanceUnit(live.units)}  ${Format.duration(live.snapshot.movingMillis)}",
             color = colors.onPrimary, style = MaterialTheme.typography.titleSmall,

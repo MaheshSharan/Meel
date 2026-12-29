@@ -21,9 +21,12 @@ data class Profile(
     val passwordHash: String? = null,
     /** Hashes of unused recovery codes, separated by spaces. */
     val recoveryHashes: String = "",
+    /** Set until the person says the codes are saved. The codes themselves are never stored. */
+    val hasUnconfirmedCodes: Boolean = false,
     val isSignedIn: Boolean = true,
     val isSetUp: Boolean = false,
     val failedLogins: Int = 0,
+    /** End of the wait after wrong tries, in time since the phone started. */
     val lockedUntilMillis: Long = 0,
     val hasAppLock: Boolean = false,
     val weightKg: Float? = null,
@@ -45,6 +48,8 @@ data class Profile(
     /** Bluetooth address of the heart rate sensor. Null, the default, keeps Bluetooth unused. */
     val heartSensor: String? = null,
     val heartSensorName: String? = null,
+    /** Beats per minute. Heart rate zones are shares of it, and without it there are none. */
+    val maxHeartRate: Int? = null,
 )
 
 /** A place whose surroundings are cut from shared images and exported files. */

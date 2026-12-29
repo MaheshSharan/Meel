@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +44,7 @@ import app.meel.core.design.RoundIcon
 import app.meel.core.map.MeelMap
 import app.meel.core.map.PaceLegend
 import app.meel.core.model.Format
+import app.meel.feature.activities.R as Strings
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
@@ -48,7 +52,24 @@ private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 @Composable
 fun RouteScreen(id: Long, onBack: () -> Unit, model: ActivityViewModel = hiltViewModel<ActivityViewModel, ActivityViewModel.Factory> { it.create(id) }) {
     val state by model.state.collectAsStateWithLifecycle()
-    state?.let { RoutePage(it, onBack) }
+    val isMissing by model.isMissing.collectAsStateWithLifecycle()
+    LaunchedEffect(isMissing) { if (isMissing) onBack() }
+    state?.let { RoutePage(it, onBack) } ?: Loading(onBack)
+}
+
+@Composable
+private fun Loading(onBack: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        CircularProgressIndicator(Modifier.align(Alignment.Center))
+        Back(onBack)
+    }
+}
+
+@Composable
+private fun Back(onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(12.dp)) {
+        RoundIcon(R.drawable.ic_arrow_left, stringResource(Strings.string.back), onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
+    }
 }
 
 @Composable
@@ -57,9 +78,7 @@ internal fun RoutePage(state: ActivityState, onBack: () -> Unit) {
     var sheetHeight by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         MeelMap(state.map, Modifier.fillMaxSize(), topInset = 80.dp, bottomInset = with(density) { sheetHeight.toDp() })
-        Row(Modifier.fillMaxWidth().background(Fades.veil).statusBarsPadding().padding(12.dp)) {
-            RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, fill = MaterialTheme.colorScheme.surfaceContainerLow)
-        }
+        Back(onBack)
         Summary(state, Modifier.align(Alignment.BottomCenter).onSizeChanged { sheetHeight = it.height })
     }
 }
@@ -79,9 +98,9 @@ private fun Summary(state: ActivityState, modifier: Modifier) {
             if (state.map.paces.isNotEmpty()) PaceLegend()
         }
         Row {
-            Metric(Format.distance(activity.distanceM, units), "Distance", Modifier.weight(1f), Format.distanceUnit(units), style)
-            Metric(Format.duration(activity.movingMillis), "Time", Modifier.weight(1f), style = style)
-            Metric(Format.pace(activity.movingMillis, activity.distanceM, units), "Avg pace", Modifier.weight(1f), Format.paceUnit(units), style)
+            Metric(Format.distance(activity.distanceM, units), stringResource(Strings.string.route_distance), Modifier.weight(1f), Format.distanceUnit(units), style)
+            Metric(Format.duration(activity.movingMillis), stringResource(Strings.string.route_time), Modifier.weight(1f), style = style)
+            Metric(Format.pace(activity.movingMillis, activity.distanceM, units), stringResource(Strings.string.route_pace), Modifier.weight(1f), Format.paceUnit(units), style)
         }
         Profile(state.trace.heights, colors.onSurfaceVariant)
     }
@@ -91,5 +110,6 @@ private fun Summary(state: ActivityState, modifier: Modifier) {
 @Composable
 private fun Profile(heights: List<Float>, color: Color) {
     if (heights.size <= 2) return
-    LineGraph(listOf(Line("Height", heights, color, isFilled = true)), heights.size, Scale(heights.min(), heights.max()) { "" }, "Height over the activity", height = 56.dp)
+    val line = Line(stringResource(Strings.string.route_height), heights, color, isFilled = true)
+    LineGraph(listOf(line), heights.size, Scale(heights.min(), heights.max()) { "" }, stringResource(Strings.string.route_height_description), height = 56.dp)
 }

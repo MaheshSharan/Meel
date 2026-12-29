@@ -1,21 +1,31 @@
 package app.meel.core.tracking
 
 import app.meel.core.model.ActivityType
+import app.meel.core.model.ClimbSource
 import app.meel.core.model.Fix
 import app.meel.core.model.RunEvent
 import app.meel.core.model.TrackPoint
 import kotlin.math.exp
+import kotlin.math.max
 
 private const val AUTO_PAUSE_MILLIS = 4_000
 private const val STILL_MPS = 0.4
+
+/** After this long without a position, the speed of the next one says nothing about the time between. */
+internal const val SIGNAL_GAP_MILLIS = 10_000L
 private const val PACE_WINDOW_MILLIS = 15_000.0
-private const val GPS_CLIMB_THRESHOLD_M = 10.0
 
 /** The counter reports in bursts, so this long without a step means standing. */
 internal const val STEPLESS_MILLIS = 12_000L
 
 /** Above this GPS speed movement counts without steps, for a phone in a pushed stroller. */
 private const val STEPLESS_MPS = 1.8f
+
+// Below that speed movement counts without steps once it has held for this long, on readings too good to be drift.
+private const val ROLLING_MILLIS = 10_000L
+private const val ROLLING_MPS = 0.6f
+private const val ROLLING_ACCURACY_M = 10f
+private const val ROLLING_LEAST_M = 6.0
 
 /** A restart after a kill takes seconds. A longer silence was not recorded, so it is not activity time. */
 private const val MAX_GAP_MILLIS = 60_000L
@@ -58,7 +68,7 @@ data class RunSnapshot(
 class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private val isSmoothed: Boolean = false) {
     private val slowestMps = if (type == ActivityType.RUN) 1.0 else 0.5
     private val points = mutableListOf<TrackPoint>()
-    private val climb = ClimbMeter(GPS_CLIMB_THRESHOLD_M)
+    private val climb = ClimbMeter(Analysis.climbThreshold(ClimbSource.GPS))
     private var filter = TrackFilter()
     private var previous: Fix? = null
     private var isRunning = false
@@ -67,8 +77,14 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
     private var distanceM = 0.0
     private var speedMps = 0.0
 
+    /** Sea level minus ellipsoid height, in metres. Null until a fix has carried both. */
+    private var seaLevelOffsetM: Double? = null
+
     // Step counter readings of the last seconds, oldest first.
     private val counters = ArrayDeque<Pair<Long, Long>>()
+
+    // The last seconds of positions that all report movement, oldest first.
+    private val rolling = ArrayDeque<Fix>()
 
     // Time and distance since the person slowed down. Dropped if it turns out to be a stop.
     private var slowMillis = 0L
@@ -85,6 +101,7 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         filter = TrackFilter()
         speedMps = 0.0
         counters.clear()
+        rolling.clear()
         event.stepCounter?.let { counters.addLast(event.atMillis to it) }
         slowMillis = 0
         slowDistanceM = 0.0
@@ -94,11 +111,19 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         if (!isRunning || raw.atMillis <= lastAtMillis) return
         val fix = (if (isSmoothed) raw else filter.accept(raw)) ?: return
         val dt = fix.atMillis - lastAtMillis
-        val speed = if (isStandingStill(raw)) 0.0 else fix.speedMps?.toDouble() ?: 0.0
+        val isStill = isStandingStill(raw)
+        val speed = if (isStill) 0.0 else fix.speedMps?.toDouble() ?: 0.0
         val moved = previous?.let { Geo.distance(it.latitude, it.longitude, fix.latitude, fix.longitude) } ?: 0.0
-        val step = if (speed < STILL_MPS) 0.0 else moved
+        // A leap to a new place was not run, so it adds no distance and its height difference no climb.
+        val isLeap = isJump(moved, dt / 1_000.0, raw.accuracyM)
+        if (isLeap) climb.restart()
+        // Over lost signal only the ground covered tells whether the person was moving, not the speed of the next fix.
+        val isAfterGap = !isLeap && dt >= SIGNAL_GAP_MILLIS
+        val isCoveredUnseen = isAfterGap && !isStill && moved / (dt / 1_000.0) >= slowestMps
+        val isSlow = if (isAfterGap) !isCoveredUnseen else speed < slowestMps
+        val step = if (isLeap || speed < STILL_MPS && !isCoveredUnseen) 0.0 else moved
         // The first fix has no speed yet, so it cannot start a pause.
-        if (hasAutoPause && previous != null && speed < slowestMps) {
+        if (hasAutoPause && previous != null && isSlow) {
             slowMillis += dt
             slowDistanceM += step
         } else {
@@ -114,19 +139,60 @@ class RunEngine(type: ActivityType, private val hasAutoPause: Boolean, private v
         speedMps += (speed - speedMps) * (1 - exp(-dt / PACE_WINDOW_MILLIS))
         previous = fix
         lastAtMillis = fix.atMillis
-        val altitude = fix.mslAltitudeM ?: fix.altitudeM
+        val altitude = heightOf(fix)
         altitude?.let(climb::add)
         points += TrackPoint(
             fix.atMillis, fix.latitude, fix.longitude, altitude?.toFloat(), distanceM, movingMillis, speed.toFloat(),
         )
     }
 
-    /** GPS drifts by many metres indoors. No steps means that drift is not a route. */
+    /**
+     * The height above sea level where the phone can tell it, else above the ellipsoid. The two lie up to about 100 m
+     * apart and not every fix has the first, so one track must not switch between them.
+     */
+    private fun heightOf(fix: Fix): Double? {
+        val ellipsoid = fix.altitudeM
+        val seaLevel = fix.mslAltitudeM
+        if (ellipsoid != null && seaLevel != null) {
+            // What came before the first sea-level height is moved down or up to it.
+            if (seaLevelOffsetM == null) shiftHeights(seaLevel - ellipsoid)
+            seaLevelOffsetM = seaLevel - ellipsoid
+        }
+        return seaLevel ?: ellipsoid?.plus(seaLevelOffsetM ?: 0.0)
+    }
+
+    private fun shiftHeights(byM: Double) {
+        climb.shift(byM)
+        points.replaceAll { point -> point.copy(altitudeM = point.altitudeM?.plus(byM.toFloat())) }
+    }
+
+    /** GPS drifts by many metres indoors. No steps means that drift is not a route, unless the phone is clearly rolling. */
     private fun isStandingStill(raw: Fix): Boolean {
+        val isRolling = isRolling(raw)
         val counter = raw.stepCounter ?: return false
         counters.addLast(raw.atMillis to counter)
         while (counters.size > 1 && counters[1].first <= raw.atMillis - STEPLESS_MILLIS) counters.removeFirst()
-        return counters.first().second == counter && (raw.speedMps ?: 0f) < STEPLESS_MPS
+        return counters.first().second == counter && (raw.speedMps ?: 0f) < STEPLESS_MPS && !isRolling
+    }
+
+    /**
+     * A stroller or a wheelchair moves the phone without a step. Unlike drift, that keeps reporting a speed on precise
+     * readings, and the positions get as far as the speed says.
+     */
+    private fun isRolling(raw: Fix): Boolean {
+        val last = rolling.lastOrNull()
+        if (last != null && raw.atMillis - last.atMillis >= SIGNAL_GAP_MILLIS) rolling.clear()
+        if ((raw.speedMps ?: 0f) < ROLLING_MPS || raw.accuracyM > ROLLING_ACCURACY_M) {
+            rolling.clear()
+            return false
+        }
+        rolling.addLast(raw)
+        while (rolling.size > 1 && rolling[1].atMillis <= raw.atMillis - ROLLING_MILLIS) rolling.removeFirst()
+        val first = rolling.first()
+        val millis = raw.atMillis - first.atMillis
+        if (millis < ROLLING_MILLIS) return false
+        val reachM = rolling.sumOf { it.speedMps!!.toDouble() } / rolling.size * millis / 1_000.0
+        return Geo.distance(first.latitude, first.longitude, raw.latitude, raw.longitude) >= max(ROLLING_LEAST_M, reachM / 2)
     }
 
     fun snapshot(nowMillis: Long): RunSnapshot {

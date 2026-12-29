@@ -32,13 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.Choice
+import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.Note
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
@@ -48,6 +51,7 @@ import app.meel.core.model.Format
 import app.meel.core.model.Intervals
 import app.meel.core.model.SavedRoute
 import app.meel.core.model.Units
+import app.meel.feature.record.R as RecordR
 
 private const val MOST_HALVES = 200
 private const val MOST_MINUTES = 600
@@ -57,7 +61,10 @@ private const val MOST_MINUTES = 600
 internal fun PlanPicker(draft: Draft, units: Units, routes: List<SavedRoute>, onChange: ((Draft) -> Draft) -> Unit, onDeleteRoute: (Long) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Choice(
-            listOf(Goal.OPEN to "Open", Goal.DISTANCE to "Distance", Goal.TIME to "Time", Goal.INTERVALS to "Intervals"), draft.goal,
+            listOf(
+                Goal.OPEN to stringResource(RecordR.string.record_goal_open), Goal.DISTANCE to stringResource(RecordR.string.record_goal_distance),
+                Goal.TIME to stringResource(RecordR.string.record_time), Goal.INTERVALS to stringResource(RecordR.string.record_goal_intervals),
+            ), draft.goal,
             { goal -> onChange { it.copy(goal = goal) } },
         )
         when (draft.goal) {
@@ -74,7 +81,7 @@ internal fun PlanPicker(draft: Draft, units: Units, routes: List<SavedRoute>, on
 private fun DistanceGoal(draft: Draft, units: Units, onChange: ((Draft) -> Draft) -> Unit) {
     val unit = Format.distanceUnit(units)
     Stepper(
-        "${draft.halves / 2}.${if (draft.halves % 2 == 0) 0 else 5} $unit", "distance",
+        "${draft.halves / 2}.${if (draft.halves % 2 == 0) 0 else 5} $unit", stringResource(RecordR.string.record_distance_name),
         { onChange { it.copy(halves = it.halves - 1) } }.takeIf { draft.halves > 1 }, { onChange { it.copy(halves = it.halves + 1) } }.takeIf { draft.halves < MOST_HALVES },
     )
     Chips(listOf(6, 10, 20, 42).map { it to if (it == 42) "21 $unit" else "${it / 2} $unit" }, draft.halves) { halves -> onChange { it.copy(halves = halves) } }
@@ -83,19 +90,20 @@ private fun DistanceGoal(draft: Draft, units: Units, onChange: ((Draft) -> Draft
 @Composable
 private fun TimeGoal(draft: Draft, onChange: ((Draft) -> Draft) -> Unit) {
     Stepper(
-        "${draft.minutes} min", "time",
+        stringResource(RecordR.string.record_minutes, draft.minutes.toString()), stringResource(RecordR.string.record_time_name),
         { onChange { it.copy(minutes = it.minutes - 5) } }.takeIf { draft.minutes > 5 }, { onChange { it.copy(minutes = it.minutes + 5) } }.takeIf { draft.minutes < MOST_MINUTES },
     )
-    Chips(listOf(15, 30, 45, 60).map { it to "$it min" }, draft.minutes) { minutes -> onChange { it.copy(minutes = minutes) } }
+    val resources = LocalResources.current
+    Chips(listOf(15, 30, 45, 60).map { it to resources.getString(RecordR.string.record_minutes, it.toString()) }, draft.minutes) { minutes -> onChange { it.copy(minutes = minutes) } }
 }
 
 @Composable
 private fun IntervalGoal(draft: Draft, onChange: ((Draft) -> Draft) -> Unit) {
-    Chips(Work.entries.map { it to it.label }, draft.work) { work -> onChange { it.copy(work = work) } }
+    Chips(Work.entries.map { it to stringResource(it.label) }, draft.work) { work -> onChange { it.copy(work = work) } }
     Column(Modifier.card().padding(horizontal = 14.dp, vertical = 4.dp)) {
-        Setting("Repeats", "${draft.repeats}×", draft.repeats, 1..Intervals.MAX_REPEATS, 1) { value -> onChange { it.copy(repeats = value) } }
-        Setting("Easy between", Format.duration(draft.restSeconds * 1_000L), draft.restSeconds, 0..600, 15) { value -> onChange { it.copy(restSeconds = value) } }
-        Setting("Warm-up", "${draft.warmUpMinutes} min", draft.warmUpMinutes, 0..30, 1) { value -> onChange { it.copy(warmUpMinutes = value) } }
+        Setting(stringResource(RecordR.string.record_repeats), "${draft.repeats}×", draft.repeats, 1..Intervals.MAX_REPEATS, 1) { value -> onChange { it.copy(repeats = value) } }
+        Setting(stringResource(RecordR.string.record_easy_between), Format.duration(draft.restSeconds * 1_000L), draft.restSeconds, 0..600, 15) { value -> onChange { it.copy(restSeconds = value) } }
+        Setting(stringResource(RecordR.string.record_warm_up), stringResource(RecordR.string.record_minutes, draft.warmUpMinutes.toString()), draft.warmUpMinutes, 0..30, 1) { value -> onChange { it.copy(warmUpMinutes = value) } }
     }
 }
 
@@ -133,8 +141,8 @@ private fun RoutePicker(routes: List<SavedRoute>, units: Units, selected: Long?,
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_path), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(picked?.name ?: "Follow a route", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (picked != null) RoundIcon(R.drawable.ic_x, "Follow no route", { onSelect(null) }, fill = Color.Transparent)
+        Text(picked?.name ?: stringResource(RecordR.string.record_follow_route), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (picked != null) RoundIcon(R.drawable.ic_x, stringResource(RecordR.string.record_follow_no_route), { onSelect(null) }, fill = Color.Transparent)
         else Icon(painterResource(R.drawable.ic_caret_right), null, Modifier.padding(end = 12.dp).size(18.dp), MaterialTheme.colorScheme.outline)
     }
     if (isOpen) {
@@ -146,9 +154,10 @@ private fun RoutePicker(routes: List<SavedRoute>, units: Units, selected: Long?,
 
 @Composable
 internal fun Routes(routes: List<SavedRoute>, units: Units, onSelect: (Long) -> Unit, onDelete: (Long) -> Unit) {
+    var leaving by remember { mutableStateOf<SavedRoute?>(null) }
     LazyColumn(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 12.dp, bottom = 16.dp)) {
-        item { Text("Saved routes", Modifier.semantics { heading() }.padding(bottom = 8.dp), style = MaterialTheme.typography.titleLarge) }
-        if (routes.isEmpty()) item { Note("None yet. Open a finished activity and tap Save as route.", Modifier.padding(bottom = 16.dp)) }
+        item { Text(stringResource(RecordR.string.record_saved_routes), Modifier.semantics { heading() }.padding(bottom = 8.dp), style = MaterialTheme.typography.titleLarge) }
+        if (routes.isEmpty()) item { Note(stringResource(RecordR.string.record_no_routes), Modifier.padding(bottom = 16.dp)) }
         items(routes, key = { it.id }) { route ->
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.Button) { onSelect(route.id) }.heightIn(min = 60.dp),
@@ -158,8 +167,11 @@ internal fun Routes(routes: List<SavedRoute>, units: Units, onSelect: (Long) -> 
                     Text(route.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Note("${Format.distance(route.distanceM, units, 1)} ${Format.distanceUnit(units)}")
                 }
-                RoundIcon(R.drawable.ic_trash, "Delete ${route.name}", { onDelete(route.id) })
+                RoundIcon(R.drawable.ic_trash, stringResource(RecordR.string.record_delete_named, route.name), { leaving = route })
             }
         }
+    }
+    leaving?.let { route ->
+        ConfirmDialog(stringResource(RecordR.string.record_delete_route_title, route.name), stringResource(RecordR.string.record_delete_route_text), stringResource(RecordR.string.record_delete), { onDelete(route.id) }, { leaving = null })
     }
 }

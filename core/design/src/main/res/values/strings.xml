@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="design_run">Run</string>
+    <string name="design_walk">Walk</string>
+    <string name="design_next">Next</string>
+    <string name="design_previous">Previous</string>
+    <string name="design_nothing_yet">Nothing yet</string>
+    <string name="design_line_nothing">%s: nothing yet</string>
+    <string name="design_line_range">%1$s: between %2$s and %3$s, ending at %4$s</string>
+    <string name="design_back">Back</string>
+    <string name="design_show_password">Show password</string>
+    <string name="design_hide_password">Hide password</string>
+    <string name="design_less">Less %s</string>
+    <string name="design_more">More %s</string>
+    <string name="design_cancel">Cancel</string>
+    <string name="design_continue_with_google">Continue with Google</string>
+    <string name="design_earlier">Earlier</string>
+    <string name="design_later">Later</string>
+    <string name="design_permission_off">Permission is off</string>
+    <string name="design_permission_off_text">Android no longer asks for it. You can allow it in Meel\'s settings.</string>
+    <string name="design_open_settings">Open settings</string>
+    <string name="design_not_now">Not now</string>
+    <string name="design_location">Precise location</string>
+    <string name="design_location_reason">Distance and route while you record</string>
+    <string name="design_activity">Physical activity</string>
+    <string name="design_activity_reason">Counts your steps</string>
+    <string name="design_notifications">Notifications</string>
+    <string name="design_notifications_reason">Your run on the lock screen</string>
+</resources>

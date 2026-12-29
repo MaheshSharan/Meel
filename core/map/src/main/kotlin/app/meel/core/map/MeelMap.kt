@@ -1,5 +1,6 @@
 package app.meel.core.map
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,11 +24,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.meel.core.design.R
 import app.meel.core.design.RoundIcon
+import app.meel.core.map.R as MapR
 import app.meel.core.model.MapLook
 import app.meel.core.model.Position
 import kotlinx.coroutines.delay
@@ -62,8 +66,12 @@ fun MeelMap(
     val report by rememberUpdatedState(onArea)
     LaunchedEffect(scene, scene.stops) { if (scene.stops > 0) scene.area()?.let { report?.invoke(it) } }
 
-    Box(modifier) {
-        AndroidView({ scene.view }, Modifier.fillMaxSize())
+    val isLocked = LocalMapLocked.current
+    Box(if (isLocked) modifier.clearAndSetSemantics {} else modifier) {
+        AndroidView({ scene.view }, Modifier.fillMaxSize()) { view ->
+            view.importantForAccessibility =
+                if (isLocked) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
         Credits(scene, choice, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 76.dp, bottom = bottomInset + 10.dp))
         Problem(scene)
         if (isInteractive) Controls(scene, choice, here != null, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottomInset + 12.dp))
@@ -75,8 +83,8 @@ private fun Controls(scene: MapScene, choice: MapChoice, canFollow: Boolean, mod
     var isChoosing by remember { mutableStateOf(false) }
     val fill = MaterialTheme.colorScheme.surfaceContainerLow
     Column(modifier, Arrangement.spacedBy(10.dp)) {
-        if (choice.onLook != null) RoundIcon(R.drawable.ic_stack, "Map type", { isChoosing = true }, fill = fill)
-        if (canFollow && !scene.isFollowing) RoundIcon(R.drawable.ic_crosshair, "Follow my position", { scene.isFollowing = true }, fill = fill)
+        if (choice.onLook != null) RoundIcon(R.drawable.ic_stack, stringResource(MapR.string.map_type), { isChoosing = true }, fill = fill)
+        if (canFollow && !scene.isFollowing) RoundIcon(R.drawable.ic_crosshair, stringResource(MapR.string.map_follow), { scene.isFollowing = true }, fill = fill)
     }
     if (isChoosing) LookSheet(choice) { isChoosing = false }
 }
@@ -84,8 +92,9 @@ private fun Controls(scene: MapScene, choice: MapChoice, canFollow: Boolean, mod
 /** The names each map source asks to be shown. The street map has them behind its own info button. */
 @Composable
 private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
-    var suppliers by remember { mutableStateOf<String?>(null) }
     val google = scene.google
+    // Another look has other suppliers, so names from before are dropped with the session.
+    var suppliers by remember(google) { mutableStateOf<String?>(null) }
     LaunchedEffect(google, scene.map) {
         val map = scene.map
         if (google == null || map == null) return@LaunchedEffect
@@ -97,12 +106,20 @@ private fun Credits(scene: MapScene, choice: MapChoice, modifier: Modifier) {
         }
     }
     val small = MaterialTheme.typography.labelSmall
-    val text = when {
-        scene.isBare -> "No signal for the map. Your route is still drawn."
+    val names = when {
         google != null -> listOfNotNull("Google Maps", suppliers).joinToString("\n")
         choice.look == MapLook.SATELLITE -> "${scene.imagery.credit}, © OpenStreetMap"
         choice.look == MapLook.TERRAIN -> OpenStyle.TERRAIN_CREDIT
         else -> OpenStyle.STREET_CREDIT
+    }
+    val unreached = stringResource(MapR.string.map_google_unreached)
+    val offline = stringResource(MapR.string.map_google_offline)
+    val text = when {
+        scene.isBare -> stringResource(MapR.string.map_no_signal)
+        scene.isGoogleUnreached -> "$unreached\n$names"
+        // Google's pictures are not kept on the phone, so new places stay empty until the signal is back.
+        google != null && !scene.isOnline -> "$offline\n$names"
+        else -> names
     }
     if (scene.isBare) {
         Text(text, modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 8.dp), style = small)

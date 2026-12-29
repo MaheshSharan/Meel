@@ -1,11 +1,13 @@
 package app.meel.core.design
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.runtime.Composable
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /** Android answers at once, without a dialog, after the person has refused twice. */
@@ -79,12 +82,24 @@ fun rememberPermissionRequest(names: List<String>): () -> Unit {
 private fun BlockedDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     ConfirmDialog(
-        "Permission is off", "Android no longer asks for it. You can allow it in Meel's settings.", "Open settings",
-        onConfirm = context::openAppSettings, onDismiss = onDismiss, dismiss = "Not now", isDanger = false,
+        stringResource(R.string.design_permission_off), stringResource(R.string.design_permission_off_text), stringResource(R.string.design_open_settings),
+        onConfirm = context::openAppSettings, onDismiss = onDismiss, dismiss = stringResource(R.string.design_not_now), isDanger = false,
     )
 }
 
 fun Context.has(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
-fun Context.openAppSettings() =
-    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+/** Meel's own page in Android's settings, or the main page on a phone that lacks it. */
+fun Context.openAppSettings() {
+    val pages = listOf(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+    for (page in pages) {
+        try {
+            return startActivity(page)
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Permissions", "No settings page to open: ${e.javaClass.simpleName}")
+        }
+    }
+}

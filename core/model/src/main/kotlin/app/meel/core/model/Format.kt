@@ -7,6 +7,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -14,8 +15,14 @@ import kotlin.math.roundToLong
 private const val FEET_PER_M = 3.28084
 private const val SLOWEST_PACE_MILLIS = 60 * 60_000L
 
-/** Monday of this week. */
-fun LocalDate.weekStart(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+/** The seven days of a week, from the day it starts on where the phone is set to. */
+fun weekDays(locale: Locale = Locale.getDefault()): List<DayOfWeek> {
+    val first = WeekFields.of(locale).firstDayOfWeek
+    return List(7) { first.plus(it.toLong()) }
+}
+
+/** The first day of this week. */
+fun LocalDate.weekStart(locale: Locale = Locale.getDefault()): LocalDate = with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
 
 /** Every number the app shows is formatted here. */
 object Format {
@@ -119,10 +126,20 @@ object Format {
         return parts.filter { it.first > 0 }.joinToString(" ") { (n, unit) -> "$n $unit${if (n == 1) "" else "s"}" }
     }
 
-    fun spokenDistance(meters: Double, units: Units): String = when {
-        units == Units.IMPERIAL && meters >= units.splitM / 4 -> "${distance(meters, units)} miles"
-        meters < 1_000 -> "${meters.roundToInt()} metres"
-        else -> "${distance(meters, Units.METRIC).trimEnd('0').trimEnd('.', ',')} ${if (meters.roundToInt() == 1_000) "kilometre" else "kilometres"}"
+    /** Rounded to what is worth hearing: tens of metres, or tenths of a kilometre or mile. */
+    fun spokenDistance(meters: Double, units: Units): String {
+        val tens = (meters / 10).roundToInt().coerceAtLeast(1) * 10
+        return when {
+            units == Units.IMPERIAL && meters >= units.splitM / 4 -> spokenTenths(meters / units.splitM, "mile")
+            tens < 1_000 -> "$tens metres"
+            else -> spokenTenths(meters / 1_000, "kilometre")
+        }
+    }
+
+    /** Always with a dot, as the words around it are English. */
+    private fun spokenTenths(value: Double, unit: String): String {
+        val number = String.format(Locale.US, "%.1f", value).removeSuffix(".0")
+        return "$number $unit${if (number == "1") "" else "s"}"
     }
 
     /** Estimate from body weight and distance, the usual rule of thumb for running and walking. */

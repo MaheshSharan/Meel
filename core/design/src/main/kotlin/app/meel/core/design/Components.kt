@@ -4,13 +4,9 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -20,26 +16,32 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -58,22 +60,26 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,6 +99,8 @@ fun MeelButton(
     @DrawableRes icon: Int? = null,
     isEnabled: Boolean = true,
     isBusy: Boolean = false,
+    /** When set, [onClick] needs a long press, and this names it for screen readers. */
+    holdLabel: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val (fill, content) = when (kind) {
@@ -104,7 +112,7 @@ fun MeelButton(
     Row(
         modifier
             .fillMaxWidth()
-            .pressable(isActive, onClick)
+            .then(if (holdLabel == null) Modifier.pressable(isActive, onClick) else Modifier.holdable(holdLabel, isActive, onClick))
             .clip(MaterialTheme.shapes.large)
             .background(if (isEnabled) fill else SolidColor(colors.surfaceContainerHigh))
             .heightIn(min = 56.dp)
@@ -132,6 +140,17 @@ fun Modifier.pressable(isEnabled: Boolean = true, onClick: () -> Unit): Modifier
     val isPressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if (isPressed) 0.975f else 1f, label = "press")
     return scale(scale).clickable(interactions, null, isEnabled, role = Role.Button, onClick = onClick)
+}
+
+/** Acts on a long press only, for what a stray tap must not do. A tap does nothing. */
+@Composable
+fun Modifier.holdable(label: String, isEnabled: Boolean = true, onHold: () -> Unit): Modifier {
+    val interactions = remember { MutableInteractionSource() }
+    val isPressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (isPressed) 0.975f else 1f, label = "hold")
+    return scale(scale).combinedClickable(
+        interactions, null, isEnabled, role = Role.Button, onLongClickLabel = label, onLongClick = onHold, onClick = {},
+    )
 }
 
 @Composable
@@ -171,7 +190,7 @@ fun Page(
         ) {
             Column(Modifier.widthIn(max = MAX_PAGE_WIDTH).fillMaxSize().statusBarsPadding().imePadding()) {
                 if (onBack != null) {
-                    RoundIcon(R.drawable.ic_arrow_left, "Back", onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
+                    RoundIcon(R.drawable.ic_arrow_left, stringResource(R.string.design_back), onBack, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fill = Color.Transparent)
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                     Text(
@@ -206,6 +225,13 @@ fun Note(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAli
     text, modifier, MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align, style = MaterialTheme.typography.bodyMedium,
 )
 
+/**
+ * Holds what is typed into a password, recovery code or key field. It survives turning the screen but, unlike
+ * `rememberTextFieldState`, is never written to saved instance state.
+ */
+@Composable
+fun rememberSecretState(initial: String = ""): TextFieldState = retain { TextFieldState(initial) }
+
 @Composable
 fun Field(
     state: TextFieldState,
@@ -232,43 +258,54 @@ fun Field(
     )
     val style = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface)
     val cursor = SolidColor(colors.secondary)
-    Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Text(label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
-        Row(
-            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(colors.surfaceContainer)
-                .border(2.dp, edge, MaterialTheme.shapes.small).heightIn(min = 54.dp).padding(start = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val input = Modifier.weight(1f).padding(vertical = 14.dp).semantics {
-                contentDescription = label
-                if (error != null) error(error)
-                if (autofill != null) contentType = autofill
+    // Compose hands the unmasked text of a password field to accessibility services, so dots replace it here.
+    val mask = if (isPassword && isHidden) AnnotatedString("\u2022".repeat(state.text.length)) else null
+    // Label, box and note are the decoration of the field, so a screen reader reads them with it. A content
+    // description would be read instead of what has been typed.
+    val decorator = TextFieldDecorator { text ->
+        Column {
+            Text(label, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).background(colors.surfaceContainer)
+                    .border(2.dp, edge, MaterialTheme.shapes.small).heightIn(min = 54.dp).padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).padding(vertical = 14.dp)) { text() }
+                if (isPassword) {
+                    RoundIcon(
+                        if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
+                        stringResource(if (isHidden) R.string.design_show_password else R.string.design_hide_password),
+                        { isHidden = !isHidden }, fill = Color.Transparent,
+                    )
+                } else {
+                    Spacer(Modifier.width(16.dp))
+                }
             }
-            if (isPassword) {
-                BasicSecureTextField(
-                    state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor,
-                    textObfuscationMode = if (isHidden) TextObfuscationMode.System else TextObfuscationMode.Visible,
+            val below = error ?: hint
+            if (below != null) {
+                Text(
+                    below, Modifier.padding(top = 6.dp),
+                    if (error != null) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                 )
-                RoundIcon(
-                    if (isHidden) R.drawable.ic_eye else R.drawable.ic_eye_slash,
-                    if (isHidden) "Show password" else "Hide password",
-                    { isHidden = !isHidden }, fill = Color.Transparent,
-                )
-            } else {
-                BasicTextField(
-                    state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor, keyboardOptions = keyboard,
-                    lineLimits = if (isSingleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(3, 8),
-                )
-                Spacer(Modifier.width(16.dp))
             }
         }
-        val below = error ?: hint
-        if (below != null) {
-            Text(
-                below, Modifier.padding(top = 6.dp),
-                if (error != null) colors.error else colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
-            )
-        }
+    }
+    val input = modifier.fillMaxWidth().padding(bottom = 16.dp).semantics {
+        if (error != null) error(error)
+        if (autofill != null) contentType = autofill
+        if (mask != null) editableText = mask
+    }
+    if (isPassword) {
+        BasicSecureTextField(
+            state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor, decorator = decorator,
+            textObfuscationMode = if (isHidden) TextObfuscationMode.System else TextObfuscationMode.Visible,
+        )
+    } else {
+        BasicTextField(
+            state, input, textStyle = style, interactionSource = interactions, cursorBrush = cursor, keyboardOptions = keyboard,
+            lineLimits = if (isSingleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(3, 8),
+            decorator = decorator,
+        )
     }
 }
 
@@ -302,12 +339,12 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Uni
 @Composable
 fun Stepper(value: String, name: String, onLess: (() -> Unit)?, onMore: (() -> Unit)?, modifier: Modifier = Modifier, isSmall: Boolean = false) {
     Row(if (isSmall) modifier else modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        StepButton(R.drawable.ic_minus, "Less $name", isSmall, onLess)
+        StepButton(R.drawable.ic_minus, stringResource(R.string.design_less, name), isSmall, onLess)
         Text(
             value, if (isSmall) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1,
             style = if (isSmall) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
         )
-        StepButton(R.drawable.ic_plus, "More $name", isSmall, onMore)
+        StepButton(R.drawable.ic_plus, stringResource(R.string.design_more, name), isSmall, onMore)
     }
 }
 
@@ -329,6 +366,8 @@ fun ListRow(
     @DrawableRes icon: Int? = null,
     onClick: (() -> Unit)? = null,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    /** [Color.Unspecified] keeps the icon's own colours. */
+    iconColor: Color = color,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
@@ -337,7 +376,7 @@ fun ListRow(
         Arrangement.spacedBy(16.dp),
         Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), color)
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), iconColor)
         Column(Modifier.weight(1f)) {
             Text(title, color = color, style = MaterialTheme.typography.titleMedium)
             if (subtitle != null) Note(subtitle)
@@ -433,12 +472,14 @@ fun ConfirmDialog(
     confirm: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    dismiss: String = "Cancel",
+    dismiss: String = stringResource(R.string.design_cancel),
     onDeny: () -> Unit = {},
     isDanger: Boolean = true,
+    /** Also run when the dialog is closed with Back or a tap outside. */
+    onLeave: () -> Unit = {},
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onDismiss(); onLeave() },
         confirmButton = {
             TextButton(onClick = { onDismiss(); onConfirm() }) { Text(confirm, color = if (isDanger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
         },

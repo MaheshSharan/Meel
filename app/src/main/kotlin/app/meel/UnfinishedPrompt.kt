@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.ConfirmDialog
 import app.meel.core.design.rememberPermission
@@ -36,7 +37,7 @@ internal fun UnfinishedPrompt(model: RootViewModel, hasStarted: Boolean, onCarry
     }
     if (isUnfinished && !hasStarted && live == null) {
         ConfirmDialog(
-            "Unfinished activity", "Meel was closed while recording. Everything up to then is saved.", "Carry on",
+            stringResource(R.string.unfinished_title), stringResource(R.string.unfinished_text), stringResource(R.string.unfinished_carry_on),
             onConfirm = {
                 if (location.isGranted) {
                     carryOn()
@@ -45,7 +46,7 @@ internal fun UnfinishedPrompt(model: RootViewModel, hasStarted: Boolean, onCarry
                     location.ask()
                 }
             },
-            onDismiss = { isUnfinished = false }, dismiss = "Save it", onDeny = { RecordingService.finish(context) }, isDanger = false,
+            onDismiss = { isUnfinished = false }, dismiss = stringResource(R.string.unfinished_save), onDeny = { RecordingService.finish(context) }, isDanger = false,
         )
     }
 }

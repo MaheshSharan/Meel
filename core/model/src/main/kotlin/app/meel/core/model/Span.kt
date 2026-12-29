@@ -1,8 +1,10 @@
 package app.meel.core.model
 
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** One bar of a chart: the days it covers and its label. */
@@ -32,6 +34,40 @@ enum class Span {
                 Slot(month, month.plusMonths(1).minusDays(1), month.month.getDisplayName(TextStyle.NARROW, locale))
             }
         }
+    }
+
+    /**
+     * How many periods before the one with [today] the open one lies. [opened] is its first epoch day,
+     * or null for the current period, which moves on with the date.
+     */
+    fun back(today: LocalDate, opened: Long?): Int {
+        if (opened == null) return 0
+        val from = LocalDate.ofEpochDay(opened)
+        val between = when (this) {
+            WEEK -> ChronoUnit.WEEKS.between(from.weekStart(), today.weekStart())
+            MONTH -> ChronoUnit.MONTHS.between(YearMonth.from(from), YearMonth.from(today))
+            YEAR -> (today.year - from.year).toLong()
+        }
+        return between.toInt().coerceAtLeast(0)
+    }
+
+    /** What to keep as the open period, [back] periods before the one with [today]. */
+    fun opened(today: LocalDate, back: Int): Long? = if (back <= 0) null else slots(today, back).first().from.toEpochDay()
+
+    /**
+     * The days the period at [back] is compared with: the one before it, and for the running period
+     * only as far into that one as [today] is into this one.
+     */
+    fun comparedWith(today: LocalDate, back: Int): ClosedRange<LocalDate> {
+        val before = slots(today, back + 1)
+        val whole = before.first().from..before.last().until
+        if (back > 0 || today == slots(today, 0).last().until) return whole
+        val sameDay = when (this) {
+            WEEK -> today.minusWeeks(1)
+            MONTH -> today.minusMonths(1)
+            YEAR -> today.minusYears(1)
+        }
+        return whole.start..sameDay
     }
 
     fun title(today: LocalDate, back: Int): String {

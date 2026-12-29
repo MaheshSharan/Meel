@@ -62,6 +62,48 @@ private object SharpSatelliteKey : Migration(4, 5) {
     }
 }
 
+private object UnconfirmedCodes : Migration(5, 6) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE profile ADD COLUMN hasUnconfirmedCodes INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * Marks what computing a recording again must keep. What was chosen before is not known, so it is read off what is:
+ * a distance without a route was typed in, the first engine always paused by itself, and later ones followed the
+ * setting, except between intervals.
+ */
+private object EnteredMeasuresAndAutoPause : Migration(6, 7) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        listOf(
+            "ALTER TABLE activity ADD COLUMN hasEnteredMeasures INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE live_session ADD COLUMN hasAutoPause INTEGER NOT NULL DEFAULT 0",
+            "UPDATE activity SET hasEnteredMeasures = 1 WHERE hasRoute = 0 AND distanceM > 0 AND id IN (SELECT id FROM live_session)",
+            "UPDATE live_session SET hasAutoPause = CASE WHEN isFinished AND engineVersion = 0 THEN 1 " +
+                "WHEN plan LIKE '%\"intervals\":{%' THEN 0 ELSE COALESCE((SELECT hasAutoPause FROM profile LIMIT 1), 0) END",
+        ).forEach { connection.execSQL(it) }
+    }
+}
+
+private object HeartZonesColumns : Migration(7, 8) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE profile ADD COLUMN maxHeartRate INTEGER")
+        connection.execSQL("ALTER TABLE activity ADD COLUMN heartZones TEXT")
+    }
+}
+
+private object Shoes : Migration(8, 9) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE activity ADD COLUMN shoeId INTEGER")
+        connection.execSQL("CREATE TABLE IF NOT EXISTS shoe (id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(id))")
+    }
+}
+
+/** Every step from the first version to the current one. */
+internal val MIGRATIONS = arrayOf(
+    LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey, UnconfirmedCodes, EnteredMeasuresAndAutoPause, HeartZonesColumns, Shoes,
+)
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataModule {
@@ -70,11 +112,11 @@ internal object DataModule {
     @Singleton
     fun database(@ApplicationContext context: Context, databaseKey: DatabaseKey): MeelDatabase {
         System.loadLibrary("sqlcipher")
-        val file = context.getDatabasePath("meel.db")
+        val file = context.getDatabasePath(DATABASE_NAME)
         val key = databaseKey.loadOrCreate(databaseExists = file.exists())
         return Room.databaseBuilder(context, MeelDatabase::class.java, file.absolutePath)
             .setDriver(SQLCipherDriver(rawKey(key), null, null))
-            .addMigrations(LapsMapsAndStepDays, PlansRoutesAndHeart, StaleStepDays, SharpSatelliteKey)
+            .addMigrations(*MIGRATIONS)
             .build()
     }
 
@@ -92,6 +134,9 @@ internal object DataModule {
 
     @Provides
     fun routes(database: MeelDatabase): RouteDao = database.routes()
+
+    @Provides
+    fun shoes(database: MeelDatabase): ShoeDao = database.shoes()
 
     /** SQLCipher's x'hex' form uses the key as is. The key is already random, so slow key stretching adds nothing. */
     @OptIn(ExperimentalStdlibApi::class)

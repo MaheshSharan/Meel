@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.meel.core.model.Activity
@@ -38,7 +39,7 @@ fun ActivityRow(
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(52.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer), Alignment.Center) {
-            Icon(painterResource(if (isRun) R.drawable.ic_person_simple_run else R.drawable.ic_person_simple_walk), if (isRun) "Run" else "Walk", Modifier.size(26.dp))
+            Icon(painterResource(if (isRun) R.drawable.ic_person_simple_run else R.drawable.ic_person_simple_walk), stringResource(if (isRun) R.string.design_run else R.string.design_walk), Modifier.size(26.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(activity.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

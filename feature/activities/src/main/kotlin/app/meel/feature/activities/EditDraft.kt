@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.meel.core.data.ActivityRepository
 import app.meel.core.model.Activity
+import app.meel.core.model.takeWhole
 import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Units
@@ -23,6 +24,16 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 private fun TextFieldState.number() = text.toString().trim().replace(',', '.').toDoubleOrNull()
+
+/** A part of a time as typed, where empty is none. Null for anything but a whole number, so that "1.5" is not read as 1. */
+internal fun timePart(text: String): Long? = text.trim().let { if (it.isEmpty()) 0 else it.toLongOrNull()?.takeIf { part -> part in 0..100_000 } }
+
+internal fun durationMillis(hours: String, minutes: String, seconds: String, least: Long = 1_000): Long? {
+    val h = timePart(hours) ?: return null
+    val m = timePart(minutes) ?: return null
+    val s = timePart(seconds) ?: return null
+    return ((h * 3_600 + m * 60 + s) * 1_000).takeIf { it in least..360_000_000 }
+}
 
 /** What the form holds, and the activity it makes. */
 internal class EditDraft(
@@ -48,9 +59,12 @@ internal class EditDraft(
 
     // A recording made standing still has no distance, and editing its title must not require one.
     val meters get() = distance.number()?.times(units.splitM)?.takeIf { (it > 0 || it == 0.0 && old != null) && it < 1_000_000 }
+    // A recording of under a second shows as no time at all, and editing its title must not require one.
     val millis
-        get() = listOf(hours, minutes, seconds).map { it.number()?.toLong() ?: 0 }
-            .let { (h, m, s) -> (h * 3_600 + m * 60 + s) * 1_000 }.takeIf { it in 1_000..360_000_000 }
+        get() = durationMillis(
+            hours.text.toString(), minutes.text.toString(), seconds.text.toString(),
+            least = if (old != null && old.movingMillis < 1_000) 0 else 1_000,
+        )
     val start: LocalTime get() = LocalTime.of(startMinute / 60, startMinute % 60)
     val isAhead get() = old == null && LocalDate.ofEpochDay(day).atTime(start).isAfter(LocalDateTime.now())
     val isValid get() = (!hasMeasures || meters != null && millis != null) && !isAhead
@@ -70,9 +84,11 @@ internal class EditDraft(
         val newDistance = if (!hasMeasures || old != null && distance.text.toString() == Format.distance(old.distanceM, units)) base.distanceM else meters!!
         val newMillis = if (!hasMeasures || old != null && millis == old.movingMillis / 1_000 * 1_000) base.movingMillis else millis!!
         return base.copy(
-            type = type, title = title.text.toString().trim().take(80).ifEmpty { ActivityRepository.defaultTitle(type, began) },
-            note = note.text.toString().trim().take(2_000), distanceM = newDistance, movingMillis = newMillis,
+            type = type, title = title.text.toString().trim().takeWhole(Activity.MOST_TITLE).ifEmpty { ActivityRepository.defaultTitle(type, began) },
+            note = note.text.toString().trim().takeWhole(2_000), distanceM = newDistance, movingMillis = newMillis,
             endedAtMillis = if (newMillis != base.movingMillis) began + newMillis else base.endedAtMillis,
+            hasEnteredMeasures = base.hasEnteredMeasures ||
+                hasMeasures && (old == null || newDistance != old.distanceM || newMillis != old.movingMillis),
         )
     }
 }

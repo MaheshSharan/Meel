@@ -3,6 +3,8 @@ package app.meel.core.map
 import android.util.Log
 import app.meel.core.model.MapLook
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
@@ -11,7 +13,26 @@ import org.maplibre.android.geometry.LatLngBounds
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
+
+/** Google answered and said no. The message is Google's own words. */
+internal class GoogleRefusal(message: String) : IOException(message)
+
+internal const val GOOGLE_UNREACHED = "Google Maps could not be reached. Check your connection."
+
+/** A refusal keeps Google's words. Anything else, such as no signal, gets plain ones instead of the network's. */
+internal fun googleFailure(cause: Exception): IOException = cause as? GoogleRefusal ?: IOException(GOOGLE_UNREACHED, cause)
+
+/** Google's keys hold only these characters. */
+internal fun isPlausibleGoogleKey(key: String) = Regex("[A-Za-z0-9_-]{20,200}").matches(key)
+
+/** Google counts zoom levels for 256 px tiles, which is one more than the map's camera does. */
+internal fun tileZoom(cameraZoom: Double) = (cameraZoom + 1).roundToInt().coerceIn(0, 22)
+
+private fun encoded(value: String) = URLEncoder.encode(value, "UTF-8")
 
 /** Google's map tiles, opened with the person's own key. Google allows 100,000 tiles a month for free. */
 object GoogleTiles {
@@ -26,8 +47,9 @@ object GoogleTiles {
                     "sources",
                     JSONObject().put(
                         "google",
-                        JSONObject().put("type", "raster").put("tileSize", 256).put("maxzoom", 22)
-                            .put("tiles", JSONArray().put("$TILES/2dtiles/{z}/{x}/{y}?session=$token&key=$key")),
+                        // Volatile keeps the pictures out of the disk cache, which would still show them after they have expired.
+                        JSONObject().put("type", "raster").put("tileSize", 256).put("maxzoom", 22).put("volatile", true)
+                            .put("tiles", JSONArray().put("$TILES/2dtiles/{z}/{x}/{y}?session=${encoded(token)}&key=${encoded(key)}")),
                     ),
                 )
                 .put("layers", JSONArray().put(JSONObject().put("id", "google").put("type", "raster").put("source", "google")))
@@ -36,13 +58,26 @@ object GoogleTiles {
 
     private const val HOST = "https://tile.googleapis.com"
     private const val TILES = "$HOST/v1"
-    private val sessions = mutableMapOf<List<Any>, Session>()
+    private val sessions = ConcurrentHashMap<List<Any>, Session>()
 
-    /** Fails with Google's own words when the key is wrong or the Map Tiles API is off. */
+    /** Two maps opening at once must not each start a session. */
+    private val opening = Mutex()
+
+    /** A session opened before that still holds, so there is nothing to wait for. */
+    fun earlier(key: String, look: MapLook, isDark: Boolean): Session? = sessions[id(key, look, isDark)]?.takeIf { it.isFresh }
+
+    private fun id(key: String, look: MapLook, isDark: Boolean) = listOf(key, look, isDark && look == MapLook.STANDARD)
+
+    /** Fails with Google's own words when the key is wrong or the Map Tiles API is off, otherwise with [GOOGLE_UNREACHED]. */
     suspend fun open(key: String, look: MapLook, isDark: Boolean): Result<Session> = withContext(Dispatchers.IO) {
+        if (!isPlausibleGoogleKey(key)) return@withContext Result.failure(GoogleRefusal("Google: this does not look like an API key."))
+        opening.withLock {
+            earlier(key, look, isDark)?.let { Result.success(it) } ?: create(key, look, isDark)
+        }
+    }
+
+    private fun create(key: String, look: MapLook, isDark: Boolean): Result<Session> {
         val isNight = isDark && look == MapLook.STANDARD
-        val id = listOf(key, look, isNight)
-        sessions[id]?.takeIf { it.isFresh }?.let { return@withContext Result.success(it) }
         val locale = Locale.getDefault()
         val request = JSONObject()
             .put("mapType", if (look == MapLook.STANDARD) "roadmap" else look.name.lowercase())
@@ -53,17 +88,17 @@ object GoogleTiles {
         // Roads and names on top of satellite and terrain pictures.
         if (look != MapLook.STANDARD) request.put("layerTypes", JSONArray().put("layerRoadmap"))
         if (isNight) request.put("styles", JSONArray(NIGHT))
-        try {
-            val answer = call("$TILES/createSession?key=$key", request.toString())
+        return try {
+            val answer = call("$TILES/createSession?key=${encoded(key)}", request.toString())
             val session = Session(key, answer.getString("session"), answer.getString("expiry").toLong())
-            sessions[id] = session
+            sessions[id(key, look, isDark)] = session
             Result.success(session)
         } catch (e: IOException) {
             warn("session", e)
-            Result.failure(e)
+            Result.failure(googleFailure(e))
         } catch (e: JSONException) {
             warn("session", e)
-            Result.failure(e)
+            Result.failure(googleFailure(e))
         }
     }
 
@@ -71,7 +106,7 @@ object GoogleTiles {
     internal suspend fun copyright(session: Session, area: LatLngBounds, zoom: Double): String? = withContext(Dispatchers.IO) {
         try {
             call(
-                "$HOST/tile/v1/viewport?session=${session.token}&key=${session.key}&zoom=${zoom.toInt()}" +
+                "$HOST/tile/v1/viewport?session=${encoded(session.token)}&key=${encoded(session.key)}&zoom=${tileZoom(zoom)}" +
                     "&north=${area.latitudeNorth}&south=${area.latitudeSouth}&east=${area.longitudeEast}&west=${area.longitudeWest}",
             ).optString("copyright").takeIf { it.isNotEmpty() }
         } catch (e: IOException) {
@@ -105,7 +140,7 @@ object GoogleTiles {
             } catch (_: JSONException) {
                 "error ${connection.responseCode}"
             }
-            throw IOException("Google: ${reason.take(200)}")
+            throw GoogleRefusal("Google: ${reason.take(200)}")
         } finally {
             connection.disconnect()
         }

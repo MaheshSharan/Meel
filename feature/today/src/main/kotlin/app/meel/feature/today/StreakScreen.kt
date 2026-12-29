@@ -10,12 +10,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +31,7 @@ import app.meel.core.design.PeriodMover
 import app.meel.core.design.Tag
 import app.meel.core.design.glow
 import app.meel.core.model.Format
+import app.meel.core.model.Span
 import app.meel.core.tracking.Streaks
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -43,23 +45,26 @@ fun StreakScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, model: StreakViewMo
 
 @Composable
 internal fun StreakPage(state: StreakState, onBack: () -> Unit, onOpen: (Long) -> Unit) {
-    var back by rememberSaveable { mutableIntStateOf(0) }
-    var picked by rememberSaveable { mutableLongStateOf(state.today.toEpochDay()) }
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Null is today, also after the date rolls over.
+    var picked by rememberSaveable { mutableStateOf<Long?>(null) }
+    val back = Span.MONTH.back(state.today, opened)
     val month = state.month(back)
-    val day = LocalDate.ofEpochDay(picked)
-    Page("Streak", onBack = onBack) {
+    val day = picked?.let(LocalDate::ofEpochDay) ?: state.today
+    Page(stringResource(R.string.today_streak), onBack = onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Hero(state)
             MeelCard {
                 PeriodMover(
                     month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                    { back += 1 }.takeIf { state.hasEarlier(back) }, { back -= 1 }.takeIf { back > 0 },
+                    { opened = Span.MONTH.opened(state.today, back + 1) }.takeIf { state.hasEarlier(back) },
+                    { opened = Span.MONTH.opened(state.today, back - 1) }.takeIf { back > 0 },
                 )
-                StreakCalendar(state, month, day) { picked = it.toEpochDay() }
+                StreakCalendar(state, month, day) { picked = it.takeIf { tapped -> tapped != state.today }?.toEpochDay() }
             }
             PickedDay(state, day, onOpen)
             Milestones(state.longest)
-            Note("A day counts when you reach your step goal or record a run or walk. Past days are judged by the goal you have now.")
+            Note(stringResource(R.string.today_streak_rule))
         }
     }
 }
@@ -70,37 +75,39 @@ private fun Hero(state: StreakState) = MeelCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(streakTitle(state.current), style = MaterialTheme.typography.headlineMedium)
-            Note(streakLine(state.current, isDone))
+            Note(stringResource(streakLine(state.current, isDone)))
         }
         Panda(if (state.current > 0) PandaPose.CHEER else PandaPose.STAND, Modifier.width(112.dp).glow())
     }
     val thisMonth = state.activeDays.count { it.year == state.today.year && it.month == state.today.month }
     Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        Metric("${state.longest}", "Longest, in days", Modifier.weight(1f))
-        Metric("$thisMonth", "Active days this month", Modifier.weight(1f))
+        Metric("${state.longest}", stringResource(R.string.today_longest_days), Modifier.weight(1f))
+        Metric("$thisMonth", stringResource(R.string.today_active_days_month), Modifier.weight(1f))
     }
 }
 
 @Composable
 private fun PickedDay(state: StreakState, day: LocalDate, onOpen: (Long) -> Unit) = MeelCard {
     CardTitle(Format.day(day, state.today))
-    Note("${Format.count(state.steps[day] ?: 0)} steps${if (state.reachedGoal(day)) ", goal reached" else ""}")
+    val steps = state.steps[day] ?: 0
+    val counted = pluralStringResource(R.plurals.today_steps_count, steps.toInt(), Format.count(steps))
+    Note(if (state.reachedGoal(day)) stringResource(R.string.today_goal_reached_after, counted) else counted)
     val activities = state.activitiesOn(day)
-    if (activities.isEmpty()) Note("No run or walk recorded.")
+    if (activities.isEmpty()) Note(stringResource(R.string.today_nothing_recorded))
     activities.forEach { ActivityRow(it, state.profile.units, { onOpen(it.id) }) }
 }
 
 @Composable
 private fun Milestones(longest: Int) = MeelCard {
-    CardTitle("Milestones")
+    CardTitle(stringResource(R.string.today_milestones))
     Streaks.MILESTONES.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
             row.forEach { days ->
                 val isReached = longest >= days
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                    Text("$days days", style = MaterialTheme.typography.titleMedium)
+                    Text(pluralStringResource(R.plurals.today_days, days, days), style = MaterialTheme.typography.titleMedium)
                     Tag(
-                        if (isReached) "Reached" else "${days - longest} more",
+                        if (isReached) stringResource(R.string.today_reached) else stringResource(R.string.today_days_more, (days - longest).toString()),
                         fill = if (isReached) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerHighest,
                         color = if (isReached) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )

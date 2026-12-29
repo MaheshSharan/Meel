@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -26,35 +27,40 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.Note
 import app.meel.core.design.ProgressTrack
 import app.meel.core.sensors.RecordingService
+import app.meel.core.update.AppUpdater
 import app.meel.core.update.InstallStep
 import app.meel.core.update.NoteBlock
-import app.meel.core.update.Updater
 import app.meel.core.update.noteBlocks
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
 
 @HiltViewModel
-internal class UpdatePromptViewModel @Inject constructor(val updater: Updater) : ViewModel()
+internal class UpdatePromptViewModel @Inject constructor(updater: Optional<AppUpdater>) : ViewModel() {
+    val updater = updater.getOrNull()
+}
 
 /** Offers a new release with its notes. It waits while an activity is recorded, as installing closes Meel. */
 @Composable
 internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
-    val updater = model.updater
+    val updater = model.updater ?: return
     val state by updater.state.collectAsStateWithLifecycle()
     val live by RecordingService.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         updater.checkOnOpen()
-        updater.onReturn()
+        // Installing closes Meel, so it never carries on by itself during a recording.
+        if (RecordingService.state.value == null) updater.onReturn()
         onPauseOrDispose {}
     }
     val release = state.release ?: return
     if (!state.isOffering || live != null) return
     val step = state.step
-    val isBusy = step is InstallStep.Downloading || step == InstallStep.Installing
+    val isBusy = step is InstallStep.Downloading || step == InstallStep.Installing || step == InstallStep.Confirming
     AlertDialog(
         // A tap beside the dialog must not throw a download away.
         onDismissRequest = { if (!isBusy) updater.dismiss() },
-        title = { Text("Meel ${release.version} is ready", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(stringResource(R.string.update_ready, release.version.toString()), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
                 Column(Modifier.weight(1f, fill = false).heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
@@ -64,19 +70,20 @@ internal fun UpdatePrompt(model: UpdatePromptViewModel = hiltViewModel()) {
             }
         },
         confirmButton = {
-            if (!isBusy) {
-                TextButton(onClick = updater::install) { Text(if (step is InstallStep.Failed) "Try again" else "Update") }
+            if (step == InstallStep.Confirming) {
+                TextButton(onClick = updater::confirm) { Text(stringResource(R.string.update_continue)) }
+            } else if (!isBusy) {
+                TextButton(onClick = updater::install) { Text(stringResource(if (step is InstallStep.Failed) R.string.update_try_again else R.string.update_now)) }
             }
         },
         dismissButton = {
             // Always there, so a missing answer from Android cannot trap the dialog.
             TextButton(onClick = updater::dismiss) {
                 Text(
-                    when (step) {
-                        is InstallStep.Downloading -> "Cancel"
-                        InstallStep.Installing -> "Close"
-                        else -> "Later"
-                    },
+                    stringResource(when (step) {
+                        is InstallStep.Downloading, InstallStep.Installing, InstallStep.Confirming -> R.string.update_cancel
+                        else -> R.string.update_later
+                    }),
                 )
             }
         },
@@ -102,10 +109,11 @@ private fun NoteLine(block: NoteBlock) {
 @Composable
 private fun StepStatus(step: InstallStep) {
     val text = when (step) {
-        InstallStep.Offered -> "Your data stays as it is."
-        is InstallStep.Downloading -> "Downloading, ${(step.share * 100).toInt()}%"
-        InstallStep.NeedsPermission -> "Allow installs from Meel, then come back."
-        InstallStep.Installing -> "Installing. Meel closes when it is done."
+        InstallStep.Offered -> stringResource(R.string.update_data_stays)
+        is InstallStep.Downloading -> stringResource(R.string.update_downloading, (step.share * 100).toInt().toString())
+        InstallStep.NeedsPermission -> stringResource(R.string.update_allow_installs)
+        InstallStep.Installing -> stringResource(R.string.update_installing)
+        InstallStep.Confirming -> stringResource(R.string.update_android_asks)
         is InstallStep.Failed -> step.reason
     }
     val color = if (step is InstallStep.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface

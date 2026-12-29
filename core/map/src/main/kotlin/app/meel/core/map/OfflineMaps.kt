@@ -32,6 +32,9 @@ private const val LEAST_ZOOM = 6
 /** Street tiles end here, closer zooms are drawn from them. */
 private const val MOST_ZOOM = 14
 
+/** An area is saved once for each of these styles. */
+internal fun stylesLeft(saved: List<String>) = listOf(LIGHT_STYLE, DARK_STYLE) - saved.toSet()
+
 data class MapArea(val north: Double, val south: Double, val east: Double, val west: Double) {
     /** How many street tiles cover the area. */
     val tiles: Int
@@ -80,13 +83,29 @@ class OfflineMaps(context: Context) {
         regions().filter { it.label()?.first == group }.forEach { it.remove() }
     }
 
-    /** Stops and removes the unfinished area when the collector leaves. */
-    fun download(name: String, area: MapArea): Flow<Download> = callbackFlow {
+    /** A new area, known as [group]. Stops and removes it when the collector leaves before the end. */
+    fun download(group: Long, name: String, area: MapArea): Flow<Download> {
         require(area.isSmallEnough) { "Area too large" }
-        val group = System.currentTimeMillis()
         val label = JSONObject().put("group", group).put("name", name).toString().encodeToByteArray()
-        val bounds = LatLngBounds.from(area.north, area.east, area.south, area.west)
-        val waiting = ArrayDeque(listOf(LIGHT_STYLE, DARK_STYLE))
+        return fetch(isNew = true) { Plan(label, LatLngBounds.from(area.north, area.east, area.south, area.west), emptyList()) }
+    }
+
+    /** Goes on with an area that was left unfinished, for example when the app was closed. What is there stays. */
+    fun resume(group: Long): Flow<Download> = fetch(isNew = false) {
+        val parts = regions().filter { it.label()?.first == group }
+        val first = parts.firstOrNull() ?: throw IOException("Area is gone")
+        val bounds = (first.definition as? OfflineTilePyramidRegionDefinition)?.bounds ?: throw IOException("Area without bounds")
+        Plan(first.metadata, bounds, parts)
+    }
+
+    /** What an area is made of: its name, where it lies and the parts that already exist. */
+    private class Plan(val label: ByteArray, val bounds: LatLngBounds, val parts: List<OfflineRegion>)
+
+    private fun fetch(isNew: Boolean, plan: suspend () -> Plan): Flow<Download> = callbackFlow {
+        val found = plan()
+        val unfinished = found.parts.filterNot { it.status().isComplete }
+        val missing = stylesLeft(found.parts.mapNotNull { (it.definition as? OfflineTilePyramidRegionDefinition)?.styleURL })
+        val waiting = ArrayDeque<Any>(unfinished + missing)
         val started = mutableListOf<OfflineRegion>()
         var isDone = false
 
@@ -97,17 +116,26 @@ class OfflineMaps(context: Context) {
         }
 
         fun next() {
-            val url = waiting.removeFirstOrNull() ?: return end(Download.Done)
-            val definition = OfflineTilePyramidRegionDefinition(url, bounds, LEAST_ZOOM.toDouble(), MOST_ZOOM.toDouble(), context.resources.displayMetrics.density)
+            val part = waiting.removeFirstOrNull() ?: return end(Download.Done)
+
+            fun start(region: OfflineRegion) {
+                started += region
+                val isFirst = (region.definition as? OfflineTilePyramidRegionDefinition)?.styleURL == LIGHT_STYLE
+                region.setObserver(Watcher(isFirst, onShare = { trySend(Download.Running(it)) }, onNext = ::next, onEnd = ::end))
+                region.setDownloadState(OfflineRegion.STATE_ACTIVE)
+            }
+
+            if (part is OfflineRegion) return start(part)
+            val definition = OfflineTilePyramidRegionDefinition(
+                part as String, found.bounds, LEAST_ZOOM.toDouble(), MOST_ZOOM.toDouble(), context.resources.displayMetrics.density,
+            )
             manager.createOfflineRegion(
-                definition, label,
+                definition, found.label,
                 object : OfflineManager.CreateOfflineRegionCallback {
                     override fun onCreate(offlineRegion: OfflineRegion) {
                         // Cancelled while Android was still creating it.
                         if (isClosedForSend) return offlineRegion.delete(Forget)
-                        started += offlineRegion
-                        offlineRegion.setObserver(Watcher(first = started.size == 1, onShare = { trySend(Download.Running(it)) }, onNext = ::next, onEnd = ::end))
-                        offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
+                        start(offlineRegion)
                     }
 
                     override fun onError(error: String) = end(Download.Failed)
@@ -119,7 +147,7 @@ class OfflineMaps(context: Context) {
             started.forEach { region ->
                 region.setObserver(null)
                 region.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                if (!isDone) region.delete(Forget)
+                if (isNew && !isDone) region.delete(Forget)
             }
         }
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.Main)

@@ -9,6 +9,9 @@ sealed interface InstallStep {
     /** Waiting for the person to allow installs from Meel. */
     data object NeedsPermission : InstallStep
     data object Installing : InstallStep
+
+    /** Android's install question is open, or waits for Meel to be in front again. */
+    data object Confirming : InstallStep
     data class Failed(val reason: String) : InstallStep
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meel.core.design.AppPermission
@@ -24,17 +25,17 @@ internal fun PermissionSetup(model: AccountViewModel, onDone: () -> Unit) {
     val missing = states.filterNot { (_, state) -> state.isGranted }.flatMap { (permission, _) -> permission.names }
     val allowAll = rememberPermissionRequest(missing)
     val message by model.message.collectAsStateWithLifecycle()
-    Page("Set up permissions", bottom = {
+    Page(stringResource(R.string.account_set_up_permissions), bottom = {
         if (missing.isEmpty()) {
-            MeelButton("Start using Meel", onDone)
+            MeelButton(stringResource(R.string.account_start_using), onDone)
         } else {
-            MeelButton("Allow all", allowAll)
-            TextButton(onDone, Modifier.padding(bottom = 4.dp)) { Text("Not now", style = MaterialTheme.typography.titleSmall) }
+            MeelButton(stringResource(R.string.account_allow_all), allowAll)
+            TextButton(onDone, Modifier.padding(bottom = 4.dp)) { Text(stringResource(R.string.account_not_now), style = MaterialTheme.typography.titleSmall) }
         }
     }) {
-        Note("Step 2 of 2. Your data stays on this phone.")
+        Note(stringResource(R.string.account_step_two))
         states.forEach { (permission, state) -> PermissionRow(permission, state) }
-        SectionTitle("Optional")
+        SectionTitle(stringResource(R.string.account_optional))
         HealthConnectRow(model)
         Problem(message)
         BatteryRow()

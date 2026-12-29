@@ -1,5 +1,8 @@
 package app.meel.feature.today
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.meel.core.data.Account
@@ -9,11 +12,14 @@ import app.meel.core.model.ActivityType
 import app.meel.core.model.Format
 import app.meel.core.model.Goals
 import app.meel.core.model.Profile
+import app.meel.core.sensors.StepLog
 import app.meel.core.tracking.StepTrends
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.util.Optional
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
@@ -22,15 +28,13 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import javax.inject.Inject
 
 private const val USUAL_DAYS = 28L
+private const val OPENED = "opened"
 
 /** What a step count is shown as. Distance and energy are worked out from the steps. */
-enum class StepMeasure(val label: String) {
-    STEPS("Steps"), DISTANCE("Distance"), ENERGY("Energy");
+enum class StepMeasure(@StringRes val label: Int) {
+    STEPS(R.string.today_steps), DISTANCE(R.string.today_distance), ENERGY(R.string.today_energy);
 
     fun value(steps: Long, me: Profile): Double = when (this) {
         STEPS -> steps.toDouble()
@@ -47,10 +51,16 @@ enum class StepMeasure(val label: String) {
     /** What one of the shown unit holds of [value], which counts distance in metres. */
     fun perUnit(me: Profile): Double = if (this == DISTANCE) me.units.splitM else 1.0
 
-    fun unit(me: Profile): String = when (this) {
-        STEPS -> "steps"
+    fun unit(me: Profile, resources: Resources): String = when (this) {
+        STEPS -> resources.getString(R.string.today_unit_steps)
         DISTANCE -> Format.distanceUnit(me.units)
-        ENERGY -> "kcal"
+        ENERGY -> resources.getString(R.string.today_unit_kcal)
+    }
+
+    /** The number with its unit: "1,204 steps" or "0.8 km". */
+    fun amount(steps: Long, me: Profile, resources: Resources): String = when (this) {
+        STEPS -> resources.getQuantityString(R.plurals.today_steps_count, steps.toInt(), text(steps, me))
+        else -> resources.getString(R.string.today_value_unit, text(steps, me), unit(me, resources))
     }
 }
 
@@ -64,6 +74,8 @@ data class StepsState(
     val hours: List<Long>,
     /** The usual running total at the end of each hour. */
     val usual: List<Long>,
+    /** False in a build without a log that keeps the hours. */
+    val hasStepLog: Boolean,
 ) {
     /** The first day with steps, where paging back ends. */
     val first: LocalDate = days.keys.minOrNull() ?: today
@@ -73,12 +85,20 @@ private class OpenDay(val date: LocalDate, val hours: List<Long>, val usual: Lis
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class StepsViewModel @Inject constructor(private val account: Account, private val steps: StepRepository) : ViewModel() {
-    private val daysBack = MutableStateFlow(0L)
+class StepsViewModel @Inject constructor(
+    private val account: Account,
+    private val steps: StepRepository,
+    private val saved: SavedStateHandle,
+    stepLog: Optional<StepLog>,
+) : ViewModel() {
+    /** The epoch day that is open, or null for today, which moves on at midnight. */
+    private val opened = saved.getStateFlow<Long?>(OPENED, null)
+    private val hasStepLog = stepLog.isPresent
 
     val state = today().flatMapLatest { today ->
-        combine(account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), daysBack.flatMapLatest { openDay(today.minusDays(it)) }) { me, days, open ->
-            StepsState(me, today, days, open.date, open.hours, open.usual)
+        val day = opened.flatMapLatest { openDay(it?.let(LocalDate::ofEpochDay)?.coerceAtMost(today) ?: today) }
+        combine(account.profile.filterNotNull(), steps.days(today.minusYears(HISTORY_YEARS), today), day) { me, days, open ->
+            StepsState(me, today, days, open.date, open.hours, open.usual, hasStepLog)
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -88,12 +108,13 @@ class StepsViewModel @Inject constructor(private val account: Account, private v
 
     /** Positive goes to earlier days. */
     fun move(days: Int) {
-        daysBack.value = (daysBack.value + days).coerceIn(0, HISTORY_YEARS * 365)
+        val today = state.value?.today ?: return
+        show((opened.value?.let(LocalDate::ofEpochDay) ?: today).minusDays(days.toLong()))
     }
 
     fun show(date: LocalDate) {
         val today = state.value?.today ?: return
-        daysBack.value = ChronoUnit.DAYS.between(date, today).coerceIn(0, HISTORY_YEARS * 365)
+        saved[OPENED] = if (date >= today) null else maxOf(date, today.minusDays(HISTORY_YEARS * 365)).toEpochDay()
     }
 
     fun changeGoal(steps: Int) = viewModelScope.launch {

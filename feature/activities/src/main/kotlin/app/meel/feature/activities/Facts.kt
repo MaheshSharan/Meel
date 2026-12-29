@@ -7,6 +7,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.MeelCard
 import app.meel.core.design.Metric
@@ -15,15 +16,16 @@ import app.meel.core.design.Stat
 import app.meel.core.design.StatGroup
 import app.meel.core.design.StatRows
 import app.meel.core.model.Format
+import app.meel.feature.activities.R as Strings
 
 /** The numbers of an activity, grouped by what they tell. A group without numbers is left out. */
 @Composable
 internal fun Facts(state: ActivityState) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Summary(state)
     val steps = steps(state)
-    if (steps.isNotEmpty()) StatGroup(R.drawable.ic_footprints, "Steps", steps)
+    if (steps.isNotEmpty()) StatGroup(R.drawable.ic_footprints, stringResource(Strings.string.fact_steps), steps)
     val effort = effort(state)
-    if (effort.isNotEmpty()) StatGroup(R.drawable.ic_fire, "Effort", effort)
+    if (effort.isNotEmpty()) StatGroup(R.drawable.ic_fire, stringResource(Strings.string.fact_effort), effort)
 }
 
 /** How far and how long, the two things looked at first. */
@@ -31,34 +33,36 @@ internal fun Facts(state: ActivityState) = Column(verticalArrangement = Arrangem
 private fun Summary(state: ActivityState) = MeelCard {
     val activity = state.activity
     val units = state.profile.units
-    Metric(Format.distance(activity.distanceM, units), "Distance", unit = Format.distanceUnit(units), style = MaterialTheme.typography.displayMedium)
+    Metric(Format.distance(activity.distanceM, units), stringResource(Strings.string.fact_distance), unit = Format.distanceUnit(units), style = MaterialTheme.typography.displayMedium)
     HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
     StatRows(
         buildList {
-            add(Stat(Format.duration(activity.movingMillis), "Moving time"))
+            add(Stat(Format.duration(activity.movingMillis), stringResource(Strings.string.fact_moving_time)))
             if (activity.distanceM > 0) {
-                add(Stat(Format.pace(activity.movingMillis, activity.distanceM, units), "Average pace", Format.paceUnit(units)))
+                add(Stat(Format.pace(activity.movingMillis, activity.distanceM, units), stringResource(Strings.string.fact_average_pace), Format.paceUnit(units)))
             }
-            add(Stat(Format.duration(activity.endedAtMillis - activity.startedAtMillis), "Total time"))
+            add(Stat(Format.duration(activity.endedAtMillis - activity.startedAtMillis), stringResource(Strings.string.fact_total_time)))
         },
     )
 }
 
+@Composable
 private fun steps(state: ActivityState): List<Stat> = buildList {
     val activity = state.activity
     val steps = activity.steps ?: return@buildList
-    add(Stat(Format.count(steps), "Steps"))
-    if (steps > 0 && activity.movingMillis > 60_000) add(Stat("${steps * 60_000 / activity.movingMillis}", "Cadence", "/min"))
+    add(Stat(Format.count(steps), stringResource(Strings.string.fact_steps)))
+    if (steps > 0 && activity.movingMillis > 60_000) add(Stat("${steps * 60_000 / activity.movingMillis}", stringResource(Strings.string.fact_cadence), stringResource(Strings.string.fact_cadence_unit)))
 }
 
+@Composable
 private fun effort(state: ActivityState): List<Stat> = buildList {
     val activity = state.activity
     val units = state.profile.units
-    activity.climbM?.let { add(Stat(Format.climb(it, units), "Climb, estimate", Format.climbUnit(units))) }
+    activity.climbM?.let { add(Stat(Format.climb(it, units), stringResource(Strings.string.fact_climb), Format.climbUnit(units))) }
     val weight = state.profile.weightKg
     if (weight != null && activity.distanceM > 0) {
-        add(Stat(Format.count(Format.calories(activity.type, weight, activity.distanceM)), "Energy, estimate", "kcal"))
+        add(Stat(Format.count(Format.calories(activity.type, weight, activity.distanceM)), stringResource(Strings.string.fact_energy), stringResource(Strings.string.unit_kcal)))
     }
-    activity.averageHeart?.let { add(Stat("$it", "Average heart rate", "bpm")) }
-    activity.maxHeart?.let { add(Stat("$it", "Highest heart rate", "bpm")) }
+    activity.averageHeart?.let { add(Stat("$it", stringResource(Strings.string.fact_average_heart), stringResource(Strings.string.unit_bpm))) }
+    activity.maxHeart?.let { add(Stat("$it", stringResource(Strings.string.fact_max_heart), stringResource(Strings.string.unit_bpm))) }
 }

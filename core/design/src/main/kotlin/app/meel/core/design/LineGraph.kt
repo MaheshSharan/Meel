@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,8 @@ fun LineGraph(
     description: String,
     modifier: Modifier = Modifier,
     labels: List<String> = emptyList(),
+    /** What the numbers belong to, where [description] does not already say it. The lines grow again when it changes. */
+    period: Any? = null,
     selected: Int? = null,
     onSelect: ((Int?) -> Unit)? = null,
     tip: (Int) -> Tip = { Tip("", "") },
@@ -55,16 +58,19 @@ fun LineGraph(
 ) {
     if (count < 2) return
     val style = chartStyle()
-    val growth = grow(count)
+    val growth = grow(listOf(count, description, period))
     val sides = scale.sides()
     val side = sideWidth(style, sides)
     // Room for the dot on the first and last point.
     val edge = with(LocalDensity.current) { 5.dp.toPx() }
     val hasBubble = onSelect != null
     val chosen = selected?.takeIf { it in 0 until count }
-    val touch = Modifier.chartTouch(description, count, chosen, onSelect, tip) { x, width -> pointAt(x, width - side, count, edge) }
-    Canvas(modifier.fillMaxWidth().height(height + chartExtra(hasBubble, labels.isNotEmpty())).then(touch)) {
-        val plot = plot(side, hasBubble, labels.isNotEmpty())
+    val nothing = stringResource(R.string.design_line_nothing)
+    val range = stringResource(R.string.design_line_range)
+    val spoken = (listOf(description) + lines.map { spokenLine(it, scale, nothing, range) }).joinToString(". ")
+    val touch = Modifier.chartTouch(spoken, count, chosen, onSelect, tip) { x, width -> pointAt(x, width - side, count, edge) }
+    Canvas(modifier.fillMaxWidth().height(height + chartExtra(style, hasBubble, labels.isNotEmpty())).then(touch)) {
+        val plot = plot(style, side, hasBubble, labels.isNotEmpty())
         val x = { i: Int -> edge + (plot.width - 2 * edge) * i / (count - 1) }
         val y = { value: Float -> plot.bottom - plot.height * scale.share(value) * growth.value }
         grid(style, plot, sides)

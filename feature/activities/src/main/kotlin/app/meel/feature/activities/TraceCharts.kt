@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.meel.core.design.Line
 import app.meel.core.design.LineGraph
@@ -37,24 +38,22 @@ internal fun TraceCharts(state: ActivityState) {
     val trace = state.trace
     val units = state.profile.units
     val colors = MaterialTheme.colorScheme
+    val valueUnit = stringResource(R.string.value_unit)
     val along = { count: Int ->
-        { i: Int -> "${Format.distance(trace.lengthM * (i + 0.5) / count, units, 1)} ${Format.distanceUnit(units)}" }
+        { i: Int -> valueUnit.format(Format.distance(trace.lengthM * (i + 0.5) / count, units, 1), Format.distanceUnit(units)) }
     }
     if (trace.paceAlong.size > 2) {
         val pace = trace.paceAlong.map { (it * units.splitM).toFloat() }
         val say = { millis: Float -> Format.duration(millis.toLong()) }
         val average = state.activity.movingMillis / (state.activity.distanceM / units.splitM).coerceAtLeast(0.001)
-        ChartCard(Series("Pace", pace, say, Format.paceUnit(units), colors.secondary, along(pace.size), isFlipped = true)) {
-            "Fastest ${say(pace.min())}, average ${say(average.toFloat())}, slowest ${say(pace.max())} ${Format.paceUnit(units)}"
-        }
+        val note = stringResource(R.string.chart_pace_note, say(pace.min()), say(average.toFloat()), say(pace.max()), Format.paceUnit(units))
+        ChartCard(Series(stringResource(R.string.chart_pace), pace, say, Format.paceUnit(units), colors.secondary, along(pace.size), isFlipped = true), note)
     }
     if (trace.beats.size > 2) {
-        val start = trace.heart.first().atMillis
-        val length = trace.heart.last().atMillis - start
-        val at = { i: Int -> Format.duration(length * i / (trace.beats.size - 1)) }
-        ChartCard(Series("Heart rate", trace.beats, { "${it.toInt()}" }, "bpm", colors.error, at)) {
-            "${trace.heart.minOf { it.bpm }} to ${trace.heart.maxOf { it.bpm }} bpm"
-        }
+        val at = { i: Int -> Format.duration(trace.beatTimes[i]) }
+        val note = stringResource(R.string.chart_heart_note, trace.heart.minOf { it.bpm }, trace.heart.maxOf { it.bpm })
+        val bpm = stringResource(R.string.unit_bpm)
+        ChartCard(Series(stringResource(R.string.chart_heart), trace.beats, { "${it.toInt()}" }, bpm, colors.error, at), note)
     }
     if (trace.heights.size > 2) Heights(state, along(trace.heights.size))
 }
@@ -64,24 +63,30 @@ private fun Heights(state: ActivityState, place: (Int) -> String) {
     val units = state.profile.units
     val unit = Format.climbUnit(units)
     val say = { meters: Float -> Format.climb(meters.toDouble(), units) }
-    val source = if (state.activity.climbSource == ClimbSource.TERRAIN) "Terrain data © Mapterhorn" else "From GPS, corrected once you are online"
+    val source = stringResource(
+        when (state.activity.climbSource) {
+            ClimbSource.TERRAIN -> R.string.chart_source_terrain
+            ClimbSource.FILE -> R.string.chart_source_file
+            ClimbSource.GPS, ClimbSource.NONE -> R.string.chart_source_gps
+        },
+    )
     val heights = state.trace.heights
-    ChartCard(Series("Height", heights, say, unit, MaterialTheme.colorScheme.onSurfaceVariant, place)) {
-        "${say(heights.min())} to ${say(heights.max())} $unit. $source"
-    }
+    val note = stringResource(R.string.chart_height_note, say(heights.min()), say(heights.max()), unit, source)
+    ChartCard(Series(stringResource(R.string.chart_height), heights, say, unit, MaterialTheme.colorScheme.onSurfaceVariant, place), note)
 }
 
 @Composable
-private fun ChartCard(series: Series, note: () -> String) = MeelCard {
+private fun ChartCard(series: Series, note: String) = MeelCard {
     var picked by rememberSaveable(series.title) { mutableStateOf<Int?>(null) }
     val values = series.values
-    CardTitle("${series.title}, ${series.unit}")
+    CardTitle(stringResource(R.string.chart_title, series.title, series.unit))
     val last = values.lastIndex
+    val valueUnit = stringResource(R.string.value_unit)
     LineGraph(
         listOf(Line(series.title, values, series.color, isFilled = true)), values.size,
-        Scale(values.min(), values.max(), series.isFlipped, series.say), "${series.title} over the activity",
+        Scale(values.min(), values.max(), series.isFlipped, series.say), stringResource(R.string.chart_over_activity, series.title),
         labels = List(values.size) { if (it == 0 || it == last / 2 || it == last) series.place(it) else "" },
-        selected = picked, onSelect = { picked = it }, tip = { Tip("${series.say(values[it])} ${series.unit}", series.place(it)) },
+        selected = picked, onSelect = { picked = it }, tip = { Tip(valueUnit.format(series.say(values[it]), series.unit), series.place(it)) },
     )
-    Note(note(), Modifier.padding(top = 8.dp))
+    Note(note, Modifier.padding(top = 8.dp))
 }

@@ -7,12 +7,16 @@ import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "Voice"
 
 /** An engine that never starts must not collect cues for a whole run. */
 private const val MOST_WAITING = 3
+
+/** The cues are written in English, so they are read in the phone's own kind of English, or else in that of the US. */
+internal fun cueLocale(phone: Locale): Locale = if (phone.language == Locale.ENGLISH.language) phone else Locale.US
 
 /** Speaks short cues and lowers music while doing so. */
 internal class Voice(context: Context) {
@@ -37,6 +41,8 @@ internal class Voice(context: Context) {
             Log.w(TAG, "Speech engine did not start, status $status")
             return
         }
+        // A voice of another language would read the English words by its own rules.
+        if (engine.setLanguage(cueLocale(Locale.getDefault())) < TextToSpeech.LANG_AVAILABLE) Log.w(TAG, "The speech engine has no English voice")
         engine.setAudioAttributes(attributes)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) = Unit

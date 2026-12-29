@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.Metric
@@ -19,8 +20,22 @@ import java.time.Duration
 
 private const val CHANNEL = "recording"
 
+internal enum class NotificationAction(val command: ServiceCommand, @StringRes val label: Int) {
+    PAUSE(ServiceCommand.PAUSE, R.string.recording_pause),
+    RESUME(ServiceCommand.RESUME, R.string.recording_resume),
+    LAP(ServiceCommand.LAP, R.string.recording_lap),
+    FINISH(ServiceCommand.FINISH, R.string.recording_finish),
+}
+
+/** Finishing takes a pause first, so a stray tap cannot end a run. While it is read back or saved there is nothing to press. */
+internal fun actionsFor(live: LiveRun?): List<NotificationAction> = when {
+    live == null || live.isSaving -> emptyList()
+    live.isPaused -> listOf(NotificationAction.RESUME, NotificationAction.FINISH)
+    else -> listOf(NotificationAction.PAUSE, NotificationAction.LAP)
+}
+
 /** The card on the lock screen and in the shade. Android 17 shows its three numbers large, older versions as text. */
-internal class RecordingNotification(private val context: Context, private val command: (String) -> PendingIntent) {
+internal class RecordingNotification(private val context: Context, private val command: (ServiceCommand) -> PendingIntent) {
     private val manager = NotificationManagerCompat.from(context)
 
     fun ongoing(live: LiveRun?): Notification {
@@ -29,8 +44,13 @@ internal class RecordingNotification(private val context: Context, private val c
         val distance = "${Format.distance(now.distanceM, units)} ${Format.distanceUnit(units)}"
         val pace = "${Format.pace(now.movingMillis, now.distanceM, units)} ${Format.paceUnit(units)}"
         val isPaused = live?.isPaused == true
+        val state = when {
+            isPaused -> R.string.recording_paused
+            live?.isMissingGps == true -> R.string.recording_gps_lost
+            else -> null
+        }
         val builder = builder()
-            .setContentTitle(if (isPaused) "${context.getString(R.string.recording_paused)} · $distance" else distance)
+            .setContentTitle(state?.let { "${context.getString(it)} · $distance" } ?: distance)
             .setContentText("${Format.duration(now.movingMillis)} · $pace")
             .setShortCriticalText(distance)
             .setOngoing(true)
@@ -42,13 +62,8 @@ internal class RecordingNotification(private val context: Context, private val c
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (Build.VERSION.SDK_INT >= 37 && live != null) builder.setStyle(metrics(live))
         progress(live)?.let { builder.setProgress(1_000, (it * 1_000).toInt().coerceIn(0, 1_000), false) }
-        if (isPaused) {
-            builder.addAction(0, context.getString(R.string.recording_resume), command(RecordingService.ACTION_RESUME))
-        } else {
-            builder.addAction(0, context.getString(R.string.recording_pause), command(RecordingService.ACTION_PAUSE))
-            builder.addAction(0, context.getString(R.string.recording_lap), command(RecordingService.ACTION_LAP))
-        }
-        return builder.addAction(0, context.getString(R.string.recording_finish), command(RecordingService.ACTION_FINISH)).build()
+        actionsFor(live).forEach { builder.addAction(0, context.getString(it.label), command(it.command)) }
+        return builder.build()
     }
 
     fun show(live: LiveRun?) = post(ongoing(live))
@@ -58,7 +73,7 @@ internal class RecordingNotification(private val context: Context, private val c
             .setContentTitle(context.getString(R.string.recording_interrupted))
             .setContentText(context.getString(R.string.recording_tap_to_resume))
             // Without the permission a resume from here would be refused again. The app asks for it first.
-            .setContentIntent(if (canLocate) command(RecordingService.ACTION_RESUME) else openApp())
+            .setContentIntent(if (canLocate) command(ServiceCommand.RESUME) else openApp())
             .setAutoCancel(true)
             .build(),
     )

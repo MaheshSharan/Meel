@@ -1,5 +1,6 @@
 package app.meel.core.data
 
+import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Embedded
@@ -31,16 +32,18 @@ import kotlinx.coroutines.flow.Flow
         ActivityEntity::class, ActivityStreamEntity::class, BestEffortEntity::class,
         LiveSessionEntity::class, LiveEventEntity::class, LiveFixEntity::class,
         StepSampleEntity::class, StepHourEntity::class, StepDayEntity::class, LapEntity::class,
-        HeartSampleEntity::class, SavedRouteEntity::class,
+        HeartSampleEntity::class, SavedRouteEntity::class, ShoeEntity::class,
     ],
-    version = 5,
+    version = 9,
 )
+@ColumnTypeConverters(HeartZonesColumn::class)
 internal abstract class MeelDatabase : RoomDatabase() {
     abstract fun profile(): ProfileDao
     abstract fun activities(): ActivityDao
     abstract fun journal(): JournalDao
     abstract fun steps(): StepDao
     abstract fun routes(): RouteDao
+    abstract fun shoes(): ShoeDao
 }
 
 @Entity(tableName = "profile", primaryKeys = ["createdAtMillis"])
@@ -75,6 +78,8 @@ internal data class LiveSessionEntity(
     val isFinished: Boolean = false,
     /** Engine that computed the saved activity, see [app.meel.core.tracking.Analysis.VERSION]. */
     val engineVersion: Int = 0,
+    /** Decided at the start and kept, so a later change of the setting does not rewrite this recording. */
+    val hasAutoPause: Boolean = false,
 )
 
 /** Written during the run and kept with the activity, which has the same id. */
@@ -130,7 +135,8 @@ internal interface ProfileDao {
     @Query("SELECT * FROM profile LIMIT 1")
     suspend fun get(): ProfileEntity?
 
-    @Upsert
+    /** Replacing does what an upsert would, as nothing refers to this row, and also works in tests off-device. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(profile: ProfileEntity)
 
     @Query("SELECT * FROM privacy_zone ORDER BY id")
@@ -156,6 +162,13 @@ internal interface ActivityDao {
 
     @Query("SELECT * FROM activity WHERE id = :id")
     fun observe(id: Long): Flow<ActivityEntity?>
+
+    @Query("SELECT * FROM activity WHERE id = :id")
+    suspend fun get(id: Long): ActivityEntity?
+
+    /** For changes that also touch the journal, so that all of them happen or none. */
+    @Transaction
+    suspend fun atomically(work: suspend () -> List<Long>): List<Long> = work()
 
     @Query("SELECT * FROM activity_stream WHERE activityId = :id")
     suspend fun stream(id: Long): ActivityStreamEntity?
@@ -220,6 +233,12 @@ internal interface JournalDao {
     @Query("SELECT * FROM live_session WHERE NOT isFinished ORDER BY id DESC LIMIT 1")
     suspend fun unfinished(): LiveSessionEntity?
 
+    @Query("SELECT maxHeartRate FROM profile LIMIT 1")
+    suspend fun maxHeartRate(): Int?
+
+    @Query("SELECT hasAutoPause FROM live_session WHERE id = :id")
+    suspend fun hasAutoPause(id: Long): Boolean?
+
     @Query("UPDATE live_session SET isFinished = 1, engineVersion = :engineVersion WHERE id = :id")
     suspend fun finish(id: Long, engineVersion: Int)
 
@@ -237,6 +256,9 @@ internal interface JournalDao {
 
     @Query("DELETE FROM lap")
     suspend fun clearLaps()
+
+    @Query("DELETE FROM live_session")
+    suspend fun clearSessions()
 
     @Query("DELETE FROM live_session WHERE id = :id")
     suspend fun delete(id: Long)
@@ -301,6 +323,9 @@ internal interface StepDao {
 
     @Query(DROP_STALE_DAYS)
     suspend fun dropStaleDays()
+
+    @Query("DELETE FROM step_sample")
+    suspend fun clearSamples()
 
     @Query("DELETE FROM step_hour")
     suspend fun clearHours()
