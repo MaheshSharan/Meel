@@ -42,6 +42,9 @@ class ReleaseTest {
     @Test
     fun `offers only higher versions`() {
         assertEquals(true, isNewer("0.10.0", "0.9.9"))
+        assertEquals(true, isNewer("0.4", "0.3.0"))
+        assertEquals(true, isNewer("0.4.1", "0.4"))
+        assertEquals(false, isNewer("0.4.0", "0.4"))
         assertEquals(true, isNewer("1.0.0", "0.99.99"))
         assertEquals(false, isNewer("0.3.0", "0.3.0"))
         assertEquals(false, isNewer("0.2.9", "0.3.0"))

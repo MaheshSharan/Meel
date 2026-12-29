@@ -4,7 +4,7 @@ All notable changes to Meel. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-29
+## [0.4] - 2026-12-29
 
 New backups cannot be restored by earlier versions of Meel. Backups made before still open.
 
@@ -60,7 +60,7 @@ New backups cannot be restored by earlier versions of Meel. Backups made before 
 - Passwords and map keys are not kept in saved screen state, and cached map pictures and shared files are cleared.
 - Releases are built from pinned actions and verified dependencies, and signed in a protected environment.
 
-## [0.3.0] - 2026-12-27
+## [0.3] - 2026-12-27
 
 ### Added
 
@@ -138,7 +138,7 @@ New backups cannot be restored by earlier versions of Meel. Backups made before 
 - With step permission permanently denied, Start no longer opens system settings behind the countdown.
 - An activity without distance can be edited without making one up.
 
-## [0.2.0] - 2026-12-23
+## [0.2] - 2026-12-23
 
 ### Added
 
@@ -158,7 +158,7 @@ New backups cannot be restored by earlier versions of Meel. Backups made before 
 - Goals stay round when units change.
 - Day names follow a change of language.
 
-## [0.1.0] - 2026-12-23
+## [0.1] - 2026-12-23
 
 ### Added
 

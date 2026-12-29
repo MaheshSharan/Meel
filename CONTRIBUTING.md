@@ -67,9 +67,9 @@ This records only the build tools of the computer it runs on. CI runs on Linux, 
 
 ## Release
 
-For maintainers. Versions are `x.y.z`: patch for fixes, minor for features, major for breaking changes. `meel.version` in `gradle.properties` is the only place it is written.
+For maintainers. Versions are `x.y`, or `x.y.z` for a release of fixes only: patch for fixes, minor for features, major for breaking changes. `meel.version` in `gradle.properties` is the only place it is written.
 
-1. Set `meel.version` and rename `Unreleased` to `[x.y.z] - date`, with a new empty `Unreleased` above it.
+1. Set `meel.version` and rename `Unreleased` to `[x.y] - date` (the version as written there), with a new empty `Unreleased` above it.
 2. Commit to `main`. CI fails when the version has no notes.
 3. `git tag -a vx.y.z -m "Meel x.y.z"`, then `git push origin vx.y.z`.
 

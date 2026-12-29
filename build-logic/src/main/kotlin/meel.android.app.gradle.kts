@@ -17,6 +17,7 @@ android {
         targetSdk = 37
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         versionName = meelVersion
-        versionCode = meelVersion.split('.').map(String::toInt).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
+        // x.y or x.y.z: a version without a patch number counts as patch 0.
+        versionCode = (meelVersion.split('.').map(String::toInt) + 0).let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
     }
 }
